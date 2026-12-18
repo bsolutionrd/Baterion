@@ -1,0 +1,334 @@
+package com.baterion.app.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baterion.app.ui.theme.LocalPalette
+import kotlin.math.max
+import kotlin.math.min
+
+val CardShape = RoundedCornerShape(8.dp)
+
+@Composable
+fun BCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(CardShape)
+            .background(p.surface)
+            .border(1.dp, p.border, CardShape)
+            .padding(16.dp),
+        content = content
+    )
+}
+
+@Composable
+fun SectionTitle(text: String) {
+    val p = LocalPalette.current
+    Text(text, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+fun ScreenTitle(title: String, subtitle: String? = null) {
+    val p = LocalPalette.current
+    Text(title, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    if (subtitle != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = p.textSecondary, fontSize = 14.sp)
+    }
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+fun InfoRow(label: String, value: String, valueColor: Color? = null) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = p.textSecondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(value, color = valueColor ?: p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun NoteText(text: String) {
+    val p = LocalPalette.current
+    Text(text, color = p.textSecondary, fontSize = 13.sp)
+}
+
+@Composable
+fun DividerLine() {
+    val p = LocalPalette.current
+    Spacer(Modifier.height(8.dp))
+    Box(Modifier.fillMaxWidth().height(1.dp).background(p.border))
+    Spacer(Modifier.height(8.dp))
+}
+
+/** Anillo de batería: verde de 100 a 21%, rojo de 20 a 1%. Solo aquí va ese semáforo. */
+@Composable
+fun BatteryRing(level: Int, size: Dp = 150.dp) {
+    val p = LocalPalette.current
+    val color = if (level >= 21) p.ok else p.danger
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = 14.dp.toPx()
+            drawArc(
+                color = p.surfaceAlt, startAngle = -90f, sweepAngle = 360f,
+                useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = color, startAngle = -90f, sweepAngle = 360f * level / 100f,
+                useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$level%", color = p.text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            Text("batería", color = p.textSecondary, fontSize = 13.sp)
+        }
+    }
+}
+
+/** Marca de Baterion dibujada: cuadrado degradado naranja, batería blanca, rayo recortado. */
+@Composable
+fun LogoMark(size: Dp = 44.dp) {
+    val p = LocalPalette.current
+    Canvas(
+        Modifier.size(size).clip(RoundedCornerShape(8.dp))
+            .background(Brush.verticalGradient(listOf(p.primary, p.amber)))
+    ) {
+        val w = this.size.width; val h = this.size.height
+        val bw = w * 0.42f; val bh = h * 0.58f
+        val left = (w - bw) / 2; val top = h * 0.26f
+        // borne
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.42f, h * 0.17f),
+            size = androidx.compose.ui.geometry.Size(w * 0.16f, h * 0.10f),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.03f)
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(bw, bh),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.07f)
+        )
+        // rayo en el color del fondo (recorte visual)
+        val bolt = Path().apply {
+            moveTo(w * 0.56f, h * 0.36f)
+            lineTo(w * 0.42f, h * 0.58f)
+            lineTo(w * 0.50f, h * 0.58f)
+            lineTo(w * 0.45f, h * 0.76f)
+            lineTo(w * 0.60f, h * 0.52f)
+            lineTo(w * 0.52f, h * 0.52f)
+            close()
+        }
+        drawPath(bolt, Brush.verticalGradient(listOf(p.primary, p.amber)))
+    }
+}
+
+@Composable
+fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Button(
+        onClick = onClick, enabled = enabled, shape = CardShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = p.primary, contentColor = p.onPrimary,
+            disabledContainerColor = p.surfaceAlt, disabledContentColor = p.textSecondary
+        )
+    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+fun SecondaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    OutlinedButton(
+        onClick = onClick, enabled = enabled, shape = CardShape,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = p.primary),
+        border = androidx.compose.foundation.BorderStroke(1.dp, p.border)
+    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
+fun FilterChips(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { opt ->
+            val active = opt == selected
+            Box(
+                Modifier.clip(CardShape)
+                    .background(if (active) p.primary else p.surfaceAlt)
+                    .border(1.dp, if (active) p.primary else p.border, CardShape)
+                    .clickable { onSelect(opt) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    opt,
+                    color = if (active) p.onPrimary else p.textSecondary,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ToggleRow(title: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            if (detail != null) Text(detail, color = p.textSecondary, fontSize = 13.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = p.primary,
+                uncheckedThumbColor = p.textSecondary,
+                uncheckedTrackColor = p.surfaceAlt,
+                uncheckedBorderColor = p.border
+            )
+        )
+    }
+}
+
+@Composable
+fun SliderRow(
+    title: String, detail: String, value: Float, range: ClosedFloatingPointRange<Float>,
+    valueLabel: String, onChange: (Float) -> Unit
+) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(valueLabel, color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(detail, color = p.textSecondary, fontSize = 13.sp)
+        Slider(
+            value = value, onValueChange = onChange, valueRange = range,
+            colors = SliderDefaults.colors(
+                thumbColor = p.primary, activeTrackColor = p.primary,
+                inactiveTrackColor = p.surfaceAlt
+            )
+        )
+    }
+}
+
+/** Línea simple con relleno suave; escala automática a los datos. */
+@Composable
+fun SimpleLineChart(values: List<Float>, modifier: Modifier = Modifier, color: Color? = null) {
+    val p = LocalPalette.current
+    val lineColor = color ?: p.primary
+    Canvas(modifier.fillMaxWidth().height(110.dp)) {
+        if (values.size < 2) {
+            drawLine(
+                p.border, Offset(0f, size.height / 2),
+                Offset(size.width, size.height / 2), strokeWidth = 2f
+            )
+            return@Canvas
+        }
+        val minV = values.min()
+        val maxV = values.max()
+        val span = max(1f, maxV - minV)
+        val pad = span * 0.15f
+        val lo = minV - pad; val hi = maxV + pad
+        fun x(i: Int) = size.width * i / (values.size - 1)
+        fun y(v: Float) = size.height - (v - lo) / (hi - lo) * size.height
+        val fill = Path().apply {
+            moveTo(0f, size.height)
+            values.forEachIndexed { i, v -> lineTo(x(i), y(v)) }
+            lineTo(size.width, size.height)
+            close()
+        }
+        drawPath(fill, lineColor.copy(alpha = 0.18f))
+        val line = Path().apply {
+            values.forEachIndexed { i, v ->
+                if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v))
+            }
+        }
+        drawPath(line, lineColor, style = Stroke(3f, cap = StrokeCap.Round))
+    }
+}
+
+/** Barras de la semana (tiempo al 100%). */
+@Composable
+fun WeekBars(data: List<Pair<String, Float>>) {
+    val p = LocalPalette.current
+    val maxV = max(0.5f, data.maxOfOrNull { it.second } ?: 0.5f)
+    Row(
+        Modifier.fillMaxWidth().height(120.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        data.forEach { (label, hours) ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val barH = (hours / maxV * 84f).coerceAtLeast(3f)
+                Box(
+                    Modifier.width(26.dp).height(barH.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(if (hours >= 2f) p.danger else p.primary)
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(label, color = p.textSecondary, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+/** Barra de progreso fina (salud, consejos). */
+@Composable
+fun ProgressBar(fraction: Float, color: Color? = null) {
+    val p = LocalPalette.current
+    Box(
+        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+            .background(p.surfaceAlt)
+    ) {
+        Box(
+            Modifier.fillMaxWidth(min(1f, max(0f, fraction))).height(8.dp)
+                .clip(RoundedCornerShape(4.dp)).background(color ?: p.primary)
+        )
+    }
+}

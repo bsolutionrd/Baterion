@@ -1,0 +1,295 @@
+package com.baterion.app.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baterion.app.domain.Calc
+import com.baterion.app.ui.components.BCard
+import com.baterion.app.ui.components.DividerLine
+import com.baterion.app.ui.components.InfoRow
+import com.baterion.app.ui.components.NoteText
+import com.baterion.app.ui.components.ProgressBar
+import com.baterion.app.ui.components.ScreenTitle
+import com.baterion.app.ui.components.SectionTitle
+import com.baterion.app.ui.components.SimpleLineChart
+import com.baterion.app.ui.theme.LocalPalette
+import com.baterion.app.viewmodel.MainViewModel
+import com.baterion.app.viewmodel.UiState
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+@Composable
+fun CargandoScreen(state: UiState, vm: MainViewModel) {
+    val p = LocalPalette.current
+    val battery = state.battery
+    // vm no se usa directamente en esta pantalla: todo es lectura en vivo.
+    @Suppress("UNUSED_EXPRESSION") vm
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        // 1. Título + tarjeta principal de potencia
+        ScreenTitle(
+            title = if (battery.charging) "Cargando" else "Descargando",
+            subtitle = "${battery.level}% · ${battery.status} · ${battery.plugged}"
+        )
+
+        BCard {
+            Text(
+                battery.watts?.let { "${Calc.fmt1(it)} W" } ?: "—",
+                color = p.primary, fontSize = 52.sp, fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (battery.charging) "Potencia de carga" else "Potencia desde la batería",
+                color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(4.dp))
+            NoteText(
+                if (battery.charging)
+                    "Lo que la batería está recibiendo ahora mismo."
+                else
+                    "Lo que la batería está entregando ahora mismo."
+            )
+            Spacer(Modifier.height(12.dp))
+            ProgressBar(battery.level / 100f, color = p.primary)
+            Spacer(Modifier.height(12.dp))
+            InfoRow("Nivel", "${battery.level}%")
+            InfoRow("Estado", battery.status)
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" } ?: "—"
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 2. Tiempo restante a este ritmo
+        SectionTitle("Tiempo restante a este ritmo")
+        BCard {
+            val current = battery.currentMa
+            val counter = battery.chargeCounterMah
+            val fullMah = state.health.realMah ?: state.prefs.capacityMah
+
+            val remainingHours: Double? = if (current != null && current != 0 && counter != null) {
+                if (battery.charging) {
+                    val remainingMah = (fullMah - counter).coerceAtLeast(0)
+                    remainingMah.toDouble() / abs(current)
+                } else {
+                    counter.toDouble() / abs(current)
+                }
+            } else null
+
+            if (remainingHours != null && remainingHours > 0.0) {
+                Text(
+                    Calc.fmtDuration((remainingHours * 60).roundToLong()),
+                    color = p.text, fontSize = 32.sp, fontWeight = FontWeight.Bold
+                )
+                NoteText(
+                    if (battery.charging)
+                        "Para llegar al 100% si la corriente se mantiene como ahora."
+                    else
+                        "Hasta agotar la carga si el consumo se mantiene como ahora."
+                )
+                Spacer(Modifier.height(8.dp))
+            } else {
+                NoteText(
+                    "Sin corriente o contador de carga disponibles en este " +
+                        "momento, no se puede estimar el tiempo restante."
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            // Consumo %/hora estimado: sesión si existe, si no corriente/capacidad.
+            val perHourFromSession = state.session?.drainOnPerHour
+            val perHourFromCurrent = if (current != null && state.prefs.capacityMah > 0)
+                abs(current).toDouble() / state.prefs.capacityMah * 100.0 else null
+            when {
+                !battery.charging && perHourFromSession != null -> InfoRow(
+                    "Consumo estimado (sesión)",
+                    "${Calc.fmt1(perHourFromSession)} %/h"
+                )
+                perHourFromCurrent != null -> InfoRow(
+                    if (battery.charging) "Carga estimada" else "Consumo estimado",
+                    "${Calc.fmt1(perHourFromCurrent)} %/h"
+                )
+            }
+
+            if (state.currentSeries.isNotEmpty()) {
+                val avgMa = state.currentSeries.average()
+                InfoRow(
+                    "Corriente media reciente",
+                    "${Calc.fmtInt(avgMa.roundToInt())} mA"
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Es una estimación a ritmo constante: en la práctica cambia " +
+                    "según el uso, el brillo, la señal y la temperatura. Al " +
+                    "cargar, la potencia baja después del 50% y cerca del 100%."
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 3. Gráfica de corriente
+        SectionTitle("Corriente en vivo")
+        BCard {
+            SimpleLineChart(values = state.currentSeries, color = p.primary)
+            Spacer(Modifier.height(8.dp))
+            InfoRow(
+                "Corriente actual",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" } ?: "—"
+            )
+            NoteText(
+                "Últimos 2 minutos con la app abierta. La gráfica se va " +
+                    "llenando mientras miras esta pantalla; si sales, se pausa."
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 4. Datos eléctricos
+        SectionTitle("Datos de la batería")
+        BCard {
+            InfoRow("Fuente", battery.plugged)
+            InfoRow("Estado", battery.status)
+            InfoRow("Nivel", "${battery.level}%")
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" } ?: "—"
+            )
+            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
+            InfoRow("Tipo de batería", "Una celda · ${battery.technology}")
+            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow("Salud reportada", battery.health)
+            battery.chargeCounterMah?.let {
+                InfoRow("Carga actual", "${Calc.fmtInt(it)} mAh")
+            }
+            DividerLine()
+            NoteText(
+                "La potencia que ves es la que recibe (o entrega) la batería, " +
+                    "no la del cargador: el cargador puede anunciar 45 W y la " +
+                    "batería recibir menos según el nivel, el cable y el calor."
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 5. Prueba de cargador y cable
+        SectionTitle("Prueba de cargador y cable")
+        BCard {
+            NoteText(
+                "Para comparar cargadores y cables, conecta con la batería " +
+                    "entre 20% y 70% y el teléfono frío: es cuando la carga " +
+                    "rápida da su máximo. Anota la potencia de arriba, cambia " +
+                    "solo el cable o solo el cargador y vuelve a medir en las " +
+                    "mismas condiciones. Así sabes qué pieza es la lenta."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Android no dice qué cargador ni qué cable tienes conectado, " +
+                    "solo la potencia que entra. Por eso la prueba es medir y " +
+                    "comparar, no leer una etiqueta."
+            )
+            DividerLine()
+            InfoRow("Conexión actual", battery.plugged)
+            if (battery.charging) {
+                InfoRow(
+                    "Potencia actual",
+                    battery.watts?.let { "${Calc.fmt1(it)} W" } ?: "—"
+                )
+                InfoRow("Nivel actual", "${battery.level}%")
+                InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    when {
+                        battery.level > 70 ->
+                            "Ahora estás por encima del 70%: la potencia ya baja " +
+                                "por protección. Para una prueba justa, mide " +
+                                "entre 20% y 70%."
+                        battery.tempC >= 40.0 ->
+                            "El teléfono está caliente (${Calc.fmt1(battery.tempC)} °C): " +
+                                "la carga se limita por calor. Deja que enfríe " +
+                                "antes de comparar."
+                        else ->
+                            "Estás en la zona buena para medir (20–70% y sin " +
+                                "calor excesivo). Anota estos vatios y cambia " +
+                                "una sola pieza para comparar."
+                    }
+                )
+            } else {
+                NoteText(
+                    "Ahora no estás cargando. Conecta el cargador que quieras " +
+                        "probar y vuelve a esta pantalla para ver la potencia."
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        // 6. Historial de carga
+        SectionTitle("Historial de carga")
+        BCard {
+            if (state.chargeHistory.isEmpty()) {
+                NoteText(
+                    "Todavía no hay cargas registradas. Cuando cargues con " +
+                        "Baterion vigilando, cada carga quedará aquí con su " +
+                        "duración, potencia máxima y temperatura."
+                )
+            } else {
+                state.chargeHistory.forEachIndexed { index, charge ->
+                    if (index > 0) DividerLine()
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${charge.fromLevel}% → ${charge.toLevel}%",
+                                color = p.text, fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                Calc.fmtDateTime(charge.start),
+                                color = p.textSecondary, fontSize = 13.sp
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            Calc.fmtDuration(charge.durationMin),
+                            color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    InfoRow("Potencia máxima", "${Calc.fmt1(charge.maxWatts)} W")
+                    InfoRow("Temperatura máxima", "${Calc.fmt1(charge.maxTempC)} °C")
+                    charge.estCapacityMah?.let { est ->
+                        InfoRow(
+                            "Capacidad estimada",
+                            "${Calc.fmtInt(est)} mAh",
+                            valueColor = p.primary
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(96.dp))
+    }
+}

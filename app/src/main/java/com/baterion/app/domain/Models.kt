@@ -1,0 +1,149 @@
+package com.baterion.app.domain
+
+import com.baterion.app.ui.theme.ThemeMode
+
+/** Lectura instantánea de la batería (BatteryManager). */
+data class BatterySnapshot(
+    val level: Int = 0,
+    val charging: Boolean = false,
+    val plugged: String = "Con batería",
+    val status: String = "Descargando",
+    val health: String = "Buena",
+    val tempC: Double = 0.0,
+    val voltageV: Double = 0.0,
+    val chargeCounterMah: Int? = null,
+    val currentMa: Int? = null,
+    val technology: String = "Li-ion",
+    val present: Boolean = true
+) {
+    val watts: Double?
+        get() = currentMa?.let { kotlin.math.abs(it) / 1000.0 * voltageV }
+}
+
+/** Ajustes y estado persistente del usuario (DataStore). */
+data class Prefs(
+    val themeMode: ThemeMode = ThemeMode.GRIS_FRIO,
+    val capacityMah: Int = 4900,
+    val settingsPercent: Int? = null,
+    val monitorOn: Boolean = true,
+    val hideNotification: Boolean = false,
+    val chargeAlertOn: Boolean = true,
+    val chargeAlertPct: Int = 80,
+    val tempAlertOn: Boolean = true,
+    val tempAlertC: Int = 42,
+    val nightDetectOn: Boolean = true,
+    val morningSummaryOn: Boolean = true,
+    val advancedOn: Boolean = false,
+    val appliedTips: Set<Int> = emptySet(),
+    val checklistDone: Set<String> = emptySet(),
+    val drainBeforePerHour: Double? = null,
+    val drainAfterPerHour: Double? = null,
+    val cyclesCounted: Double = 0.0,
+    val cyclesSince: Long = 0L,
+    val language: String = "Idioma del teléfono",
+    val setupDone: Boolean = false
+)
+
+/** Uso estimado por app. Android no expone el consumo exacto por app:
+ *  todo valor aquí es una estimación basada en tiempo de uso. */
+data class AppUsage(
+    val packageName: String,
+    val label: String,
+    val fgMinutes: Long,
+    val bgMinutes: Long,
+    val lastUsed: Long,
+    val systemApp: Boolean,
+    val estPercent: Double,
+    val estMah: Int
+)
+
+data class FullReading(val time: Long, val mah: Int, val percent: Double)
+
+data class ChargeSessionInfo(
+    val start: Long,
+    val end: Long,
+    val fromLevel: Int,
+    val toLevel: Int,
+    val maxWatts: Double,
+    val maxTempC: Double,
+    val estCapacityMah: Int?
+) {
+    val durationMin: Long get() = ((end - start) / 60000L).coerceAtLeast(0)
+}
+
+data class UseSessionInfo(
+    val start: Long,
+    val end: Long,
+    val fromLevel: Int,
+    val toLevel: Int,
+    val screenOnMin: Long,
+    val perHour: Double,
+    val screenPerFullChargeMin: Long?
+)
+
+data class LevelPoint(val time: Long, val level: Int, val screenOn: Boolean, val charging: Boolean)
+
+data class NightReport(
+    val start: Long,
+    val end: Long,
+    val fromLevel: Int,
+    val toLevel: Int,
+    val perHour: Double
+)
+
+/** Sesión actual desde la última desconexión. */
+data class SessionInfo(
+    val unplugTime: Long,
+    val unplugLevel: Int,
+    val screenOnMin: Long,
+    val screenOffMin: Long,
+    val usedPercent: Int,
+    val deepSleepPercent: Int?,
+    val drainOnPerHour: Double?,
+    val drainOffPerHour: Double?,
+    val screenPerFullChargeMin: Long?
+) {
+    val totalMin: Long get() = screenOnMin + screenOffMin
+}
+
+data class HealthMethod(val name: String, val detail: String, val mah: Int?, val percent: Double?)
+
+data class HealthInfo(
+    val realPercent: Double?,
+    val realMah: Int?,
+    val confidence: String,
+    val methods: List<HealthMethod>,
+    val lastFull: FullReading?,
+    val averageLast5: Double?
+)
+
+data class CarePenalty(val title: String, val detail: String, val points: Int)
+
+data class CareScore(val score: Int, val label: String, val charges: Int, val penalties: List<CarePenalty>)
+
+enum class DrainVerdict(val label: String) {
+    EXCELENTE("Reposo excelente"),
+    NORMAL("Reposo normal"),
+    ALTO("Drenaje alto en reposo"),
+    SEVERO("Drenaje severo en reposo"),
+    SIN_DATOS("Sin medición todavía")
+}
+
+data class DrainTestState(
+    val running: Boolean = false,
+    val startTime: Long = 0L,
+    val startLevel: Int = 0,
+    val resultPerHour: Double? = null,
+    val resultMinutes: Long = 0L
+)
+
+data class PhoneInfo(
+    val name: String,
+    val model: String,
+    val androidVersion: String,
+    val sdk: Int,
+    val build: String,
+    val cpuTempC: Double?,
+    val thermalStatus: String,
+    val thermalHeadroomPercent: Int?
+)

@@ -1,0 +1,414 @@
+package com.baterion.app.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.baterion.app.data.AppActions
+import com.baterion.app.data.BatteryReader
+import com.baterion.app.data.Repository
+import com.baterion.app.data.SessionState
+import com.baterion.app.data.UsageReader
+import com.baterion.app.db.ChargeSessionEnt
+import com.baterion.app.db.FullReadingEnt
+import com.baterion.app.db.LevelSample
+import com.baterion.app.db.NightReportEnt
+import com.baterion.app.db.UseSessionEnt
+import com.baterion.app.domain.AppUsage
+import com.baterion.app.domain.BatterySnapshot
+import com.baterion.app.domain.Calc
+import com.baterion.app.domain.CareScore
+import com.baterion.app.domain.ChargeSessionInfo
+import com.baterion.app.domain.DrainTestState
+import com.baterion.app.domain.FullReading
+import com.baterion.app.domain.HealthInfo
+import com.baterion.app.domain.HealthMethod
+import com.baterion.app.domain.LevelPoint
+import com.baterion.app.domain.NightReport
+import com.baterion.app.domain.PhoneInfo
+import com.baterion.app.domain.Prefs
+import com.baterion.app.domain.SessionInfo
+import com.baterion.app.domain.UseSessionInfo
+import com.baterion.app.service.MonitorService
+import com.baterion.app.ui.theme.ThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.roundToInt
+
+data class UiState(
+    val battery: BatterySnapshot = BatterySnapshot(),
+    val prefs: Prefs = Prefs(),
+    val usageAccess: Boolean = false,
+    val apps: List<AppUsage> = emptyList(),
+    val unusedApps: List<AppUsage> = emptyList(),
+    val unusedDays: Int = 7,
+    val session: SessionInfo? = null,
+    val health: HealthInfo = HealthInfo(null, null, "Sin datos todavía", emptyList(), null, null),
+    val care: CareScore = CareScore(100, "Sin cargas registradas todavía", 0, emptyList()),
+    val readings: List<FullReading> = emptyList(),
+    val chargeHistory: List<ChargeSessionInfo> = emptyList(),
+    val useHistory: List<UseSessionInfo> = emptyList(),
+    val nightReports: List<NightReport> = emptyList(),
+    val levelSeries: List<LevelPoint> = emptyList(),
+    val currentSeries: List<Float> = emptyList(),
+    val timeAt100Week: List<Pair<String, Float>> = emptyList(),
+    val drainTest: DrainTestState = DrainTestState(),
+    val phone: PhoneInfo? = null,
+    val designCapacityMah: Int? = null,
+    val shizukuInstalled: Boolean = false,
+    val screenOnNow: Boolean = true
+)
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo = Repository(app)
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state
+
+    private var prefsCache = Prefs()
+    private var sessionCache = SessionState()
+    private var readingsCache: List<FullReadingEnt> = emptyList()
+    private var chargesCache: List<ChargeSessionEnt> = emptyList()
+    private var usesCache: List<UseSessionEnt> = emptyList()
+    private var nightsCache: List<NightReportEnt> = emptyList()
+    private var samplesCache: List<LevelSample> = emptyList()
+
+    init {
+        viewModelScope.launch {
+            combine(repo.prefsStore.prefs, repo.prefsStore.session) { p, s -> p to s }
+                .collect { (p, s) ->
+                    prefsCache = p; sessionCache = s; recompute()
+                }
+        }
+        viewModelScope.launch { repo.readings().collect { readingsCache = it; recompute() } }
+        viewModelScope.launch { repo.chargeSessions().collect { chargesCache = it; recompute() } }
+        viewModelScope.launch { repo.useSessions().collect { usesCache = it; recompute() } }
+        viewModelScope.launch { repo.nightReports().collect { nightsCache = it; recompute() } }
+        viewModelScope.launch {
+            val since = System.currentTimeMillis() - 8L * 24 * 3600_000L
+            repo.samplesSince(since).collect { samplesCache = it; recompute() }
+        }
+        refresh()
+    }
+
+    /** Lectura en vivo: batería, apps y un paso del registro. La UI lo llama cada 2 s. */
+    fun refresh() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val snap = BatteryReader.read(ctx)
+            val screenOn = BatteryReader.isScreenOn(ctx)
+            repo.tick(snap = snap, screenOn = screenOn)
+            val access = UsageReader.hasAccess(ctx)
+            val midnight = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val since = if (!snap.charging && sessionCache.unplugTime > midnight)
+                sessionCache.unplugTime else midnight
+            val rawApps = if (access) UsageReader.readApps(ctx, since) else emptyList()
+            val usedPct = (sessionCache.unplugLevel - snap.level).coerceAtLeast(1).toDouble()
+            val apps = Calc.estimateApps(rawApps, usedPct, prefsCache.capacityMah)
+            _state.update { st ->
+                st.copy(
+                    battery = snap,
+                    usageAccess = access,
+                    apps = apps,
+                    screenOnNow = screenOn,
+                    phone = BatteryReader.phoneInfo(ctx),
+                    designCapacityMah = BatteryReader.designCapacityMah(ctx),
+                    shizukuInstalled = UsageReader.shizukuInstalled(ctx),
+                    currentSeries = (st.currentSeries + (snap.currentMa?.toFloat() ?: 0f))
+                        .takeLast(60)
+                )
+            }
+            recompute()
+        }
+    }
+
+    fun loadUnused(days: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val list = UsageReader.unusedApps(ctx, days)
+            _state.update { it.copy(unusedApps = list, unusedDays = days) }
+        }
+    }
+
+    private fun recompute() {
+        val snap = _state.value.battery
+        val prefs = prefsCache
+        val s = sessionCache
+        val capacity = prefs.capacityMah
+
+        val readings = readingsCache.map {
+            FullReading(it.time, it.mah, Calc.healthPercent(it.mah, capacity) ?: 0.0)
+        }
+        val charges = chargesCache.map {
+            ChargeSessionInfo(it.start, it.end, it.fromLevel, it.toLevel,
+                it.maxWatts, it.maxTempC, it.estCapacityMah)
+        }
+        val uses = usesCache.map {
+            UseSessionInfo(it.start, it.end, it.fromLevel, it.toLevel,
+                it.screenOnMin, it.perHour, it.screenPerFullChargeMin)
+        }
+        val nights = nightsCache.map {
+            NightReport(it.start, it.end, it.fromLevel, it.toLevel, it.perHour)
+        }
+
+        // Salud real: métodos independientes, sin inventar.
+        val methods = mutableListOf<HealthMethod>()
+        val last7 = readings.take(7).map { it.mah }
+        val medianFull = Calc.median(last7)
+        if (medianFull != null) {
+            methods += HealthMethod(
+                "Lecturas de carga completa",
+                "Valor central de tus últimas ${last7.size} lecturas al 100%",
+                medianFull, Calc.healthPercent(medianFull, capacity)
+            )
+        }
+        val estCaps = charges.mapNotNull { it.estCapacityMah }.take(5)
+        val medianEst = Calc.median(estCaps)
+        if (medianEst != null) {
+            methods += HealthMethod(
+                "Estimaciones al cargar",
+                "De ${estCaps.size} cargas grandes (60% o más)",
+                medianEst, Calc.healthPercent(medianEst, capacity)
+            )
+        }
+        if (methods.isEmpty() && snap.chargeCounterMah != null && snap.level in 20..100) {
+            val estMah = snap.chargeCounterMah * 100 / snap.level
+            methods += HealthMethod(
+                "Estimación desde el nivel actual",
+                "Provisional: carga al 100% para la primera lectura firme",
+                estMah, Calc.healthPercent(estMah, capacity)
+            )
+        }
+        val realMah = if (methods.isEmpty()) null
+            else methods.mapNotNull { it.mah }.average().roundToInt()
+        val confidence = when {
+            methods.size >= 2 -> {
+                val pcts = methods.mapNotNull { it.percent }
+                if (pcts.max() - pcts.min() <= 2.0) "Buena confianza · ${methods.size} métodos coinciden"
+                else "Confianza media · los métodos difieren"
+            }
+            methods.size == 1 -> "Confianza media · 1 método"
+            else -> "Sin datos todavía: carga al 100% para la primera lectura"
+        }
+        val health = HealthInfo(
+            realPercent = realMah?.let { Calc.healthPercent(it, capacity) },
+            realMah = realMah,
+            confidence = confidence,
+            methods = methods,
+            lastFull = readings.firstOrNull(),
+            averageLast5 = readings.take(5).map { it.percent }
+                .takeIf { it.isNotEmpty() }?.average()
+        )
+
+        // Puntuación de cuidado desde el historial real de cargas.
+        val last33 = charges.take(33)
+        val at100 = Repository.parseAt100(s.timeAt100ByDay)
+        val hoursAt100PerDay = at100.values.sum() / 3600.0 / 7.0
+        val care = Calc.careScore(
+            charges = last33.size,
+            chargesOver95 = last33.count { it.toLevel > 95 },
+            hoursAt100PerDay = hoursAt100PerDay,
+            hotCharges = last33.count { it.maxTempC >= 40.0 },
+            maxTempC = last33.maxOfOrNull { it.maxTempC } ?: 0.0,
+            lowStartCharges = last33.count { it.fromLevel <= 10 },
+            longNightCharges = last33.count {
+                it.durationMin >= 180 && (hourOf(it.start) >= 21 || hourOf(it.start) < 6)
+            }
+        )
+
+        // Sesión actual y tasas encendida/apagada desde las muestras de nivel.
+        val session = if (s.unplugTime > 0 && !snap.charging) {
+            val points = samplesCache.filter { it.time >= s.unplugTime }
+            var dropOn = 0.0; var dropOff = 0.0; var hoursOn = 0.0; var hoursOff = 0.0
+            for (i in 1 until points.size) {
+                val prev = points[i - 1]; val cur = points[i]
+                val dtH = (cur.time - prev.time) / 3600000.0
+                if (dtH <= 0 || dtH > 3) continue
+                val drop = (prev.level - cur.level).coerceAtLeast(0).toDouble()
+                if (prev.screenOn) { dropOn += drop; hoursOn += dtH }
+                else { dropOff += drop; hoursOff += dtH }
+            }
+            val rateOn = if (hoursOn >= 0.25) dropOn / hoursOn else null
+            val rateOff = if (hoursOff >= 0.25) dropOff / hoursOff else null
+            val used = (s.unplugLevel - snap.level).coerceAtLeast(0)
+            val screenMin = s.screenOnSec / 60
+            SessionInfo(
+                unplugTime = s.unplugTime,
+                unplugLevel = s.unplugLevel,
+                screenOnMin = screenMin,
+                screenOffMin = s.screenOffSec / 60,
+                usedPercent = used,
+                deepSleepPercent = rateOff?.let { deepSleepEstimate(it) },
+                drainOnPerHour = rateOn,
+                drainOffPerHour = rateOff,
+                screenPerFullChargeMin = if (used > 5) screenMin * 100 / used else null
+            )
+        } else null
+
+        // Tiempo al 100% de la semana (etiqueta corta por día).
+        val week = (6 downTo 0).map { back ->
+            val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -back) }
+            val key = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+            val label = SimpleDateFormat("EEE", Locale("es")).format(cal.time)
+                .replace(".", "").take(3)
+            label to ((at100[key] ?: 0L) / 3600f)
+        }
+
+        val todayStart = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val series = samplesCache.filter { it.time >= todayStart }
+            .map { LevelPoint(it.time, it.level, it.screenOn, it.charging) }
+
+        _state.update { st ->
+            st.copy(
+                prefs = prefs,
+                session = session,
+                health = health,
+                care = care,
+                readings = readings,
+                chargeHistory = charges,
+                useHistory = uses,
+                nightReports = nights,
+                levelSeries = series,
+                timeAt100Week = week,
+                drainTest = DrainTestState(
+                    running = s.drainTestStart > 0,
+                    startTime = s.drainTestStart,
+                    startLevel = s.drainTestLevel,
+                    resultPerHour = s.drainTestResult.takeIf { it >= 0 },
+                    resultMinutes = s.drainTestMinutes
+                )
+            )
+        }
+    }
+
+    /** Estimación honesta de suspensión profunda desde el drenaje en reposo:
+     *  dormido ≈0,3 %/h, despierto sin uso ≈6 %/h. Se etiqueta como estimada. */
+    private fun deepSleepEstimate(rateOff: Double): Int =
+        ((6.0 - rateOff) / (6.0 - 0.3) * 100).roundToInt().coerceIn(0, 100)
+
+    private fun hourOf(time: Long): Int =
+        Calendar.getInstance().apply { timeInMillis = time }.get(Calendar.HOUR_OF_DAY)
+
+    // ---- Acciones de ajustes ----
+    private fun editPrefs(transform: (Prefs) -> Prefs) {
+        viewModelScope.launch { repo.prefsStore.update(transform) }
+    }
+
+    fun setTheme(mode: ThemeMode) = editPrefs { it.copy(themeMode = mode) }
+    fun setCapacity(mah: Int) = editPrefs { it.copy(capacityMah = mah.coerceIn(500, 20000)) }
+    fun setSettingsPercent(pct: Int?) = editPrefs { it.copy(settingsPercent = pct) }
+    fun setLanguage(lang: String) = editPrefs { it.copy(language = lang) }
+    fun repeatSetup() = editPrefs { it.copy(setupDone = false) }
+    fun toggleTip(id: Int) = editPrefs {
+        it.copy(appliedTips = if (id in it.appliedTips) it.appliedTips - id else it.appliedTips + id)
+    }
+    fun toggleChecklist(id: String) = editPrefs {
+        it.copy(checklistDone = if (id in it.checklistDone) it.checklistDone - id
+            else it.checklistDone + id)
+    }
+    fun setHideNotification(on: Boolean) = editPrefs { it.copy(hideNotification = on) }
+    fun setChargeAlert(on: Boolean, pct: Int) =
+        editPrefs { it.copy(chargeAlertOn = on, chargeAlertPct = pct.coerceIn(50, 100)) }
+    fun setTempAlert(on: Boolean, c: Int) =
+        editPrefs { it.copy(tempAlertOn = on, tempAlertC = c.coerceIn(35, 50)) }
+    fun setNightDetect(on: Boolean) = editPrefs { it.copy(nightDetectOn = on) }
+    fun setMorningSummary(on: Boolean) = editPrefs { it.copy(morningSummaryOn = on) }
+    fun setAdvanced(on: Boolean) = editPrefs { it.copy(advancedOn = on) }
+
+    fun setMonitor(on: Boolean) {
+        editPrefs { it.copy(monitorOn = on) }
+        val ctx = getApplication<Application>()
+        if (on) MonitorService.start(ctx) else MonitorService.stop(ctx)
+    }
+
+    fun startDrainTest() {
+        val snap = _state.value.battery
+        viewModelScope.launch {
+            repo.prefsStore.updateSession {
+                it.copy(
+                    drainTestStart = System.currentTimeMillis(),
+                    drainTestLevel = snap.level,
+                    drainTestResult = -1.0, drainTestMinutes = 0
+                )
+            }
+        }
+    }
+
+    fun finishDrainTest() {
+        val snap = _state.value.battery
+        val s = sessionCache
+        if (s.drainTestStart == 0L) return
+        val minutes = (System.currentTimeMillis() - s.drainTestStart) / 60000L
+        val rate = Calc.perHour(s.drainTestLevel, snap.level, minutes)
+        viewModelScope.launch {
+            repo.prefsStore.updateSession {
+                it.copy(
+                    drainTestStart = 0L,
+                    drainTestResult = rate ?: -1.0,
+                    drainTestMinutes = minutes
+                )
+            }
+        }
+    }
+
+    fun saveDrainBefore() {
+        val rate = _state.value.drainTest.resultPerHour
+            ?: _state.value.session?.drainOffPerHour ?: return
+        editPrefs { it.copy(drainBeforePerHour = rate) }
+    }
+
+    fun saveDrainAfter() {
+        val rate = _state.value.drainTest.resultPerHour
+            ?: _state.value.session?.drainOffPerHour ?: return
+        editPrefs { it.copy(drainAfterPerHour = rate) }
+    }
+
+    fun clearReadings() {
+        viewModelScope.launch { repo.clearReadings() }
+    }
+
+    fun shareReport() {
+        val ctx = getApplication<Application>()
+        val st = _state.value
+        val before = st.prefs.drainBeforePerHour
+        val after = st.prefs.drainAfterPerHour
+        val model = st.phone?.model ?: "Mi teléfono"
+        val text = when {
+            before != null && after != null ->
+                "Mi $model drenaba ${Calc.fmt1(before)} %/h en reposo con One UI 9, " +
+                    "ahora ${Calc.fmt1(after)} %/h. Medido con Baterion."
+            st.session?.drainOffPerHour != null ->
+                "Mi $model drena ${Calc.fmt1(st.session.drainOffPerHour)} %/h en reposo " +
+                    "con One UI 9. Medido con Baterion."
+            else -> "Estoy midiendo el drenaje en reposo de mi $model con Baterion."
+        }
+        AppActions.shareText(ctx, "Reporte Baterion", text)
+    }
+
+    fun shareDiagnostic() {
+        val ctx = getApplication<Application>()
+        val st = _state.value
+        val b = st.battery
+        val text = buildString {
+            appendLine("Diagnóstico Baterion")
+            appendLine("Teléfono: ${st.phone?.model} · Android ${st.phone?.androidVersion} (SDK ${st.phone?.sdk})")
+            appendLine("Nivel: ${b.level}% · ${b.status} · ${b.plugged}")
+            appendLine("Salud real: ${st.health.realPercent?.let { Calc.fmt1(it) + "%" } ?: "sin datos"}")
+            appendLine("Temperatura: ${Calc.fmt1(b.tempC)} °C · Voltaje: ${Calc.fmt2(b.voltageV)} V")
+            appendLine("Drenaje en reposo: ${st.session?.drainOffPerHour?.let { Calc.fmt1(it) + " %/h" } ?: "sin medición"}")
+            appendLine("Solo datos de batería y del teléfono, nada personal.")
+        }
+        AppActions.shareText(ctx, "Diagnóstico Baterion", text)
+    }
+}

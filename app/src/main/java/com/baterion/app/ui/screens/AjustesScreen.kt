@@ -1,0 +1,492 @@
+package com.baterion.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.baterion.app.data.AppActions
+import com.baterion.app.domain.Calc
+import com.baterion.app.ui.components.BCard
+import com.baterion.app.ui.components.DividerLine
+import com.baterion.app.ui.components.InfoRow
+import com.baterion.app.ui.components.LogoMark
+import com.baterion.app.ui.components.NoteText
+import com.baterion.app.ui.components.PrimaryButton
+import com.baterion.app.ui.components.ScreenTitle
+import com.baterion.app.ui.components.SecondaryButton
+import com.baterion.app.ui.components.SectionTitle
+import com.baterion.app.ui.components.SliderRow
+import com.baterion.app.ui.components.ToggleRow
+import com.baterion.app.ui.theme.LocalPalette
+import com.baterion.app.ui.theme.ThemeMode
+import com.baterion.app.viewmodel.MainViewModel
+import com.baterion.app.viewmodel.UiState
+import kotlin.math.roundToInt
+
+/** Fila seleccionable con check (tema e idioma). */
+@Composable
+private fun SelectableRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) p.primarySoft else p.surfaceAlt)
+            .border(1.dp, if (selected) p.primary else p.border, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            color = p.text,
+            fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            modifier = Modifier.weight(1f)
+        )
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "Seleccionado",
+                tint = p.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        } else {
+            Spacer(Modifier.width(20.dp))
+        }
+    }
+}
+
+@Composable
+fun AjustesScreen(state: UiState, vm: MainViewModel) {
+    val p = LocalPalette.current
+    val context = LocalContext.current
+    val prefs = state.prefs
+    val battery = state.battery
+    val phone = state.phone
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        ScreenTitle("Ajustes")
+
+        // ---------- Monitor de batería ----------
+        BCard {
+            SectionTitle("Monitor de batería")
+            ToggleRow(
+                title = "Monitor activado",
+                detail = "Registra el nivel, el tiempo de pantalla encendida y apagada, " +
+                    "las cargas y la temperatura para medir el drenaje, las sesiones y la " +
+                    "salud real. Todo queda guardado solo en este teléfono: la app nunca " +
+                    "se conecta a internet.",
+                checked = prefs.monitorOn,
+                onChange = { vm.setMonitor(it) }
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText("Así se ve la notificación permanente del monitor:")
+            Spacer(Modifier.height(8.dp))
+            // Representación de la notificación permanente.
+            val session = state.session
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(p.surfaceAlt)
+                    .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LogoMark(40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    if (session != null) {
+                        Text(
+                            "${battery.plugged} · ${Calc.fmtDuration(session.totalMin)} " +
+                                "desde las ${Calc.fmtTime(session.unplugTime)}",
+                            color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Pantalla encendida ${Calc.fmtDuration(session.screenOnMin)} · " +
+                                "${session.usedPercent}% usado desde que se desconectó",
+                            color = p.textSecondary, fontSize = 13.sp
+                        )
+                    } else {
+                        Text(
+                            "${battery.plugged} · ${battery.level}% · ${battery.status}",
+                            color = p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Al desconectar el cargador mostrará el tiempo de pantalla " +
+                                "encendida y el % usado desde la desconexión.",
+                            color = p.textSecondary, fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+            ToggleRow(
+                title = "Ocultar notificación",
+                detail = "La notificación permanente deja de verse. El registro continúa " +
+                    "si el monitor sigue activado.",
+                checked = prefs.hideNotification,
+                onChange = { vm.setHideNotification(it) }
+            )
+            DividerLine()
+            NoteText(
+                "En Samsung, para que el sistema no detenga el monitor, pon Baterion " +
+                    "«Sin restricciones»: Ajustes del teléfono → Aplicaciones → Baterion → " +
+                    "Batería → Sin restricciones."
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Abrir info de la app") {
+                AppActions.openAppInfo(context, context.packageName)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Tema ----------
+        BCard {
+            SectionTitle("Tema")
+            ThemeMode.entries.forEach { mode ->
+                SelectableRow(
+                    label = mode.label,
+                    selected = prefs.themeMode == mode,
+                    onClick = { vm.setTheme(mode) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            NoteText(
+                "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
+                    "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Alertas ----------
+        BCard {
+            SectionTitle("Alertas")
+            ToggleRow(
+                title = "Alerta de carga",
+                detail = "Te avisa al llegar al porcentaje elegido mientras carga, " +
+                    "para no dejarlo siempre al 100%.",
+                checked = prefs.chargeAlertOn,
+                onChange = { vm.setChargeAlert(it, prefs.chargeAlertPct) }
+            )
+            SliderRow(
+                title = "Avisar al llegar a",
+                detail = "Porcentaje de carga en el que suena la alerta.",
+                value = prefs.chargeAlertPct.toFloat(),
+                range = 50f..100f,
+                valueLabel = "${prefs.chargeAlertPct}%",
+                onChange = { vm.setChargeAlert(prefs.chargeAlertOn, it.roundToInt()) }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Alerta de temperatura",
+                detail = "Te avisa si la batería se calienta más de lo elegido.",
+                checked = prefs.tempAlertOn,
+                onChange = { vm.setTempAlert(it, prefs.tempAlertC) }
+            )
+            SliderRow(
+                title = "Avisar a partir de",
+                detail = "Temperatura de la batería en la que suena la alerta.",
+                value = prefs.tempAlertC.toFloat(),
+                range = 35f..50f,
+                valueLabel = "${prefs.tempAlertC} °C",
+                onChange = { vm.setTempAlert(prefs.tempAlertOn, it.roundToInt()) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Acceso al uso ----------
+        BCard {
+            SectionTitle("Acceso al uso")
+            InfoRow(
+                "Estado",
+                if (state.usageAccess) "Concedido" else "No concedido",
+                valueColor = if (state.usageAccess) p.ok else p.danger
+            )
+            NoteText(
+                "Con este permiso Android deja ver cuánto tiempo usas cada app, y con " +
+                    "eso Baterion estima qué apps consumen más. Es una estimación por " +
+                    "tiempo de uso: Android no expone el consumo exacto por app. Los " +
+                    "datos se leen y se quedan en este teléfono; la app nunca se " +
+                    "conecta a internet."
+            )
+            Spacer(Modifier.height(10.dp))
+            if (state.usageAccess) {
+                SecondaryButton("Revisar acceso al uso") {
+                    AppActions.openUsageAccess(context)
+                }
+            } else {
+                PrimaryButton("Conceder acceso al uso") {
+                    AppActions.openUsageAccess(context)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Consumo nocturno ----------
+        BCard {
+            SectionTitle("Consumo nocturno")
+            ToggleRow(
+                title = "Detectar consumo nocturno",
+                detail = "Mide cuánto baja la batería mientras duermes, sin cargar, " +
+                    "para detectar drenaje en reposo.",
+                checked = prefs.nightDetectOn,
+                onChange = { vm.setNightDetect(it) }
+            )
+            ToggleRow(
+                title = "Resumen matutino",
+                detail = "Al despertar te muestra el resumen de la noche: cuánto bajó " +
+                    "y a qué ritmo por hora.",
+                checked = prefs.morningSummaryOn,
+                onChange = { vm.setMorningSummary(it) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Modo avanzado ----------
+        BCard {
+            SectionTitle("Modo avanzado (opcional)")
+            NoteText(
+                "Android no deja que una app normal vea las estadísticas reales de " +
+                    "consumo por app ni los wakelocks (qué mantiene el teléfono " +
+                    "despierto con la pantalla apagada). Esos datos requieren un " +
+                    "permiso único que se concede una sola vez, vía Wireless " +
+                    "Debugging (depuración inalámbrica) o con la app Shizuku."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
+                    "los finge: esa parte simplemente queda sin datos. Activar esta " +
+                    "opción no concede el permiso por sí sola. Como todo en Baterion, " +
+                    "se trabaja solo en este teléfono: la app nunca se conecta a " +
+                    "internet."
+            )
+            Spacer(Modifier.height(8.dp))
+            InfoRow(
+                "Shizuku en este teléfono",
+                if (state.shizukuInstalled) "Instalado" else "No instalado",
+                valueColor = if (state.shizukuInstalled) p.ok else p.textSecondary
+            )
+            if (!state.shizukuInstalled) {
+                NoteText(
+                    "Shizuku no está instalado. Sin Shizuku (o sin el permiso vía " +
+                        "Wireless Debugging) el modo avanzado no puede leer esas " +
+                        "estadísticas."
+                )
+            } else {
+                NoteText(
+                    "Shizuku está instalado; aun así hace falta autorizar el permiso " +
+                        "para que haya datos avanzados."
+                )
+            }
+            ToggleRow(
+                title = "Activar modo avanzado",
+                detail = "Solo tendrá datos si el permiso único está concedido vía " +
+                    "Wireless Debugging o Shizuku.",
+                checked = prefs.advancedOn,
+                onChange = { vm.setAdvanced(it) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Widget ----------
+        BCard {
+            SectionTitle("Widget")
+            NoteText(
+                "1. Mantén pulsada la pantalla de inicio.\n" +
+                    "2. Toca «Widgets».\n" +
+                    "3. Busca Baterion y arrastra el widget a la pantalla de inicio."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Muestra el nivel de batería y, según el caso, el estado y la fuente " +
+                    "de carga o el tiempo de pantalla y el % usado desde que se " +
+                    "desconectó, junto con la temperatura. Al tocarlo se abre Baterion."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Idioma ----------
+        BCard {
+            SectionTitle("Idioma")
+            InfoRow("Idioma actual", prefs.language)
+            Spacer(Modifier.height(4.dp))
+            listOf("Idioma del teléfono", "Español").forEach { lang ->
+                SelectableRow(
+                    label = lang,
+                    selected = prefs.language == lang,
+                    onClick = { vm.setLanguage(lang) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            DividerLine()
+            NoteText(
+                "Repetir la configuración vuelve a mostrar el asistente inicial. " +
+                    "No borra tus registros ni tu historial."
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Repetir configuración") { vm.repeatSetup() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Info de la batería ----------
+        BCard {
+            SectionTitle("Info de la batería")
+            InfoRow("Nivel", "${battery.level}%")
+            InfoRow("Estado", battery.status)
+            InfoRow("Indicador de salud", battery.health)
+            InfoRow("Tecnología", battery.technology)
+            InfoRow(
+                "Contador de carga",
+                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Capacidad original", "${Calc.fmtInt(prefs.capacityMah)} mAh")
+            InfoRow(
+                "Ciclos contados por la app",
+                buildString {
+                    append("${Calc.fmt1(prefs.cyclesCounted)} ciclos")
+                    if (prefs.cyclesSince > 0) {
+                        append(" · desde ${Calc.fmtDateTime(prefs.cyclesSince)}")
+                    }
+                }
+            )
+            NoteText(
+                "Un ciclo es usar el 100% de la batería acumulado: por ejemplo, bajar " +
+                    "del 100% al 50% dos veces suma 1 ciclo. Baterion los cuenta desde " +
+                    "que empezó a registrar en este teléfono, no desde que el teléfono " +
+                    "era nuevo."
+            )
+            Spacer(Modifier.height(4.dp))
+            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
+            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Tipo de batería", "Una celda (detectada)")
+            InfoRow("Fuente", battery.plugged)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Temperatura del teléfono ----------
+        BCard {
+            SectionTitle("Temperatura del teléfono")
+            InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Procesador (CPU)",
+                phone?.cpuTempC?.let { "${Calc.fmt1(it)} °C" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Nivel de calor",
+                phone?.thermalStatus ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Margen antes de ralentizarse",
+                phone?.thermalHeadroomPercent?.let { "$it%" } ?: "No disponible"
+            )
+            NoteText(
+                "No todos los teléfonos exponen la temperatura del procesador a las " +
+                    "apps. Cuando no está disponible, Baterion lo dice así y no inventa " +
+                    "un número; el nivel de calor es el que reporta Android."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Teléfono ----------
+        BCard {
+            SectionTitle("Teléfono")
+            if (phone == null) {
+                NoteText("No se pudo leer la información del teléfono todavía.")
+            } else {
+                InfoRow("Nombre", phone.name)
+                InfoRow("Modelo", phone.model)
+                InfoRow("Android", phone.androidVersion)
+                InfoRow("SDK", phone.sdk.toString())
+                InfoRow("Compilación", phone.build)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Enviar comentarios / diagnóstico ----------
+        BCard {
+            SectionTitle("Enviar comentarios / diagnóstico")
+            NoteText(
+                "La app nunca se conecta a internet, así que no envía nada por su " +
+                    "cuenta. El diagnóstico se prepara en este teléfono y se comparte " +
+                    "con el selector del sistema: tú eliges por dónde enviarlo. " +
+                    "Incluye solo datos de batería y del teléfono (modelo, Android, " +
+                    "nivel, salud, temperatura y drenaje en reposo), nada personal."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Compartir diagnóstico") { vm.shareDiagnostic() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Apoya el proyecto ----------
+        BCard {
+            SectionTitle("Apoya el proyecto")
+            NoteText(
+                "Si Baterion te sirve, puedes apoyar su desarrollo con una donación. " +
+                    "El botón abre GitHub Sponsors en tu navegador; la app en sí nunca " +
+                    "se conecta a internet."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Donar proyecto") { AppActions.openDonate(context) }
+            Spacer(Modifier.height(8.dp))
+            NoteText(AppActions.SPONSORS_URL)
+        }
+
+        Spacer(Modifier.height(20.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(
+                "Baterion 2.0.0 · Hecho por Perez Systems",
+                color = p.textSecondary, fontSize = 13.sp
+            )
+        }
+        Spacer(Modifier.height(96.dp))
+    }
+}
