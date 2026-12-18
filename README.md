@@ -1,54 +1,155 @@
-# Baterion
+<p align="center">
+  <img src="assets/logo.png" alt="Logo de Baterion" width="140">
+</p>
 
-**Tu batería, bajo control.** Baterion mide la salud real de tu batería, detecta el
-drenaje en reposo (el problema de One UI 9 en Galaxy S24/S25 que vacía el teléfono
-con la pantalla apagada) y te guía paso a paso a corregirlo con los ajustes exactos
-de Samsung, con medición antes y después.
+<h1 align="center">Baterion</h1>
 
-Hecho por [Perez Systems](https://perezsystems.com) · Descarga: https://baterion.perezsystems.com
+<p align="center"><strong>Tu batería, bajo control.</strong></p>
 
-## Qué hace
+<p align="center">
+  <a href="https://baterion.perezsystems.com">Web oficial</a> ·
+  <a href="https://github.com/bsolutionrd/Baterion/releases">Descargar</a> ·
+  <a href="https://github.com/sponsors/bsolutionrd">Donar</a>
+</p>
 
-- **Salud**: salud real en % y mAh (contador de carga al 100% contra la capacidad
-  original), cómo se mide con nivel de confianza, comparación con lo que muestra
-  Ajustes, puntuación de cuidado, tiempo al 100%, historial y 50 consejos.
-- **Cargando**: potencia en vatios en vivo, gráfica de corriente, prueba de
-  cargador y cable e historial de cargas con capacidad estimada por carga.
-- **Drenaje** (la estrella): medición de %/hora con la pantalla apagada con
-  veredicto claro, suspensión profunda estimada, checklist guiado que abre el
-  ajuste exacto de Samsung (suspensión profunda, Always On Display, escaneo
-  Wi-Fi/Bluetooth, caché de One UI Home, reinicio automático), antes/después
-  guardado, reporte compartible y consumo nocturno automático con resumen matutino.
-- **Uso**: desde que se desconectó, tiempo de pantalla por carga, qué gastó tu
-  batería por app, apps sin uso, prueba de capacidad por descarga completa y
-  prueba de autonomía.
-- **Ajustes**: temas (blanco, gris oscuro frío, negro AMOLED), monitor con
-  notificación permanente, alertas de carga y temperatura, modo avanzado
-  opcional, widget e información completa de batería y teléfono.
+Baterion mide la salud real de tu batería y, sobre todo, **detecta el drenaje
+en reposo**: ese problema de One UI 9 en los Galaxy S24/S25 que vacía el
+teléfono con la pantalla apagada. Te dice cuánto estás perdiendo por hora, te
+da un veredicto claro, te guía paso a paso por los ajustes exactos de Samsung
+que lo corrigen y comprueba con una medición antes/después si el drenaje bajó
+de verdad.
+
+Sin cuentas, sin anuncios y sin internet: todo se mide y se guarda en tu
+teléfono.
+
+## Capturas
+
+| Salud | Cargando | Drenaje | Uso |
+| :---: | :---: | :---: | :---: |
+| <img src="assets/salud.png" alt="Pantalla de Salud de Baterion" width="200"> | <img src="assets/cargando.png" alt="Pantalla de Cargando de Baterion" width="200"> | <img src="assets/drenaje.png" alt="Pantalla de Drenaje de Baterion" width="200"> | <img src="assets/uso.png" alt="Pantalla de Uso de Baterion" width="200"> |
+
+*Vistas del diseño aprobado de la app, con datos reales de un Galaxy S25+
+(salud, drenaje y uso); la vista de carga ilustra la medición en vivo. No son
+fotografías del teléfono.*
+
+## Funciones por pestaña
+
+### Salud
+
+- Salud real en % y mAh: contador de carga al 100% comparado con la capacidad
+  original de tu batería, con nivel de confianza de la medición.
+- Comparación con el porcentaje que muestra Ajustes de Samsung.
+- Anillo de nivel (verde hasta el 21%, rojo del 20% al 1%) y estimación de
+  hasta qué hora te dura la carga.
+- Puntuación de cuidado con su desglose (cargar al 100%, tiempo al 100%,
+  calor…), historial de salud, última carga completa y consejos de cuidado.
+
+### Cargando
+
+- Potencia en vatios en vivo: lo que la batería está recibiendo ahora mismo.
+- Tiempo restante para llegar al 100% a este ritmo y gráfica de corriente.
+- Datos eléctricos: corriente, voltaje, carga actual en mAh y temperatura.
+- Prueba de cargador y cable para descubrir qué pieza es la lenta, e historial
+  de cargas con la capacidad estimada en cada una.
+
+### Drenaje ⭐
+
+La función estrella, pensada para el drenaje en reposo de One UI 9:
+
+- Medición de **%/hora con la pantalla apagada**, con veredicto claro:
+  normal, atención o problema.
+- Suspensión profunda estimada: si tu teléfono no duerme, aquí lo ves.
+- **Checklist guiado de Samsung** que abre el ajuste exacto: suspensión
+  profunda de apps, Always On Display en «tocar para mostrar», escaneo Wi-Fi y
+  Bluetooth, caché de One UI Home y reinicio automático.
+- Medición **antes/después** guardada, para comprobar que la corrección
+  funcionó, y reporte compartible.
+- Consumo nocturno automático con resumen al despertar.
+
+### Uso
+
+- Desde que desconectaste: batería usada, curva de nivel y tiempo de pantalla.
+- Ritmos de consumo con pantalla encendida y apagada, en %/hora.
+- Qué gastó tu batería por app y sistema (estimación, ver «Honestidad»).
+- Tiempo de pantalla por carga completa, apps sin uso, prueba de capacidad por
+  descarga completa y prueba de autonomía.
+
+### Ajustes
+
+- Temas: blanco, gris oscuro frío y negro AMOLED, con superficies sólidas.
+- Monitor de batería con notificación permanente y registro horario de nivel.
+- Alertas de carga completa y de temperatura.
+- Modo avanzado opcional, widget para la pantalla de inicio e información
+  completa de batería y teléfono.
+
+## Cómo empezar
+
+1. **Descarga el APK** de la versión 2.0.0 desde la sección
+   [Releases](https://github.com/bsolutionrd/Baterion/releases) de este
+   repositorio (también desde la [web oficial](https://baterion.perezsystems.com)).
+2. **Instálalo.** Como viene de fuera de Google Play, Android puede pedirte
+   permitir la instalación desde tu navegador o gestor de archivos. Si además
+   aparece el aviso de **configuración restringida** al intentar dar un
+   permiso, ve a *Ajustes → Aplicaciones → Baterion*, toca el menú de tres
+   puntos y elige **Permitir configuración restringida**; después vuelve a
+   Baterion y concede el permiso.
+3. **Da el Acceso de uso** cuando la app lo pida (*Ajustes → Acceso especial →
+   Acceso de uso → Baterion*). Sin ese permiso Android no deja ver el tiempo
+   de uso por app y varias mediciones no se pueden calcular.
+4. **Carga al 100% una vez** para que Baterion guarde la primera medición firme
+   de salud real.
+5. Para el drenaje, deja el teléfono sin cargar una noche y revisa la pestaña
+   **Drenaje** al despertar: ahí estará tu %/hora en reposo y el checklist.
 
 ## Honestidad ante todo
 
-- Android **no** expone el consumo exacto por app a las apps normales. Todo
-  consumo por app en Baterion es una **estimación basada en tiempo de uso** y se
-  etiqueta como tal. Nunca pedimos el permiso de sistema `BATTERY_STATS`.
-- Ninguna app puede arreglar un bug de firmware de Samsung ni poner apps en
+- Android **no** expone el consumo exacto por app a las aplicaciones normales.
+  Todo consumo por app en Baterion es una **estimación basada en tiempo de
+  uso** y se etiqueta como tal dentro de la app. Nunca pedimos el permiso de
+  sistema `BATTERY_STATS`.
+- Ninguna app puede arreglar un fallo de firmware de Samsung ni poner apps en
   suspensión profunda de un toque. Baterion mide, te lleva al ajuste exacto y
-  comprueba si el drenaje bajó.
-- Los wakelocks y el consumo real por app solo aparecen con el **modo avanzado**
-  (permiso único vía Wireless Debugging o Shizuku). Sin eso, la app lo dice y no
-  inventa datos.
-- **Sin cuentas, sin anuncios y sin internet**: la app no declara el permiso
-  `INTERNET`. Todo se guarda localmente en tu teléfono.
+  comprueba si el drenaje bajó; el cambio lo haces tú en Ajustes.
+- **Sin internet, sin cuentas y sin anuncios**: la app no declara el permiso
+  `INTERNET`. Tus datos no salen del teléfono.
+- El **modo avanzado es opcional**: solo con él (permiso único vía Wireless
+  Debugging o Shizuku) aparecen los wakelocks y el consumo real por app. Sin
+  activarlo, la app lo dice claramente y no inventa datos.
 
-## Tecnología
+## Compilar desde el código
 
-Kotlin + Jetpack Compose, paquete `com.baterion.app`, minSdk 26, targetSdk 35.
-Datos reales con `BatteryManager` y `UsageStatsManager` (Acceso de uso concedido
-por ti). Persistencia Room + DataStore. Monitor en primer plano con notificación
-visible y worker horario de registro de nivel.
+Baterion está hecho en Kotlin con Jetpack Compose. Necesitas Android Studio o
+el SDK de Android con un JDK compatible con el proyecto.
 
-## Compilar
+```bash
+git clone https://github.com/bsolutionrd/Baterion.git
+cd Baterion
+gradle wrapper          # solo la primera vez: genera el wrapper de Gradle
+./gradlew :app:assembleDebug
+```
 
-Cada push a `main` compila el APK debug en GitHub Actions y lo deja como
-artifact `Baterion-debug`. En local: `./gradlew :app:assembleDebug`
-(requiere generar el wrapper una vez con `gradle wrapper`).
+El APK de depuración queda en `app/build/outputs/apk/debug/`.
+
+Para una compilación de publicación:
+
+```bash
+./gradlew :app:assembleRelease
+```
+
+La firma de publicación es **propia y queda fuera del repositorio**: crea tu
+keystore y un archivo `keystore.properties` en la raíz del proyecto (no se
+sube a Git) con `storeFile`, `storePassword`, `keyAlias` y `keyPassword`.
+Sin ese archivo, el APK de publicación se genera sin firmar.
+
+## Donar
+
+Baterion es gratuito y sin anuncios. Si te ayudó a recuperar tu batería,
+puedes apoyar el proyecto en
+[github.com/sponsors/bsolutionrd](https://github.com/sponsors/bsolutionrd).
+
+---
+
+<p align="center">
+  Desarrollado por <a href="https://perezsystems.com">Perez Systems</a> ·
+  <a href="https://baterion.perezsystems.com">baterion.perezsystems.com</a>
+</p>
