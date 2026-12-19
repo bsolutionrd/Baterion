@@ -178,6 +178,24 @@ class CalcTest {
     }
 
     @Test
+    fun manifestDeclaresUninstallPermissionAndQueries() {
+        // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
+        // sistema se cierra en silencio (Android 9+) y el botón Desinstalar
+        // no hacía nada. El manifiesto debe declararlo, junto a los
+        // <queries> de DELETE/UNINSTALL_PACKAGE.
+        val manifest = listOf(
+            java.io.File("src/main/AndroidManifest.xml"),
+            java.io.File("app/src/main/AndroidManifest.xml")
+        ).firstOrNull { it.exists() }?.readText()
+            ?: error("No se encontró AndroidManifest.xml")
+        assertTrue(manifest.contains(
+            "android.permission.REQUEST_DELETE_PACKAGES"))
+        assertTrue(manifest.contains("android.intent.action.DELETE"))
+        assertTrue(manifest.contains("android.intent.action.UNINSTALL_PACKAGE"))
+        assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
+    }
+
+    @Test
     fun updateDownloadProgress() {
         assertEquals(0, UpdateChecker.progressPercent(0, 1000))
         assertEquals(50, UpdateChecker.progressPercent(500, 1000))

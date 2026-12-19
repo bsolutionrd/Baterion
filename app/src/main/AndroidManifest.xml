@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Actualizar dentro de la app: descargar el APK nuevo e instalarlo encima. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Desinstalar desde Uso: desde Android 9 el desinstalador del sistema
+         exige este permiso; sin él, la actividad se cierra en silencio y
+         el botón parece no hacer nada (causa del fallo hasta la 2.0.3). -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -28,6 +32,10 @@
              ACTION_DELETE falla en silencio (ActivityNotFoundException). -->
         <intent>
             <action android:name="android.intent.action.DELETE" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.UNINSTALL_PACKAGE" />
             <data android:scheme="package" />
         </intent>
         <intent>

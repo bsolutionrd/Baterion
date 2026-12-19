@@ -19,6 +19,7 @@ object AppActions {
         context.startActivity(intent)
         true
     } catch (e: Exception) {
+        android.util.Log.w("Baterion", "No se pudo abrir ${intent.action}", e)
         false
     }
 
@@ -46,17 +47,21 @@ object AppActions {
             openAppInfo(context, pkg)
             return
         }
-        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
-        if (!start(context, intent)) {
-            // Nunca botón muerto: avisar y llevar a la info de la app.
-            Toast.makeText(
-                context,
-                "Android no abrió el desinstalador. Te llevo a la información " +
-                    "de la app para desinstalarla desde ahí.",
-                Toast.LENGTH_LONG
-            ).show()
-            openAppInfo(context, pkg)
-        }
+        // Ruta principal: el desinstalador explícito del sistema. Requiere
+        // REQUEST_DELETE_PACKAGES en el manifiesto (Android 9+); sin ese
+        // permiso la actividad se cerraba en silencio y el botón no hacía
+        // nada. Respaldo: ACTION_DELETE clásico, y por último la info de
+        // la app con aviso. Nunca botón muerto.
+        val uri = Uri.parse("package:$pkg")
+        if (start(context, Intent(Intent.ACTION_UNINSTALL_PACKAGE, uri))) return
+        if (start(context, Intent(Intent.ACTION_DELETE, uri))) return
+        Toast.makeText(
+            context,
+            "Android no abrió el desinstalador. Te llevo a la información " +
+                "de la app para desinstalarla desde ahí.",
+            Toast.LENGTH_LONG
+        ).show()
+        openAppInfo(context, pkg)
     }
 
     /** ¿Puede Baterion instalar la actualización descargada? (Android 8+) */
@@ -144,10 +149,4 @@ object AppActions {
     const val SPONSORS_URL = "https://github.com/sponsors/bsolutionrd"
     fun openDonate(context: Context): Boolean =
         start(context, Intent(Intent.ACTION_VIEW, Uri.parse(SPONSORS_URL)))
-
-    /** Abre una URL https en el navegador (descarga de la actualización). */
-    fun openUrl(context: Context, url: String): Boolean =
-        if (url.startsWith("https://"))
-            start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        else false
 }
