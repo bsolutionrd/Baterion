@@ -95,7 +95,207 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        ScreenTitle("Ajustes")
+        // ---------- Info de la batería ----------
+        BCard {
+            SectionTitle("Info de la batería")
+            InfoRow("Nivel", "${battery.level}%")
+            InfoRow("Estado", battery.status)
+            InfoRow("Indicador de salud", battery.health)
+            InfoRow("Tecnología", battery.technology)
+            InfoRow(
+                "Contador de carga",
+                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Capacidad original", "${Calc.fmtInt(prefs.capacityMah)} mAh")
+            InfoRow(
+                "Ciclos contados por la app",
+                buildString {
+                    append("${Calc.fmt1(prefs.cyclesCounted)} ciclos")
+                    if (prefs.cyclesSince > 0) {
+                        append(" · desde ${Calc.fmtDateTime(prefs.cyclesSince)}")
+                    }
+                }
+            )
+            NoteText(
+                "Un ciclo es usar el 100% de la batería acumulado: por ejemplo, bajar " +
+                    "del 100% al 50% dos veces suma 1 ciclo. Baterion los cuenta desde " +
+                    "que empezó a registrar en este teléfono, no desde que el teléfono " +
+                    "era nuevo."
+            )
+            Spacer(Modifier.height(4.dp))
+            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
+            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Tipo de batería", "Una celda (detectada)")
+            InfoRow("Fuente", battery.plugged)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Temperatura del teléfono ----------
+        BCard {
+            SectionTitle("Temperatura del teléfono")
+            InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Procesador (CPU)",
+                phone?.cpuTempC?.let { "${Calc.fmt1(it)} °C" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Nivel de calor",
+                phone?.thermalStatus ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Margen antes de ralentizarse",
+                phone?.thermalHeadroomPercent?.let { "$it%" } ?: "No disponible"
+            )
+            NoteText(
+                "No todos los teléfonos exponen la temperatura del procesador a las " +
+                    "apps. Cuando no está disponible, Baterion lo dice así y no inventa " +
+                    "un número; el nivel de calor es el que reporta Android."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Teléfono ----------
+        BCard {
+            SectionTitle("Teléfono")
+            if (phone == null) {
+                NoteText("No se pudo leer la información del teléfono todavía.")
+            } else {
+                InfoRow("Nombre", phone.name)
+                InfoRow("Modelo", phone.model)
+                InfoRow("Android", phone.androidVersion)
+                InfoRow("SDK", phone.sdk.toString())
+                InfoRow("Compilación", phone.build)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        ScreenTitle(
+            "Ajustes",
+            "Todo se guarda en tu teléfono. Sin cuentas y sin anuncios."
+        )
+
+        // ---------- Idioma ----------
+        BCard {
+            SectionTitle("Idioma")
+            InfoRow("Idioma actual", prefs.language)
+            Spacer(Modifier.height(4.dp))
+            listOf("Idioma del teléfono", "Español").forEach { lang ->
+                SelectableRow(
+                    label = lang,
+                    selected = prefs.language == lang,
+                    onClick = { vm.setLanguage(lang) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            DividerLine()
+            NoteText(
+                "Repetir la configuración vuelve a mostrar el asistente inicial. " +
+                    "No borra tus registros ni tu historial."
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Repetir configuración") { vm.repeatSetup() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Tema ----------
+        BCard {
+            SectionTitle("Tema")
+            ThemeMode.entries.forEach { mode ->
+                SelectableRow(
+                    label = mode.label,
+                    selected = prefs.themeMode == mode,
+                    onClick = { vm.setTheme(mode) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            NoteText(
+                "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
+                    "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Liquid Glass usa tarjetas de cristal y menú esmerilado, con desenfoque " +
+                    "real del fondo en tarjetas y menú. El desenfoque necesita " +
+                    "Android 12 o más nuevo; en versiones anteriores se ve " +
+                    "translúcido sin desenfoque."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Enviar comentarios / diagnóstico ----------
+        BCard {
+            SectionTitle("Enviar comentarios / diagnóstico")
+            NoteText(
+                "La app no envía nada por su cuenta (su única conexión es " +
+                    "comprobar actualizaciones). El diagnóstico se prepara en este " +
+                    "teléfono y se comparte " +
+                    "con el selector del sistema: tú eliges por dónde enviarlo. " +
+                    "Incluye solo datos de batería y del teléfono (modelo, Android, " +
+                    "nivel, salud, temperatura y drenaje en reposo), nada personal."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Compartir diagnóstico") { vm.shareDiagnostic() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Modo avanzado ----------
+        BCard {
+            SectionTitle("Modo avanzado (opcional)")
+            NoteText(
+                "Android no deja que una app normal vea las estadísticas reales de " +
+                    "consumo por app ni los wakelocks (qué mantiene el teléfono " +
+                    "despierto con la pantalla apagada). Esos datos requieren un " +
+                    "permiso único que se concede una sola vez, vía Wireless " +
+                    "Debugging (depuración inalámbrica) o con la app Shizuku."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
+                    "los finge: esa parte simplemente queda sin datos. Activar esta " +
+                    "opción no concede el permiso por sí sola. Como todo en Baterion, " +
+                    "se trabaja solo en este teléfono y nunca se envía nada."
+            )
+            Spacer(Modifier.height(8.dp))
+            InfoRow(
+                "Shizuku en este teléfono",
+                if (state.shizukuInstalled) "Instalado" else "No instalado",
+                valueColor = if (state.shizukuInstalled) p.ok else p.textSecondary
+            )
+            if (!state.shizukuInstalled) {
+                NoteText(
+                    "Shizuku no está instalado. Sin Shizuku (o sin el permiso vía " +
+                        "Wireless Debugging) el modo avanzado no puede leer esas " +
+                        "estadísticas."
+                )
+            } else {
+                NoteText(
+                    "Shizuku está instalado; aun así hace falta autorizar el permiso " +
+                        "para que haya datos avanzados."
+                )
+            }
+            ToggleRow(
+                title = "Activar modo avanzado",
+                detail = "Solo tendrá datos si el permiso único está concedido vía " +
+                    "Wireless Debugging o Shizuku.",
+                checked = prefs.advancedOn,
+                onChange = { vm.setAdvanced(it) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // ---------- Monitor de batería ----------
         BCard {
@@ -167,31 +367,6 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             SecondaryButton("Abrir info de la app") {
                 AppActions.openAppInfo(context, context.packageName)
             }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Tema ----------
-        BCard {
-            SectionTitle("Tema")
-            ThemeMode.entries.forEach { mode ->
-                SelectableRow(
-                    label = mode.label,
-                    selected = prefs.themeMode == mode,
-                    onClick = { vm.setTheme(mode) }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            NoteText(
-                "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
-                    "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
-            )
-            Spacer(Modifier.height(8.dp))
-            NoteText(
-                "Liquid Glass usa tarjetas de cristal y menú esmerilado. El desenfoque " +
-                    "real del menú necesita Android 12 o más nuevo; en versiones " +
-                    "anteriores el menú se ve translúcido sin desenfoque."
-            )
         }
 
         Spacer(Modifier.height(12.dp))
@@ -282,52 +457,6 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- Modo avanzado ----------
-        BCard {
-            SectionTitle("Modo avanzado (opcional)")
-            NoteText(
-                "Android no deja que una app normal vea las estadísticas reales de " +
-                    "consumo por app ni los wakelocks (qué mantiene el teléfono " +
-                    "despierto con la pantalla apagada). Esos datos requieren un " +
-                    "permiso único que se concede una sola vez, vía Wireless " +
-                    "Debugging (depuración inalámbrica) o con la app Shizuku."
-            )
-            Spacer(Modifier.height(8.dp))
-            NoteText(
-                "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
-                    "los finge: esa parte simplemente queda sin datos. Activar esta " +
-                    "opción no concede el permiso por sí sola. Como todo en Baterion, " +
-                    "se trabaja solo en este teléfono y nunca se envía nada."
-            )
-            Spacer(Modifier.height(8.dp))
-            InfoRow(
-                "Shizuku en este teléfono",
-                if (state.shizukuInstalled) "Instalado" else "No instalado",
-                valueColor = if (state.shizukuInstalled) p.ok else p.textSecondary
-            )
-            if (!state.shizukuInstalled) {
-                NoteText(
-                    "Shizuku no está instalado. Sin Shizuku (o sin el permiso vía " +
-                        "Wireless Debugging) el modo avanzado no puede leer esas " +
-                        "estadísticas."
-                )
-            } else {
-                NoteText(
-                    "Shizuku está instalado; aun así hace falta autorizar el permiso " +
-                        "para que haya datos avanzados."
-                )
-            }
-            ToggleRow(
-                title = "Activar modo avanzado",
-                detail = "Solo tendrá datos si el permiso único está concedido vía " +
-                    "Wireless Debugging o Shizuku.",
-                checked = prefs.advancedOn,
-                onChange = { vm.setAdvanced(it) }
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
         // ---------- Widget ----------
         BCard {
             SectionTitle("Widget")
@@ -342,146 +471,6 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     "de carga o el tiempo de pantalla y el % usado desde que se " +
                     "desconectó, junto con la temperatura. Al tocarlo se abre Baterion."
             )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Idioma ----------
-        BCard {
-            SectionTitle("Idioma")
-            InfoRow("Idioma actual", prefs.language)
-            Spacer(Modifier.height(4.dp))
-            listOf("Idioma del teléfono", "Español").forEach { lang ->
-                SelectableRow(
-                    label = lang,
-                    selected = prefs.language == lang,
-                    onClick = { vm.setLanguage(lang) }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            DividerLine()
-            NoteText(
-                "Repetir la configuración vuelve a mostrar el asistente inicial. " +
-                    "No borra tus registros ni tu historial."
-            )
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton("Repetir configuración") { vm.repeatSetup() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Info de la batería ----------
-        BCard {
-            SectionTitle("Info de la batería")
-            InfoRow("Nivel", "${battery.level}%")
-            InfoRow("Estado", battery.status)
-            InfoRow("Indicador de salud", battery.health)
-            InfoRow("Tecnología", battery.technology)
-            InfoRow(
-                "Contador de carga",
-                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow("Capacidad original", "${Calc.fmtInt(prefs.capacityMah)} mAh")
-            InfoRow(
-                "Ciclos contados por la app",
-                buildString {
-                    append("${Calc.fmt1(prefs.cyclesCounted)} ciclos")
-                    if (prefs.cyclesSince > 0) {
-                        append(" · desde ${Calc.fmtDateTime(prefs.cyclesSince)}")
-                    }
-                }
-            )
-            NoteText(
-                "Un ciclo es usar el 100% de la batería acumulado: por ejemplo, bajar " +
-                    "del 100% al 50% dos veces suma 1 ciclo. Baterion los cuenta desde " +
-                    "que empezó a registrar en este teléfono, no desde que el teléfono " +
-                    "era nuevo."
-            )
-            Spacer(Modifier.height(4.dp))
-            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
-            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
-            InfoRow(
-                "Corriente",
-                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow("Tipo de batería", "Una celda (detectada)")
-            InfoRow("Fuente", battery.plugged)
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Temperatura del teléfono ----------
-        BCard {
-            SectionTitle("Temperatura del teléfono")
-            InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
-            InfoRow(
-                "Procesador (CPU)",
-                phone?.cpuTempC?.let { "${Calc.fmt1(it)} °C" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow(
-                "Nivel de calor",
-                phone?.thermalStatus ?: "No disponible en este teléfono"
-            )
-            InfoRow(
-                "Margen antes de ralentizarse",
-                phone?.thermalHeadroomPercent?.let { "$it%" } ?: "No disponible"
-            )
-            NoteText(
-                "No todos los teléfonos exponen la temperatura del procesador a las " +
-                    "apps. Cuando no está disponible, Baterion lo dice así y no inventa " +
-                    "un número; el nivel de calor es el que reporta Android."
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Teléfono ----------
-        BCard {
-            SectionTitle("Teléfono")
-            if (phone == null) {
-                NoteText("No se pudo leer la información del teléfono todavía.")
-            } else {
-                InfoRow("Nombre", phone.name)
-                InfoRow("Modelo", phone.model)
-                InfoRow("Android", phone.androidVersion)
-                InfoRow("SDK", phone.sdk.toString())
-                InfoRow("Compilación", phone.build)
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Enviar comentarios / diagnóstico ----------
-        BCard {
-            SectionTitle("Enviar comentarios / diagnóstico")
-            NoteText(
-                "La app no envía nada por su cuenta (su única conexión es " +
-                    "comprobar actualizaciones). El diagnóstico se prepara en este " +
-                    "teléfono y se comparte " +
-                    "con el selector del sistema: tú eliges por dónde enviarlo. " +
-                    "Incluye solo datos de batería y del teléfono (modelo, Android, " +
-                    "nivel, salud, temperatura y drenaje en reposo), nada personal."
-            )
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Compartir diagnóstico") { vm.shareDiagnostic() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Apoya el proyecto ----------
-        BCard {
-            SectionTitle("Apoya el proyecto")
-            NoteText(
-                "Si Baterion te sirve, puedes apoyar su desarrollo con una donación. " +
-                    "El botón abre GitHub Sponsors en tu navegador."
-            )
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Donar proyecto") { AppActions.openDonate(context) }
-            Spacer(Modifier.height(8.dp))
-            NoteText(AppActions.SPONSORS_URL)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -529,10 +518,27 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             )
         }
 
+        // ---------- Apoya el proyecto ----------
+        BCard {
+            SectionTitle("Apoya el proyecto")
+            NoteText(
+                "Si Baterion te sirve, puedes apoyar su desarrollo con una donación. " +
+                    "El botón abre GitHub Sponsors en tu navegador."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Donar proyecto") { AppActions.openDonate(context) }
+            Spacer(Modifier.height(8.dp))
+            NoteText(AppActions.SPONSORS_URL)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         Spacer(Modifier.height(20.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                "Baterion 2.0.1 · Hecho por Perez Systems",
+                if (state.installedVersionName.isNotBlank())
+                    "Baterion ${state.installedVersionName} · Hecho por Perez Systems"
+                else "Baterion · Hecho por Perez Systems",
                 color = p.textSecondary, fontSize = 13.sp
             )
         }

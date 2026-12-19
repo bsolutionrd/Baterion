@@ -1,6 +1,9 @@
 package com.baterion.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +34,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.TipCategory
+import com.baterion.app.domain.Tips
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.FilterChips
 import com.baterion.app.ui.components.InfoRow
 import com.baterion.app.ui.components.NoteText
+import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.PrimaryButton
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
@@ -627,6 +633,64 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                     "arriba ya te da una medida real de tu uso diario."
             )
         }
+
+        // Consejos para gastar menos, al final de Uso como en la vista previa.
+        SectionTitle("Consejos para gastar menos")
+        NoteText("50 ajustes y hábitos que alargan la batería de tu teléfono, sin quitarte lo que usas.")
+        Spacer(Modifier.height(10.dp))
+        val appliedCount = prefs.appliedTips.size
+        var tipFilter by remember { mutableStateOf("Todos") }
+        BCard {
+            Text(
+                "$appliedCount de ${Tips.all.size} consejos aplicados",
+                color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            ProgressBar(
+                if (Tips.all.isEmpty()) 0f else appliedCount.toFloat() / Tips.all.size,
+                color = p.primary
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                FilterChips(
+                    options = listOf("Todos") + TipCategory.entries.map { it.label },
+                    selected = tipFilter,
+                    onSelect = { tipFilter = it }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            val visibleTips = if (tipFilter == "Todos") Tips.all
+                else Tips.all.filter { it.category.label == tipFilter }
+            visibleTips.forEach { tip ->
+                val applied = tip.id in prefs.appliedTips
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Checkbox(
+                        checked = applied,
+                        onCheckedChange = { vm.toggleTip(tip.id) },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = p.primary,
+                            uncheckedColor = p.textSecondary,
+                            checkmarkColor = p.onPrimary
+                        )
+                    )
+                    Column(Modifier.weight(1f).padding(top = 10.dp)) {
+                        Text(
+                            tip.title, color = p.text, fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(tip.detail, color = p.textSecondary, fontSize = 13.sp)
+                        Text(
+                            tip.category.label, color = p.primary, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
 
         Spacer(Modifier.height(96.dp))
     }

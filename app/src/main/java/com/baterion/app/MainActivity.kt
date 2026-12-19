@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
+import com.baterion.app.ui.components.LocalCardHazeState
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
@@ -122,10 +123,12 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             Tab("Ajustes", Icons.Filled.Settings)
         )
         val hazeState = remember { HazeState() }
+        val cardHazeState = remember { HazeState() }
         Box(Modifier.fillMaxSize().background(p.background)) {
             // Resplandor Liquid Glass: naranja profundo suave en las esquinas,
             // sobre base neutra casi negra. Sin morado y sin amarillo.
             if (p.glass) {
+              Box(Modifier.fillMaxSize().hazeSource(state = cardHazeState)) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -152,6 +155,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                             )
                         )
                 )
+              }
             }
             // Contenido con insets: nada se monta sobre la barra de estado.
             // Es la fuente del blur del menú (Haze): lo que pasa por detrás
@@ -183,13 +187,21 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                     }
                 }
                 Box(Modifier.fillMaxSize()) {
+                  androidx.compose.runtime.CompositionLocalProvider(
+                    LocalCardHazeState provides if (p.glass) cardHazeState else null
+                  ) {
                     when (tab) {
-                        0 -> SaludScreen(state, vm, onGoDrenaje = { tab = 2 })
+                        0 -> SaludScreen(
+                            state, vm,
+                            onGoDrenaje = { tab = 2 },
+                            onGoUso = { tab = 3 }
+                        )
                         1 -> CargandoScreen(state, vm)
                         2 -> DrenajeScreen(state, vm)
                         3 -> UsoScreen(state, vm)
                         else -> AjustesScreen(state, vm)
                     }
+                  }
                 }
             }
             // Aviso de actualización dentro de la app, sobre el menú.

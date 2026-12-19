@@ -1,7 +1,6 @@
 package com.baterion.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -34,19 +31,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
-import com.baterion.app.domain.TipCategory
-import com.baterion.app.domain.Tips
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.BatteryRing
 import com.baterion.app.ui.components.DividerLine
-import com.baterion.app.ui.components.FilterChips
 import com.baterion.app.ui.components.InfoRow
-import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.NoteText
 import com.baterion.app.ui.components.PrimaryButton
 import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.SecondaryButton
-import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.SimpleLineChart
 import com.baterion.app.ui.components.WeekBars
 import com.baterion.app.ui.theme.LocalPalette
@@ -56,7 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 @Composable
-fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {}) {
+fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {}, onGoUso: () -> Unit = {}) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val battery = state.battery
@@ -291,63 +283,89 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {})
         }
         Spacer(Modifier.height(14.dp))
 
-        // 4. Datos de sesión / mayor consumo estimado
-        SectionTitle("Mayor consumo")
-        if (!state.usageAccess) {
-            BCard {
-                Text(
-                    "Falta el Acceso de uso",
-                    color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(4.dp))
+        // 4. Curva desde la desconexión, como la vista previa, con las
+        // muestras reales guardadas desde que se desconectó el cargador.
+        BCard {
+            Text(
+                "Curva desde la desconexión", color = p.text, fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            val curve = state.sessionSeries
+            if (curve.size >= 2) {
                 NoteText(
-                    "Para estimar qué apps consumen más, Android pide conceder " +
-                        "«Acceso de uso» a Baterion. Sin ese permiso no se puede " +
-                        "ver el tiempo de uso por app."
+                    "Desde las ${Calc.fmtTime(curve.first().time)} " +
+                        "(${curve.first().level}%) hasta ahora (${battery.level}%)."
                 )
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton("Conceder Acceso de uso") {
-                    AppActions.openUsageAccess(context)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-        }
-
-        val session = state.session
-        if (session != null) {
-            BCard {
-                InfoRow(
-                    "Desconectaste a las",
-                    "${Calc.fmtTime(session.unplugTime)} · ${session.unplugLevel}%"
-                )
-                InfoRow("Usado desde la desconexión", "${session.usedPercent}%")
-                InfoRow("Pantalla encendida", Calc.fmtDuration(session.screenOnMin))
-                InfoRow("Pantalla apagada", Calc.fmtDuration(session.screenOffMin))
-                session.drainOnPerHour?.let {
-                    InfoRow("Consumo con pantalla encendida", "${Calc.fmt1(it)} %/h")
-                }
-                session.drainOffPerHour?.let {
-                    InfoRow(
-                        "Drenaje en reposo",
-                        "${Calc.fmt1(it)} %/h · ${Calc.drainVerdict(it).label}"
-                    )
-                }
-                InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
-                InfoRow(
-                    "Carga actual",
-                    battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" } ?: "—"
-                )
-
-                if (state.apps.isNotEmpty()) {
-                    DividerLine()
+                Spacer(Modifier.height(10.dp))
+                SimpleLineChart(values = curve.map { it.level.toFloat() })
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
-                        "Mayor consumo",
-                        color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
+                        "${Calc.fmtTime(curve.first().time)} · ${curve.first().level}%",
+                        color = p.textSecondary, fontSize = 12.5.sp
                     )
-                    Spacer(Modifier.height(2.dp))
-                    NoteText("Estimación basada en tiempo de uso")
-                    Spacer(Modifier.height(8.dp))
-                    state.apps.take(3).forEach { app ->
+                    Text(
+                        "Ahora · ${battery.level}%",
+                        color = p.textSecondary, fontSize = 12.5.sp
+                    )
+                }
+            } else {
+                NoteText(
+                    "Aún no hay curva: desconecta el cargador y usa el teléfono; " +
+                        "Baterion guardará el nivel y dibujará aquí la caída desde " +
+                        "la desconexión, sin inventar puntos."
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // 5. Mayor consumo, como la vista previa (tras la curva).
+        BCard {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Mayor consumo" + (state.session?.let {
+                        " · desde las ${Calc.fmtTime(it.unplugTime)}"
+                    } ?: ""),
+                    color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "Ver todas", color = p.primary, fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .androidx.compose.foundation.clickable { onGoUso() }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            NoteText("Consumo estimado a partir del tiempo de uso de cada app.")
+            Spacer(Modifier.height(8.dp))
+            when {
+                !state.usageAccess -> {
+                    NoteText(
+                        "Falta el Acceso de uso: Android pide concederlo a Baterion " +
+                            "para ver el tiempo de uso por app. Sin ese permiso no " +
+                            "se inventa ningún consumo."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton("Conceder Acceso de uso") {
+                        AppActions.openUsageAccess(context)
+                    }
+                }
+                state.apps.isEmpty() -> NoteText(
+                    "Todavía no hay uso registrado en esta sesión. Usa el teléfono " +
+                        "un rato y aquí verás qué apps gastan más."
+                )
+                else -> {
+                    state.apps.take(5).forEach { app ->
                         InfoRow(
                             app.label,
                             "≈ ${Calc.fmt1(app.estPercent)}% · ${Calc.fmtInt(app.estMah)} mAh est."
@@ -355,33 +373,15 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {})
                     }
                     Spacer(Modifier.height(4.dp))
                     NoteText(
-                        "Android no expone el consumo exacto por app, así que " +
-                            "estos valores son estimados a partir del tiempo de " +
-                            "uso en pantalla y en segundo plano."
+                        "Estimación basada en tiempo de uso: Android no expone el " +
+                            "consumo exacto por app a terceros."
                     )
                 }
-            }
-        } else {
-            BCard {
-                NoteText(
-                    if (battery.charging)
-                        "Estás cargando. Los datos de sesión aparecen cuando " +
-                            "desconectes el cargador."
-                    else
-                        "Aún no hay sesión registrada desde la última desconexión. " +
-                            "Carga, desconecta y usa el teléfono para verla aquí."
-                )
-                Spacer(Modifier.height(8.dp))
-                InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
-                InfoRow(
-                    "Carga actual",
-                    battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" } ?: "—"
-                )
             }
         }
         Spacer(Modifier.height(14.dp))
 
-        // 4. Cómo se mide
+        // 6. Cómo se mide
         BCard {
             Text("Cómo se mide la salud", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
@@ -758,63 +758,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {})
         }
         Spacer(Modifier.height(14.dp))
 
-        // 12. Consejos
-        SectionTitle("Consejos para gastar menos")
-        val appliedCount = prefs.appliedTips.size
-        var tipFilter by remember { mutableStateOf("Todos") }
-        BCard {
-            Text(
-                "$appliedCount de ${Tips.all.size} consejos aplicados",
-                color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            ProgressBar(
-                if (Tips.all.isEmpty()) 0f else appliedCount.toFloat() / Tips.all.size,
-                color = p.primary
-            )
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                FilterChips(
-                    options = listOf("Todos") + TipCategory.entries.map { it.label },
-                    selected = tipFilter,
-                    onSelect = { tipFilter = it }
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            val visibleTips = if (tipFilter == "Todos") Tips.all
-                else Tips.all.filter { it.category.label == tipFilter }
-            visibleTips.forEach { tip ->
-                val applied = tip.id in prefs.appliedTips
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Checkbox(
-                        checked = applied,
-                        onCheckedChange = { vm.toggleTip(tip.id) },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = p.primary,
-                            uncheckedColor = p.textSecondary,
-                            checkmarkColor = p.onPrimary
-                        )
-                    )
-                    Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                        Text(
-                            tip.title, color = p.text, fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(tip.detail, color = p.textSecondary, fontSize = 13.sp)
-                        Text(
-                            tip.category.label, color = p.primary, fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-
-        // 13. Cómo funciona
+        // 12. Cómo funciona
         BCard {
             Text("Cómo funciona", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))

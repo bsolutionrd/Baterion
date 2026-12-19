@@ -58,6 +58,7 @@ data class UiState(
     val useHistory: List<UseSessionInfo> = emptyList(),
     val nightReports: List<NightReport> = emptyList(),
     val levelSeries: List<LevelPoint> = emptyList(),
+    val sessionSeries: List<LevelPoint> = emptyList(),
     val currentSeries: List<Float> = emptyList(),
     val timeAt100Week: List<Pair<String, Float>> = emptyList(),
     val drainTest: DrainTestState = DrainTestState(),
@@ -315,6 +316,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val series = samplesCache.filter { it.time >= todayStart }
             .map { LevelPoint(it.time, it.level, it.screenOn, it.charging) }
 
+        // Curva desde la desconexión (vista previa): punto inicial de la
+        // desconexión, muestras reales guardadas y nivel actual.
+        val sessionSeries = if (s.unplugTime > 0) {
+            buildList {
+                add(LevelPoint(s.unplugTime, s.unplugLevel, true, false))
+                samplesCache.filter { it.time > s.unplugTime }
+                    .forEach { add(LevelPoint(it.time, it.level, it.screenOn, it.charging)) }
+                val now = System.currentTimeMillis()
+                if (last().time < now) {
+                    add(LevelPoint(now, snap.level, _state.value.screenOnNow, snap.charging))
+                }
+            }
+        } else emptyList()
+
         _state.update { st ->
             st.copy(
                 prefs = prefs,
@@ -326,6 +341,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 useHistory = uses,
                 nightReports = nights,
                 levelSeries = series,
+                sessionSeries = sessionSeries,
                 timeAt100Week = week,
                 drainTest = DrainTestState(
                     running = s.drainTestStart > 0,

@@ -41,10 +41,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import com.baterion.app.ui.theme.LocalPalette
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.max
 import kotlin.math.min
 
 val CardShape = RoundedCornerShape(8.dp)
+
+/**
+ * Fuente del blur de las tarjetas Liquid Glass: el fondo con resplandores.
+ * Lo provee la raíz; si no hay, la tarjeta queda translúcida sin blur.
+ */
+val LocalCardHazeState = androidx.compose.runtime.staticCompositionLocalOf<HazeState?> { null }
 
 @Composable
 fun BCard(
@@ -53,16 +63,26 @@ fun BCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalPalette.current
-    // En Liquid Glass la tarjeta es cristal translúcido con brillo superior
-    // y borde luminoso; en los demás temas, superficie sólida.
-    val bg = if (p.glass) {
-        Modifier.background(
+    val cardHaze = LocalCardHazeState.current
+    // En Liquid Glass la tarjeta es cristal con blur real (Haze) del fondo
+    // con resplandores que pasa por detrás, velo blanco translúcido y borde
+    // luminoso; en Android <12 Haze deja la translucidez sin desenfoque.
+    // En los demás temas, superficie sólida.
+    val bg = when {
+        p.glass && cardHaze != null -> Modifier.hazeEffect(
+            state = cardHaze,
+            style = HazeStyle(
+                backgroundColor = p.background,
+                tints = listOf(HazeTint(Color.White.copy(alpha = 0.08f))),
+                blurRadius = 18.dp
+            )
+        )
+        p.glass -> Modifier.background(
             Brush.verticalGradient(
                 listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f))
             )
         )
-    } else {
-        Modifier.background(p.surface)
+        else -> Modifier.background(p.surface)
     }
     Column(
         modifier = modifier

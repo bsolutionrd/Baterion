@@ -1,6 +1,13 @@
 package com.baterion.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import com.baterion.app.R
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -119,6 +126,40 @@ val BlancoPalette = Palette(
 
 val LocalPalette = staticCompositionLocalOf { GrisFrioPalette }
 
+/**
+ * Roboto Flex empaquetada (la fuente de la vista previa aprobada), variable
+ * 400–800, subset latino de ~135 KB. Licencia SIL OFL 1.1 (ver
+ * assets/RobotoFlex-OFL.txt). Sin descarga: va dentro del APK.
+ */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun flexWeight(weight: FontWeight) = Font(
+    R.font.roboto_flex, weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
+)
+
+val BaterionFontFamily = FontFamily(
+    flexWeight(FontWeight.Normal),
+    flexWeight(FontWeight.Medium),
+    flexWeight(FontWeight.SemiBold),
+    flexWeight(FontWeight.Bold),
+    flexWeight(FontWeight.ExtraBold)
+)
+
+private fun TextStyle.flex() = copy(fontFamily = BaterionFontFamily)
+
+val BaterionTypography = Typography().let { t ->
+    Typography(
+        displayLarge = t.displayLarge.flex(), displayMedium = t.displayMedium.flex(),
+        displaySmall = t.displaySmall.flex(), headlineLarge = t.headlineLarge.flex(),
+        headlineMedium = t.headlineMedium.flex(), headlineSmall = t.headlineSmall.flex(),
+        titleLarge = t.titleLarge.flex(), titleMedium = t.titleMedium.flex(),
+        titleSmall = t.titleSmall.flex(), bodyLarge = t.bodyLarge.flex(),
+        bodyMedium = t.bodyMedium.flex(), bodySmall = t.bodySmall.flex(),
+        labelLarge = t.labelLarge.flex(), labelMedium = t.labelMedium.flex(),
+        labelSmall = t.labelSmall.flex()
+    )
+}
+
 @Composable
 fun BaterionTheme(palette: Palette, content: @Composable () -> Unit) {
     val scheme = if (palette.dark) {
@@ -149,6 +190,6 @@ fun BaterionTheme(palette: Palette, content: @Composable () -> Unit) {
         )
     }
     CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = BaterionTypography, content = content)
     }
 }
