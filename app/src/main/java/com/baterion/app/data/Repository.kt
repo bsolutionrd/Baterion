@@ -96,13 +96,12 @@ class Repository(context: Context) {
             at100Start = 0L
         }
 
-        // Lectura de carga completa: contador al llegar a 100%.
-        var fullRecorded = s.fullRecorded
-        if (snap.charging && snap.level >= 100 && !fullRecorded) {
-            snap.chargeCounterMah?.let { mah ->
-                if (mah > 500) dao.insertReading(FullReadingEnt(time = now, mah = mah))
-            }
-            fullRecorded = true
+        // Lectura de carga completa: se guarda el PICO del contador mientras
+        // carga al 100% (Samsung muestra 100% antes de saturar y el contador
+        // sigue subiendo) y se inserta al desconectar.
+        var fullPeak = s.fullCounterPeakMah
+        if (snap.charging && snap.level >= 100) {
+            snap.chargeCounterMah?.let { mah -> if (mah > fullPeak) fullPeak = mah }
         }
 
         // Transiciones carga <-> batería.
@@ -136,20 +135,24 @@ class Repository(context: Context) {
             chargeMaxW = snap.watts ?: 0.0
             chargeMaxTemp = snap.tempC
             chargeCounterStart = snap.chargeCounterMah ?: -1
-            fullRecorded = snap.level >= 100
+            fullPeak = if (snap.level >= 100) (snap.chargeCounterMah ?: 0) else 0
             screenOnSec = 0; screenOffSec = 0
         }
         if (!snap.charging && s.charging) {
+            // Al desconectar se inserta la lectura firme del pico al 100%.
+            if (fullPeak > 500) {
+                dao.insertReading(FullReadingEnt(time = now, mah = fullPeak))
+            }
+            fullPeak = 0
             // Termina la carga: guardar historial si cargó algo.
             if (chargeStart > 0 && snap.level > chargeStartLevel) {
-                val gainedPct = snap.level - chargeStartLevel
-                val counterNow = snap.chargeCounterMah
-                val estCapacity = if (gainedPct >= 60 &&
-                    chargeCounterStart > 0 && counterNow != null
-                ) {
-                    val gainedMah = counterNow - chargeCounterStart
-                    if (gainedMah > 0) (gainedMah * 100 / gainedPct) else null
-                } else null
+                val estCapacity = Calc.chargeEstimateMah(
+                    counterStartMah = chargeCounterStart,
+                    counterNowMah = snap.chargeCounterMah,
+                    fromLevel = chargeStartLevel,
+                    toLevel = snap.level,
+                    capacityMah = prefs.capacityMah
+                )
                 dao.insertCharge(
                     ChargeSessionEnt(
                         start = chargeStart, end = now,
@@ -230,7 +233,8 @@ class Repository(context: Context) {
                 chargeStartTime = chargeStart, chargeStartLevel = chargeStartLevel,
                 chargeMaxWatts = chargeMaxW, chargeMaxTempC = chargeMaxTemp,
                 chargeCounterStartMah = chargeCounterStart,
-                fullRecorded = fullRecorded,
+                fullRecorded = false,
+                fullCounterPeakMah = fullPeak,
                 timeAt100Start = at100Start, timeAt100ByDay = at100Days,
                 nightStartTime = nightStart, nightStartLevel = nightLevel,
                 chargeAlertFiredAt = alertLevel, tempAlertFired = alertTemp,

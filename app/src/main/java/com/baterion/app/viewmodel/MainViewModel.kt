@@ -159,53 +159,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             NightReport(it.start, it.end, it.fromLevel, it.toLevel, it.perHour)
         }
 
-        // Salud real: métodos independientes, sin inventar.
-        val methods = mutableListOf<HealthMethod>()
+        // Salud real con jerarquía: lecturas al 100% > estimaciones > provisional.
+        // La provisional solo vale con nivel ≥80%: extrapolar desde niveles bajos
+        // multiplica el error del medidor (al 23% daba un imposible 102,5%).
         val last7 = readings.take(7).map { it.mah }
-        val medianFull = Calc.median(last7)
-        if (medianFull != null) {
+        val estCaps = charges.mapNotNull { it.estCapacityMah }.take(5)
+        val provisionalMah = if (last7.isEmpty() && estCaps.isEmpty())
+            Calc.provisionalCapacityMah(snap.chargeCounterMah, snap.level) else null
+        val combined = Calc.combineHealth(last7, estCaps, provisionalMah, capacity)
+        val methods = mutableListOf<HealthMethod>()
+        Calc.median(last7)?.let { medianFull ->
             methods += HealthMethod(
                 "Lecturas de carga completa",
                 "Valor central de tus últimas ${last7.size} lecturas al 100%",
                 medianFull, Calc.healthPercent(medianFull, capacity)
             )
         }
-        val estCaps = charges.mapNotNull { it.estCapacityMah }.take(5)
-        val medianEst = Calc.median(estCaps)
-        if (medianEst != null) {
+        Calc.median(estCaps)?.let { medianEst ->
             methods += HealthMethod(
                 "Estimaciones al cargar",
-                "De ${estCaps.size} cargas grandes (60% o más)",
+                "De ${estCaps.size} cargas grandes que terminaron al 90% o más",
                 medianEst, Calc.healthPercent(medianEst, capacity)
             )
         }
-        if (methods.isEmpty() && snap.chargeCounterMah != null && snap.level in 20..100) {
-            val estMah = snap.chargeCounterMah * 100 / snap.level
+        if (provisionalMah != null) {
             methods += HealthMethod(
-                "Estimación desde el nivel actual",
-                "Provisional: carga al 100% para la primera lectura firme",
-                estMah, Calc.healthPercent(estMah, capacity)
+                "Estimación provisional desde el nivel actual",
+                "Confianza baja: carga al 100% para la primera lectura firme",
+                provisionalMah, Calc.healthPercent(provisionalMah, capacity)
             )
         }
-        val realMah = if (methods.isEmpty()) null
-            else methods.mapNotNull { it.mah }.average().roundToInt()
-        val confidence = when {
-            methods.size >= 2 -> {
-                val pcts = methods.mapNotNull { it.percent }
-                if (pcts.max() - pcts.min() <= 2.0) "Buena confianza · ${methods.size} métodos coinciden"
-                else "Confianza media · los métodos difieren"
-            }
-            methods.size == 1 -> "Confianza media · 1 método"
-            else -> "Sin datos todavía: carga al 100% para la primera lectura"
-        }
         val health = HealthInfo(
-            realPercent = realMah?.let { Calc.healthPercent(it, capacity) },
-            realMah = realMah,
-            confidence = confidence,
+            realPercent = combined.percent,
+            realMah = combined.realMah,
+            confidence = combined.confidence,
             methods = methods,
             lastFull = readings.firstOrNull(),
             averageLast5 = readings.take(5).map { it.percent }
-                .takeIf { it.isNotEmpty() }?.average()
+                .takeIf { it.isNotEmpty() }?.average(),
+            overCap = combined.overCap,
+            provisional = combined.provisional
         )
 
         // Puntuación de cuidado desde el historial real de cargas.
@@ -383,15 +376,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val st = _state.value
         val before = st.prefs.drainBeforePerHour
         val after = st.prefs.drainAfterPerHour
-        val model = st.phone?.model ?: "Mi teléfono"
         val text = when {
             before != null && after != null ->
-                "Mi $model drenaba ${Calc.fmt1(before)} %/h en reposo con One UI 9, " +
+                "Mi teléfono drenaba ${Calc.fmt1(before)} %/h en reposo, " +
                     "ahora ${Calc.fmt1(after)} %/h. Medido con Baterion."
             st.session?.drainOffPerHour != null ->
-                "Mi $model drena ${Calc.fmt1(st.session.drainOffPerHour)} %/h en reposo " +
-                    "con One UI 9. Medido con Baterion."
-            else -> "Estoy midiendo el drenaje en reposo de mi $model con Baterion."
+                "El drenaje en reposo de mi teléfono es de " +
+                    "${Calc.fmt1(st.session.drainOffPerHour)} %/h. Medido con Baterion."
+            else -> "Estoy midiendo el drenaje en reposo de mi teléfono con Baterion."
         }
         AppActions.shareText(ctx, "Reporte Baterion", text)
     }

@@ -31,6 +31,7 @@ data class SessionState(
     val chargeMaxTempC: Double = 0.0,
     val chargeCounterStartMah: Int = -1,
     val fullRecorded: Boolean = false,
+    val fullCounterPeakMah: Int = 0,
     val timeAt100Start: Long = 0L,
     val timeAt100ByDay: String = "",
     val nightStartTime: Long = 0L,
@@ -139,6 +140,7 @@ class PrefsStore(private val context: Context) {
             p[S_CHARGE_TEMP] = n.chargeMaxTempC
             p[S_CHARGE_COUNTER] = n.chargeCounterStartMah
             p[S_FULL_REC] = n.fullRecorded
+            p[S_FULL_PEAK] = n.fullCounterPeakMah
             p[S_AT100_START] = n.timeAt100Start
             p[S_AT100_DAYS] = n.timeAt100ByDay
             p[S_NIGHT_START] = n.nightStartTime
@@ -167,6 +169,7 @@ class PrefsStore(private val context: Context) {
         chargeMaxTempC = p[S_CHARGE_TEMP] ?: 0.0,
         chargeCounterStartMah = p[S_CHARGE_COUNTER] ?: -1,
         fullRecorded = p[S_FULL_REC] ?: false,
+        fullCounterPeakMah = p[S_FULL_PEAK] ?: 0,
         timeAt100Start = p[S_AT100_START] ?: 0L,
         timeAt100ByDay = p[S_AT100_DAYS] ?: "",
         nightStartTime = p[S_NIGHT_START] ?: 0L,
@@ -215,6 +218,7 @@ class PrefsStore(private val context: Context) {
         val S_CHARGE_TEMP = doublePreferencesKey("s_charge_max_temp")
         val S_CHARGE_COUNTER = intPreferencesKey("s_charge_counter_start")
         val S_FULL_REC = booleanPreferencesKey("s_full_recorded")
+        val S_FULL_PEAK = intPreferencesKey("s_full_counter_peak")
         val S_AT100_START = longPreferencesKey("s_at100_start")
         val S_AT100_DAYS = stringPreferencesKey("s_at100_days")
         val S_NIGHT_START = longPreferencesKey("s_night_start")

@@ -66,9 +66,8 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
     ) {
         ScreenTitle(
             title = "Uso",

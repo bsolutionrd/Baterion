@@ -47,11 +47,22 @@ val CardShape = RoundedCornerShape(8.dp)
 @Composable
 fun BCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
+    // En Liquid Glass la tarjeta es cristal translúcido con brillo superior
+    // y borde luminoso; en los demás temas, superficie sólida.
+    val bg = if (p.glass) {
+        Modifier.background(
+            Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f))
+            )
+        )
+    } else {
+        Modifier.background(p.surface)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(CardShape)
-            .background(p.surface)
+            .then(bg)
             .border(1.dp, p.border, CardShape)
             .padding(16.dp),
         content = content

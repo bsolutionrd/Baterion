@@ -12,6 +12,7 @@ enum class ThemeMode(val label: String) {
     SISTEMA("Ajuste del teléfono"),
     BLANCO("Blanco"),
     GRIS_FRIO("Gris oscuro frío"),
+    LIQUID_GLASS("Liquid Glass"),
     AMOLED("Negro AMOLED")
 }
 
@@ -29,7 +30,9 @@ data class Palette(
     val onPrimary: Color = Color(0xFFFFFFFF),
     val ok: Color = Color(0xFF22C55E),
     val danger: Color = Color(0xFFEF4444),
-    val warning: Color = Color(0xFFF59E0B)
+    val warning: Color = Color(0xFFFF8A3D),
+    /** Tema de cristal: tarjetas translúcidas y menú esmerilado con blur. */
+    val glass: Boolean = false
 ) {
     val primarySoft: Color get() = primary.copy(alpha = if (dark) 0.16f else 0.12f)
 }
@@ -44,14 +47,33 @@ val GrisFrioPalette = Palette(
     textSecondary = Color(0xFF9FB0C1)
 )
 
+/** Negro AMOLED neutro, sin tinte amarillento ni azulado. */
 val AmoledPalette = Palette(
     dark = true,
     background = Color(0xFF000000),
-    surface = Color(0xFF0A0D11),
-    surfaceAlt = Color(0xFF11161D),
-    border = Color(0xFF1E2732),
-    text = Color(0xFFF2F6FA),
-    textSecondary = Color(0xFF9FB0C1)
+    surface = Color(0xFF101010),
+    surfaceAlt = Color(0xFF171717),
+    border = Color(0xFF262626),
+    text = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFA3A3A3),
+    primary = Color(0xFFFF7A29)
+)
+
+/**
+ * Liquid Glass: base oscura neutra casi negra con resplandores suaves de
+ * naranja profundo en las esquinas (colores del logo, sin morado y sin
+ * amarillo), tarjetas de cristal translúcido y texto blanco.
+ */
+val LiquidGlassPalette = Palette(
+    dark = true,
+    background = Color(0xFF0A0A0B),
+    surface = Color(0x12FFFFFF),
+    surfaceAlt = Color(0x1FFFFFFF),
+    border = Color(0x2EFFFFFF),
+    text = Color(0xFFFFFFFF),
+    textSecondary = Color(0xFFBDBDC2),
+    primary = Color(0xFFFF7A29),
+    glass = true
 )
 
 val BlancoPalette = Palette(

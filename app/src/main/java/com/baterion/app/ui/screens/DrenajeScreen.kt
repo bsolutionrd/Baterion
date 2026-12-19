@@ -100,7 +100,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             detail = "En la información de One UI Home → Almacenamiento, pulsa «Borrar " +
                 "caché». Nunca pulses «Borrar datos»: perderías la organización de tu " +
                 "pantalla de inicio. Borrar la caché es seguro y a veces ayuda tras " +
-                "una actualización grande como One UI 9."
+                "una actualización grande del sistema."
         ),
         ChecklistStep(
             id = "reinicio",
@@ -115,9 +115,8 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(p.background)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
     ) {
         ScreenTitle(
             title = "Drenaje en reposo",
@@ -127,14 +126,14 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         // 1. Explicación honesta del problema.
         BCard {
             NoteText(
-                "Algunos Galaxy S24 y S25 con One UI 9 gastan demasiada batería con la " +
-                    "pantalla apagada, incluso sin usarlos: el teléfono no entra bien en " +
-                    "suspensión profunda y se queda «despierto» por dentro."
+                "El drenaje en reposo de tu teléfono es lo que gasta con la pantalla " +
+                    "apagada, incluso sin usarlo. Cuando es alto, el teléfono no entra " +
+                    "bien en suspensión profunda y se queda «despierto» por dentro."
             )
             Spacer(Modifier.height(8.dp))
             NoteText(
-                "Seamos claros: ninguna app puede arreglar un bug del firmware de " +
-                    "Samsung, y Baterion tampoco. Lo que sí hace es medir tu drenaje " +
+                "Seamos claros: ninguna app puede arreglar un bug del firmware de tu " +
+                    "teléfono, y Baterion tampoco. Lo que sí hace es medir tu drenaje " +
                     "real en %/h, guiarte paso a paso a los ajustes que suelen ayudar y " +
                     "comparar el antes y el después para que sepas si algo funcionó."
             )

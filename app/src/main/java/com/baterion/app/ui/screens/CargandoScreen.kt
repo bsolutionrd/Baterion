@@ -45,7 +45,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
     ) {
         // 1. Título + tarjeta principal de potencia
         ScreenTitle(

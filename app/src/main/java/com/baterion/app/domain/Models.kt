@@ -114,7 +114,22 @@ data class HealthInfo(
     val confidence: String,
     val methods: List<HealthMethod>,
     val lastFull: FullReading?,
-    val averageLast5: Double?
+    val averageLast5: Double?,
+    /** El cálculo crudo superó el 100% y se muestra con tope: batería como nueva
+     *  o capacidad original configurada menor que la real. */
+    val overCap: Boolean = false,
+    /** El valor viene solo de la estimación provisional (confianza baja). */
+    val provisional: Boolean = false
+)
+
+/** Resultado de combinar los métodos de salud (Calc.combineHealth). */
+data class HealthCombination(
+    val realMah: Int?,
+    val percent: Double?,
+    val rawPercent: Double?,
+    val overCap: Boolean,
+    val provisional: Boolean,
+    val confidence: String
 )
 
 data class CarePenalty(val title: String, val detail: String, val points: Int)

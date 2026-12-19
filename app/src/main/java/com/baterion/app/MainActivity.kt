@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -35,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,9 +57,14 @@ import com.baterion.app.ui.theme.AmoledPalette
 import com.baterion.app.ui.theme.BaterionTheme
 import com.baterion.app.ui.theme.BlancoPalette
 import com.baterion.app.ui.theme.GrisFrioPalette
+import com.baterion.app.ui.theme.LiquidGlassPalette
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.ui.theme.ThemeMode
 import com.baterion.app.viewmodel.MainViewModel
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -80,6 +91,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
         ThemeMode.SISTEMA -> if (systemDark) GrisFrioPalette else BlancoPalette
         ThemeMode.BLANCO -> BlancoPalette
         ThemeMode.GRIS_FRIO -> GrisFrioPalette
+        ThemeMode.LIQUID_GLASS -> LiquidGlassPalette
         ThemeMode.AMOLED -> AmoledPalette
     }
 
@@ -101,23 +113,73 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             Tab("Uso", Icons.Filled.Schedule),
             Tab("Ajustes", Icons.Filled.Settings)
         )
+        val hazeState = rememberHazeState()
         Box(Modifier.fillMaxSize().background(p.background)) {
-            when (tab) {
-                0 -> SaludScreen(state, vm)
-                1 -> CargandoScreen(state, vm)
-                2 -> DrenajeScreen(state, vm)
-                3 -> UsoScreen(state, vm)
-                else -> AjustesScreen(state, vm)
+            // Resplandor Liquid Glass: naranja profundo suave en las esquinas,
+            // sobre base neutra casi negra. Sin morado y sin amarillo.
+            if (p.glass) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .size(420.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    Color(0xFF7A2E0E).copy(alpha = 0.50f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(460.dp)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    Color(0xFF5C2408).copy(alpha = 0.42f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
             }
-            // Barra inferior flotante, activo solo en naranja.
+            // Contenido con insets: nada se monta sobre la barra de estado.
+            // Es la fuente del blur del menú (Haze): lo que pasa por detrás
+            // del menú al desplazar se ve desenfocado a través de él.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .hazeSource(state = hazeState)
+            ) {
+                when (tab) {
+                    0 -> SaludScreen(state, vm)
+                    1 -> CargandoScreen(state, vm)
+                    2 -> DrenajeScreen(state, vm)
+                    3 -> UsoScreen(state, vm)
+                    else -> AjustesScreen(state, vm)
+                }
+            }
+            // Menú inferior flotante esmerilado: translúcido con blur real del
+            // contenido (Android 12+; antes, translucidez con borde). La activa
+            // va en píldora naranja sólida con icono blanco, en todos los temas.
+            val navTint = if (p.dark) Color(0xFF141414) else Color(0xFFFFFFFF)
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .background(p.surface)
-                    .padding(vertical = 8.dp),
+                    .hazeEffect(state = hazeState) {
+                        blurRadius = 22.dp
+                        backgroundColor = p.background
+                        tint = HazeTint(navTint.copy(alpha = if (p.dark) 0.55f else 0.65f))
+                    }
+                    .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 tabs.forEachIndexed { index, t ->
@@ -125,18 +187,18 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                     Column(
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) p.primarySoft else p.surface)
+                            .background(if (active) p.primary else Color.Transparent)
                             .clickable { tab = index }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             t.icon, contentDescription = t.label,
-                            tint = if (active) p.primary else p.textSecondary
+                            tint = if (active) Color.White else p.textSecondary
                         )
                         Text(
                             t.label, fontSize = 11.sp,
-                            color = if (active) p.primary else p.textSecondary,
+                            color = if (active) Color.White else p.textSecondary,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                         )
                     }

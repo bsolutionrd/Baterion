@@ -66,7 +66,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
     ) {
         // 1. Encabezado + tarjeta principal de salud
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -95,9 +95,17 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
             NoteText(health.confidence)
             Spacer(Modifier.height(12.dp))
             ProgressBar(
-                fraction = ((health.realPercent ?: 0.0) / 100.0).toFloat(),
+                fraction = ((health.realPercent ?: 0.0) / 100.0).toFloat()
+                    .coerceIn(0f, 1f),
                 color = p.primary
             )
+            if (health.overCap) {
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    "El cálculo superó el 100% y se muestra con tope: tu batería está " +
+                        "como nueva o la capacidad original configurada es menor que la real."
+                )
+            }
             Spacer(Modifier.height(12.dp))
             InfoRow("Nivel actual", "${battery.level}% · ${battery.status}")
             InfoRow("Fuente", battery.plugged)

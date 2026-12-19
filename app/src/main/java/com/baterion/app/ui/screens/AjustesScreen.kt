@@ -93,7 +93,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
     ) {
         ScreenTitle("Ajustes")
 
@@ -185,6 +185,12 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             NoteText(
                 "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
                     "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Liquid Glass usa tarjetas de cristal y menú esmerilado. El desenfoque " +
+                    "real del menú necesita Android 12 o más nuevo; en versiones " +
+                    "anteriores el menú se ve translúcido sin desenfoque."
             )
         }
 
@@ -483,7 +489,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
         Spacer(Modifier.height(20.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                "Baterion 2.0.0 · Hecho por Perez Systems",
+                "Baterion 2.0.1 · Hecho por Perez Systems",
                 color = p.textSecondary, fontSize = 13.sp
             )
         }

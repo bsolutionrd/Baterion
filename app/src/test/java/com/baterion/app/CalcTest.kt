@@ -6,6 +6,7 @@ import com.baterion.app.domain.DrainVerdict
 import com.baterion.app.domain.Tips
 import com.baterion.app.domain.TipCategory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,5 +72,85 @@ class CalcTest {
         assertEquals(9, Tips.all.count { it.category == TipCategory.PANTALLA })
         assertEquals(8, Tips.all.count { it.category == TipCategory.CARGA })
         assertEquals(50, Tips.all.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun healthPercentNeverExceeds100() {
+        // Caso real de la 2.0.0: 5.022 mAh estimados sobre 4.900 originales.
+        assertEquals(100.0, Calc.healthPercent(5022, 4900)!!, 0.001)
+        assertTrue(Calc.healthPercentRaw(5022, 4900)!! > 100.0)
+        val combined = Calc.combineHealth(listOf(5022), emptyList(), null, 4900)
+        assertEquals(100.0, combined.percent!!, 0.001)
+        assertTrue(combined.overCap)
+    }
+
+    @Test
+    fun provisionalRejectedBelow80() {
+        // Al 23% con contador 1.155 mAh la 2.0.0 extrapolaba a 102,5%.
+        assertNull(Calc.provisionalCapacityMah(1155, 23))
+        assertNull(Calc.provisionalCapacityMah(3000, 79))
+        assertNull(Calc.provisionalCapacityMah(null, 90))
+        val combined = Calc.combineHealth(
+            emptyList(), emptyList(),
+            Calc.provisionalCapacityMah(1155, 23), 4900
+        )
+        assertNull(combined.realMah)
+        assertNull(combined.percent)
+    }
+
+    @Test
+    fun provisionalAtHighLevel() {
+        assertEquals(4800, Calc.provisionalCapacityMah(4320, 90))
+        val combined = Calc.combineHealth(
+            emptyList(), emptyList(),
+            Calc.provisionalCapacityMah(4320, 90), 4900
+        )
+        assertEquals(98.0, combined.percent!!, 0.05)
+        assertTrue(combined.provisional)
+        assertTrue(combined.confidence.contains("provisional", ignoreCase = true))
+        assertTrue(combined.confidence.contains("baja", ignoreCase = true))
+    }
+
+    @Test
+    fun fullReadingsOutweighEstimates() {
+        val combined = Calc.combineHealth(
+            fullReadingsMah = listOf(4799, 4815, 4780),
+            estimatesMah = listOf(4950),
+            provisionalMah = null,
+            capacityMah = 4900
+        )
+        assertEquals(4799, combined.realMah)
+        assertEquals(97.9, combined.percent!!, 0.05)
+        assertFalse(combined.provisional)
+    }
+
+    @Test
+    fun confidenceLevels() {
+        val provisionalOnly = Calc.combineHealth(emptyList(), emptyList(), 4800, 4900)
+        assertTrue(provisionalOnly.confidence.contains("baja", ignoreCase = true))
+
+        val oneFull = Calc.combineHealth(listOf(4815), emptyList(), null, 4900)
+        assertTrue(oneFull.confidence.contains("media", ignoreCase = true))
+        assertEquals(98.3, oneFull.percent!!, 0.05)
+
+        val threeFull = Calc.combineHealth(listOf(4799, 4815, 4780), emptyList(), null, 4900)
+        assertTrue(threeFull.confidence.contains("alta", ignoreCase = true))
+
+        val none = Calc.combineHealth(emptyList(), emptyList(), null, 4900)
+        assertNull(none.percent)
+        assertTrue(none.confidence.contains("Sin datos", ignoreCase = true))
+    }
+
+    @Test
+    fun chargeEstimateNeedsHighFinalLevel() {
+        // Ganancia de 60 puntos pero termina al 65%: no vale.
+        assertNull(Calc.chargeEstimateMah(250, 3100, 5, 65, 4900))
+        // Misma ganancia terminando al 95%: válida.
+        val est = Calc.chargeEstimateMah(1750, 4600, 35, 95, 4900)
+        assertEquals(4750, est)
+        // Ganancia pequeña aunque termine alto: no vale.
+        assertNull(Calc.chargeEstimateMah(4000, 4700, 80, 96, 4900))
+        // Resultado imposible (>105% de la capacidad): descartado.
+        assertNull(Calc.chargeEstimateMah(100, 4900, 5, 95, 4900))
     }
 }
