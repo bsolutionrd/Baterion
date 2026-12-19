@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Baterion no usa la red. Si algún componente intentara salir, solo TLS con CAs del sistema. -->
+<!-- Solo TLS con CAs del sistema: la única conexión es el manifiesto de actualización. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>

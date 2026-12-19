@@ -1,5 +1,6 @@
 package com.baterion.app
 
+import com.baterion.app.data.UpdateChecker
 import com.baterion.app.domain.AppUsage
 import com.baterion.app.domain.Calc
 import com.baterion.app.domain.DrainVerdict
@@ -152,5 +153,27 @@ class CalcTest {
         assertNull(Calc.chargeEstimateMah(4000, 4700, 80, 96, 4900))
         // Resultado imposible (>105% de la capacidad): descartado.
         assertNull(Calc.chargeEstimateMah(100, 4900, 5, 95, 4900))
+    }
+
+    @Test
+    fun updateManifestParsesAndCompares() {
+        val json = """
+            {
+              "versionCode": 202,
+              "versionName": "2.0.2",
+              "url": "https://baterion.perezsystems.com/descargar.php",
+              "notes": "Correcciones y mejoras."
+            }
+        """.trimIndent()
+        val info = UpdateChecker.parse(json)!!
+        assertEquals(202, info.versionCode)
+        assertEquals("2.0.2", info.versionName)
+        assertTrue(UpdateChecker.isNewer(info, 201))
+        assertFalse(UpdateChecker.isNewer(info, 202))
+        assertNull(UpdateChecker.parse("{}"))
+        assertNull(UpdateChecker.parse(
+            "{\"versionCode\": 202, \"versionName\": \"2.0.2\", " +
+                "\"url\": \"http://ejemplo.com/app.apk\"}"
+        ))
     }
 }

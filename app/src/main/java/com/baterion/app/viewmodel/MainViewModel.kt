@@ -7,6 +7,8 @@ import com.baterion.app.data.AppActions
 import com.baterion.app.data.BatteryReader
 import com.baterion.app.data.Repository
 import com.baterion.app.data.SessionState
+import com.baterion.app.data.UpdateChecker
+import com.baterion.app.data.UpdateInfo
 import com.baterion.app.data.UsageReader
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
@@ -62,7 +64,11 @@ data class UiState(
     val phone: PhoneInfo? = null,
     val designCapacityMah: Int? = null,
     val shizukuInstalled: Boolean = false,
-    val screenOnNow: Boolean = true
+    val screenOnNow: Boolean = true,
+    val update: UpdateInfo? = null,
+    val checkingUpdate: Boolean = false,
+    val updateMessage: String? = null,
+    val installedVersionName: String = ""
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -94,6 +100,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.samplesSince(since).collect { samplesCache = it; recompute() }
         }
         refresh()
+        // Comprobación de actualización al abrir (solo lee update.json).
+        checkUpdate(manual = false)
+    }
+
+    /**
+     * Busca una versión nueva en la web oficial. Es la única conexión de
+     * red de la app y no envía datos del teléfono.
+     */
+    fun checkUpdate(manual: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val pkg = runCatching {
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            }.getOrNull()
+            val installedCode = pkg?.longVersionCode?.toInt() ?: 0
+            val installedName = pkg?.versionName ?: ""
+            _state.update {
+                it.copy(
+                    checkingUpdate = true,
+                    installedVersionName = installedName,
+                    updateMessage = if (manual) null else it.updateMessage
+                )
+            }
+            val info = UpdateChecker.fetch()
+            _state.update { st ->
+                when {
+                    info == null -> st.copy(
+                        checkingUpdate = false,
+                        updateMessage = if (manual)
+                            "No se pudo comprobar ahora. Revisa tu conexión e inténtalo otra vez."
+                        else st.updateMessage
+                    )
+                    UpdateChecker.isNewer(info, installedCode) -> st.copy(
+                        checkingUpdate = false,
+                        update = info,
+                        updateMessage = "Hay una versión nueva: Baterion ${info.versionName}."
+                    )
+                    else -> st.copy(
+                        checkingUpdate = false,
+                        update = null,
+                        updateMessage = if (manual)
+                            "Ya tienes la última versión (Baterion $installedName)."
+                        else st.updateMessage
+                    )
+                }
+            }
+        }
     }
 
     /** Lectura en vivo: batería, apps y un paso del registro. La UI lo llama cada 2 s. */

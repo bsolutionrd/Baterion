@@ -100,4 +100,10 @@ object AppActions {
     const val SPONSORS_URL = "https://github.com/sponsors/bsolutionrd"
     fun openDonate(context: Context): Boolean =
         start(context, Intent(Intent.ACTION_VIEW, Uri.parse(SPONSORS_URL)))
+
+    /** Abre una URL https en el navegador (descarga de la actualización). */
+    fun openUrl(context: Context, url: String): Boolean =
+        if (url.startsWith("https://"))
+            start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        else false
 }

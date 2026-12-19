@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -34,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,9 +48,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
@@ -160,6 +166,59 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                     2 -> DrenajeScreen(state, vm)
                     3 -> UsoScreen(state, vm)
                     else -> AjustesScreen(state, vm)
+                }
+            }
+            // Aviso de actualización dentro de la app, sobre el menú.
+            val update = state.update
+            var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
+            if (update != null && update.versionCode != dismissedUpdate) {
+                val ctx = LocalContext.current
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 84.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(p.surfaceAlt)
+                        .border(1.dp, p.primary, RoundedCornerShape(8.dp))
+                        .padding(14.dp)
+                ) {
+                    Text(
+                        "Actualización disponible: Baterion ${update.versionName}",
+                        color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold
+                    )
+                    if (update.notes.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(update.notes, color = p.textSecondary, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .background(p.primary)
+                                .clickable { AppActions.openUrl(ctx, update.url) }
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                "Descargar actualización",
+                                color = Color.White, fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Box(
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                                .clickable { dismissedUpdate = update.versionCode }
+                                .padding(horizontal = 16.dp, vertical = 9.dp)
+                        ) {
+                            Text(
+                                "Ahora no",
+                                color = p.textSecondary, fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
             // Menú inferior flotante esmerilado: translúcido con blur real del

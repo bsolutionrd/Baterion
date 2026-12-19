@@ -2,8 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Acceso de uso: lo concede el usuario en Ajustes. Sin INTERNET a propósito:
-         Baterion nunca se conecta a la red, todo es local. -->
+    <!-- Acceso de uso: lo concede el usuario en Ajustes. -->
+    <!-- INTERNET solo para comprobar si hay una versión nueva en la web
+         oficial (update.json). No se envía ningún dato del teléfono:
+         sin cuentas ni rastreo. Todo lo demás sigue siendo local. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />

@@ -104,8 +104,8 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 title = "Monitor activado",
                 detail = "Registra el nivel, el tiempo de pantalla encendida y apagada, " +
                     "las cargas y la temperatura para medir el drenaje, las sesiones y la " +
-                    "salud real. Todo queda guardado solo en este teléfono: la app nunca " +
-                    "se conecta a internet.",
+                    "salud real. Todo queda guardado solo en este teléfono; la única " +
+                    "conexión de la app es comprobar si hay una actualización.",
                 checked = prefs.monitorOn,
                 onChange = { vm.setMonitor(it) }
             )
@@ -245,8 +245,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 "Con este permiso Android deja ver cuánto tiempo usas cada app, y con " +
                     "eso Baterion estima qué apps consumen más. Es una estimación por " +
                     "tiempo de uso: Android no expone el consumo exacto por app. Los " +
-                    "datos se leen y se quedan en este teléfono; la app nunca se " +
-                    "conecta a internet."
+                    "datos se leen y se quedan en este teléfono y nunca se envían."
             )
             Spacer(Modifier.height(10.dp))
             if (state.usageAccess) {
@@ -298,8 +297,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
                     "los finge: esa parte simplemente queda sin datos. Activar esta " +
                     "opción no concede el permiso por sí sola. Como todo en Baterion, " +
-                    "se trabaja solo en este teléfono: la app nunca se conecta a " +
-                    "internet."
+                    "se trabaja solo en este teléfono y nunca se envía nada."
             )
             Spacer(Modifier.height(8.dp))
             InfoRow(
@@ -460,8 +458,9 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
         BCard {
             SectionTitle("Enviar comentarios / diagnóstico")
             NoteText(
-                "La app nunca se conecta a internet, así que no envía nada por su " +
-                    "cuenta. El diagnóstico se prepara en este teléfono y se comparte " +
+                "La app no envía nada por su cuenta (su única conexión es " +
+                    "comprobar actualizaciones). El diagnóstico se prepara en este " +
+                    "teléfono y se comparte " +
                     "con el selector del sistema: tú eliges por dónde enviarlo. " +
                     "Incluye solo datos de batería y del teléfono (modelo, Android, " +
                     "nivel, salud, temperatura y drenaje en reposo), nada personal."
@@ -477,13 +476,57 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             SectionTitle("Apoya el proyecto")
             NoteText(
                 "Si Baterion te sirve, puedes apoyar su desarrollo con una donación. " +
-                    "El botón abre GitHub Sponsors en tu navegador; la app en sí nunca " +
-                    "se conecta a internet."
+                    "El botón abre GitHub Sponsors en tu navegador."
             )
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Donar proyecto") { AppActions.openDonate(context) }
             Spacer(Modifier.height(8.dp))
             NoteText(AppActions.SPONSORS_URL)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Actualizaciones ----------
+        BCard {
+            SectionTitle("Actualizaciones")
+            InfoRow(
+                "Versión instalada",
+                if (state.installedVersionName.isNotBlank())
+                    "Baterion ${state.installedVersionName}" else "Baterion"
+            )
+            val update = state.update
+            if (update != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Hay una versión nueva: Baterion ${update.versionName}",
+                    color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                )
+                if (update.notes.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    NoteText(update.notes)
+                }
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton("Descargar actualización") {
+                    AppActions.openUrl(context, update.url)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            SecondaryButton(
+                if (state.checkingUpdate) "Buscando…" else "Buscar actualización",
+                enabled = !state.checkingUpdate
+            ) { vm.checkUpdate(manual = true) }
+            state.updateMessage?.let { msg ->
+                Spacer(Modifier.height(8.dp))
+                NoteText(msg)
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Baterion comprueba si hay una versión nueva al abrir la app y " +
+                    "cuando pulsas este botón, leyendo un archivo pequeño en la web " +
+                    "oficial (baterion.perezsystems.com). Es su única conexión a " +
+                    "internet: no envía ningún dato de tu teléfono, sin cuentas ni " +
+                    "rastreo. Todo lo demás se mide y se guarda solo en tu teléfono."
+            )
         }
 
         Spacer(Modifier.height(20.dp))
