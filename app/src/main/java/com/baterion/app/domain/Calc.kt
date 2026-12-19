@@ -17,15 +17,52 @@ object Calc {
         healthPercentRaw(realMah, capacityMah)?.coerceAtMost(100.0)
 
     /**
-     * Estimación provisional de capacidad desde el contador y el nivel actual.
-     * Solo con nivel alto (≥80%): a niveles bajos el porcentaje que muestra el
-     * teléfono no es lineal frente al contador y extrapolar multiplica el error
-     * (al 23% salía una salud imposible del 102,5%).
+     * Corrección de no-linealidad del medidor: el porcentaje que muestra el
+     * teléfono va por debajo de la fracción real del contador (reserva de
+     * margen del fuel gauge), así que el nivel efectivo es nivel + delta.
+     * Anclas calibradas con lecturas reales de un Galaxy S25+ cuya capacidad
+     * real es 4.799 mAh: al 23% el contador era ~1.155 mAh (delta 1,07) y
+     * al 60% era 2.928 mAh (delta 1,01); al 100% el contador es la
+     * capacidad misma (delta 0). Bajo el 30% la corrección es fuerte en
+     * proporción, sobre el 80% se desvanece.
      */
-    fun provisionalCapacityMah(counterMah: Int?, level: Int): Int? =
-        if (counterMah != null && counterMah > 0 && level in 80..100)
-            (counterMah * 100.0 / level).roundToInt()
-        else null
+    fun gaugeDeltaPoints(level: Int): Double {
+        val anchors = listOf(
+            0 to 2.0, 10 to 1.6, 23 to 1.07, 40 to 1.03,
+            60 to 1.01, 80 to 0.6, 90 to 0.3, 100 to 0.0
+        )
+        val l = level.coerceIn(0, 100)
+        for (i in 1 until anchors.size) {
+            val (x1, y1) = anchors[i]
+            if (l <= x1) {
+                val (x0, y0) = anchors[i - 1]
+                return y0 + (y1 - y0) * (l - x0) / (x1 - x0)
+            }
+        }
+        return 0.0
+    }
+
+    /**
+     * Estimación inmediata de capacidad desde el contador y el nivel actual,
+     * disponible desde la primera apertura a cualquier nivel, con la
+     * corrección de no-linealidad de [gaugeDeltaPoints]. Sin contador no hay
+     * número: devuelve null y la UI lo explica. Resultados fuera del
+     * 50–110% de la capacidad original se descartan por imposibles.
+     */
+    fun instantCapacityMah(counterMah: Int?, level: Int, capacityMah: Int): Int? {
+        if (counterMah == null || counterMah <= 0 || capacityMah <= 0) return null
+        if (level !in 1..100) return null
+        val effective = level + gaugeDeltaPoints(level)
+        val est = (counterMah * 100.0 / effective).roundToInt()
+        return if (est in (capacityMah / 2)..(capacityMah * 110 / 100)) est else null
+    }
+
+    /** Confianza de la estimación inmediata según el nivel al que se leyó. */
+    fun instantConfidence(level: Int): String = when {
+        level >= 80 -> "media"
+        level >= 30 -> "media-baja"
+        else -> "baja"
+    }
 
     /**
      * Estimación de capacidad desde una carga: solo cargas grandes (ganancia
@@ -54,7 +91,8 @@ object Calc {
         fullReadingsMah: List<Int>,
         estimatesMah: List<Int>,
         provisionalMah: Int?,
-        capacityMah: Int
+        capacityMah: Int,
+        provisionalConfidence: String = "baja"
     ): HealthCombination {
         val medianFull = median(fullReadingsMah.take(7))
         val medianEst = median(estimatesMah.take(5))
@@ -78,9 +116,11 @@ object Calc {
                 "Confianza media · estimación de ${estimatesMah.size.coerceAtMost(5)} " +
                     if (estimatesMah.size == 1) "carga grande" else "cargas grandes"
             provisional ->
-                "Estimación provisional · confianza baja: carga al 100% para la primera lectura firme"
+                "Estimación inmediata desde el contador de carga · confianza " +
+                    "$provisionalConfidence: se afina con cada carga completa"
             else ->
-                "Sin datos todavía: carga al 100% para la primera lectura"
+                "Este teléfono no expone el contador de carga, así que no hay " +
+                    "número hasta la primera carga completa"
         }
         val raw = realMah?.let { healthPercentRaw(it, capacityMah) }
         return HealthCombination(

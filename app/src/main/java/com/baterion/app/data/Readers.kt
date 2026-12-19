@@ -34,6 +34,15 @@ object BatteryReader {
         val chargeCounterUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
         val chargeCounterMah = if (chargeCounterUah > 0) chargeCounterUah / 1000 else null
 
+        // Contador de energía (nWh restantes), si existe: se convierte a mAh
+        // con el voltaje actual. Sirve de respaldo si no hay contador de carga.
+        val energyNwh = try {
+            bm.getLongProperty(BatteryManager.BATTERY_PROPERTY_ENERGY_COUNTER)
+        } catch (e: Exception) { Long.MIN_VALUE }
+        val energyCounterMah = if (energyNwh > 0 && voltageMv > 0)
+            (energyNwh / 1_000_000.0 / (voltageMv / 1000.0)).toInt()
+                .takeIf { it > 0 } else null
+
         var currentMa: Int? = null
         val currentNow = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
         if (currentNow != Int.MIN_VALUE && currentNow != 0) {
@@ -69,10 +78,38 @@ object BatteryReader {
             tempC = tempTenths / 10.0,
             voltageV = voltageMv / 1000.0,
             chargeCounterMah = chargeCounterMah,
+            energyCounterMah = energyCounterMah,
+            sysfsFullMah = readSysfsFullMah(),
             currentMa = currentMa,
             technology = technology,
             present = present
         )
+    }
+
+    /**
+     * Capacidad plena desde sysfs (charge_full / fg_fullcapnom), si el
+     * teléfono lo deja leer sin root. En la mayoría de Samsung recientes no
+     * es accesible: cualquier fallo devuelve null en silencio y se usa el
+     * contador de carga de BatteryManager.
+     */
+    fun readSysfsFullMah(): Int? {
+        val bases = try {
+            File("/sys/class/power_supply").listFiles()?.map { it.absolutePath }
+                ?: listOf("/sys/class/power_supply/battery")
+        } catch (e: Exception) {
+            listOf("/sys/class/power_supply/battery")
+        }
+        for (base in bases) {
+            for (name in listOf("charge_full", "fg_fullcapnom")) {
+                try {
+                    val raw = File("$base/$name").readText().trim().toLong()
+                    // sysfs reporta µAh; algunos reportan mAh directamente.
+                    val mah = if (raw > 50000) raw / 1000 else raw
+                    if (mah in 500..20000) return mah.toInt()
+                } catch (e: Exception) { /* no accesible en este teléfono */ }
+            }
+        }
+        return null
     }
 
     fun isScreenOn(context: Context): Boolean {

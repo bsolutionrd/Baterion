@@ -86,30 +86,29 @@ class CalcTest {
     }
 
     @Test
-    fun provisionalRejectedBelow80() {
-        // Al 23% con contador 1.155 mAh la 2.0.0 extrapolaba a 102,5%.
-        assertNull(Calc.provisionalCapacityMah(1155, 23))
-        assertNull(Calc.provisionalCapacityMah(3000, 79))
-        assertNull(Calc.provisionalCapacityMah(null, 90))
-        val combined = Calc.combineHealth(
-            emptyList(), emptyList(),
-            Calc.provisionalCapacityMah(1155, 23), 4900
-        )
-        assertNull(combined.realMah)
-        assertNull(combined.percent)
-    }
-
-    @Test
-    fun provisionalAtHighLevel() {
-        assertEquals(4800, Calc.provisionalCapacityMah(4320, 90))
-        val combined = Calc.combineHealth(
-            emptyList(), emptyList(),
-            Calc.provisionalCapacityMah(4320, 90), 4900
-        )
-        assertEquals(98.0, combined.percent!!, 0.05)
+    fun instantHealthFromFirstOpen() {
+        // Calibración real S25+: capacidad real 4.799 mAh (97,9% de 4.900).
+        // Al 23% el contador era ~1.155 mAh: lineal daba 102,5%; corregido
+        // debe caer cerca de 97-99%, nunca sobre 100.
+        val at23 = Calc.instantCapacityMah(1155, 23, 4900)
+        assertTrue(at23 != null)
+        val pct23 = Calc.healthPercent(at23!!, 4900)!!
+        assertTrue(pct23 in 97.0..99.0)
+        // Al 60% el contador era 2.928 mAh: corregido cerca de 97,9%.
+        val at60 = Calc.instantCapacityMah(2928, 60, 4900)
+        assertEquals(97.9, Calc.healthPercent(at60!!, 4900)!!, 0.5)
+        // Nivel alto: casi sin corrección.
+        val at90 = Calc.instantCapacityMah(4320, 90, 4900)
+        assertEquals(97.6, Calc.healthPercent(at90!!, 4900)!!, 0.5)
+        // Al 100% el contador es la capacidad misma.
+        assertEquals(4815, Calc.instantCapacityMah(4815, 100, 4900))
+        // Sin contador no hay número inventado.
+        assertNull(Calc.instantCapacityMah(null, 50, 4900))
+        assertNull(Calc.instantCapacityMah(0, 50, 4900))
+        val combined = Calc.combineHealth(emptyList(), emptyList(), at23, 4900, "baja")
         assertTrue(combined.provisional)
-        assertTrue(combined.confidence.contains("provisional", ignoreCase = true))
-        assertTrue(combined.confidence.contains("baja", ignoreCase = true))
+        assertTrue(combined.percent!! in 97.0..99.0)
+        assertTrue(combined.confidence.contains("inmediata", ignoreCase = true))
     }
 
     @Test
@@ -128,7 +127,7 @@ class CalcTest {
     @Test
     fun confidenceLevels() {
         val provisionalOnly = Calc.combineHealth(emptyList(), emptyList(), 4800, 4900)
-        assertTrue(provisionalOnly.confidence.contains("baja", ignoreCase = true))
+        assertTrue(provisionalOnly.confidence.contains("inmediata", ignoreCase = true))
 
         val oneFull = Calc.combineHealth(listOf(4815), emptyList(), null, 4900)
         assertTrue(oneFull.confidence.contains("media", ignoreCase = true))
@@ -139,7 +138,7 @@ class CalcTest {
 
         val none = Calc.combineHealth(emptyList(), emptyList(), null, 4900)
         assertNull(none.percent)
-        assertTrue(none.confidence.contains("Sin datos", ignoreCase = true))
+        assertTrue(none.confidence.contains("no expone el contador", ignoreCase = true))
     }
 
     @Test

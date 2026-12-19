@@ -229,9 +229,9 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                 )
             } else {
                 Text(
-                    health.confidence + ". Todavía no hay una lectura firme: " +
-                        "carga al 100% una vez y Baterion guardará la primera " +
-                        "medición de capacidad real, sin inventar el número.",
+                    health.confidence + ". En cuanto cargues al 100% una vez, " +
+                        "Baterion guardará la primera medición firme de " +
+                        "capacidad real.",
                     color = p.textSecondary, fontSize = 14.sp, lineHeight = 21.sp
                 )
             }
@@ -432,8 +432,11 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
             }
             Spacer(Modifier.height(8.dp))
             NoteText(
-                "Cuantos más métodos coincidan, más fiable es el resultado. " +
-                    "La lectura más firme es la de carga completa al 100%."
+                "Desde la primera apertura, Baterion estima la salud con el " +
+                    "contador de carga de tu teléfono, corrigiendo que el " +
+                    "porcentaje mostrado no es lineal frente a ese contador. " +
+                    "Cuantos más métodos coincidan, más fiable es el resultado; " +
+                    "la lectura más firme es la de carga completa al 100%."
             )
         }
         Spacer(Modifier.height(14.dp))

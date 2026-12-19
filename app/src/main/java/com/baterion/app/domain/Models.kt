@@ -12,6 +12,10 @@ data class BatterySnapshot(
     val tempC: Double = 0.0,
     val voltageV: Double = 0.0,
     val chargeCounterMah: Int? = null,
+    /** Contador de energía convertido a mAh, si el teléfono lo expone. */
+    val energyCounterMah: Int? = null,
+    /** Capacidad plena leída de sysfs (charge_full), si es accesible sin root. */
+    val sysfsFullMah: Int? = null,
     val currentMa: Int? = null,
     val technology: String = "Li-ion",
     val present: Boolean = true

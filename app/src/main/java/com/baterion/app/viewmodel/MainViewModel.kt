@@ -302,14 +302,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             NightReport(it.start, it.end, it.fromLevel, it.toLevel, it.perHour)
         }
 
-        // Salud real con jerarquía: lecturas al 100% > estimaciones > provisional.
-        // La provisional solo vale con nivel ≥80%: extrapolar desde niveles bajos
-        // multiplica el error del medidor (al 23% daba un imposible 102,5%).
+        // Salud real con jerarquía: lecturas al 100% > estimaciones al cargar
+        // > estimación inmediata. La inmediata está desde la primera apertura
+        // a cualquier nivel, con corrección de no-linealidad del medidor
+        // (sin corregir, al 23% daba un imposible 102,5%). Si sysfs expone la
+        // capacidad plena, esa lectura directa manda sobre la extrapolación.
         val last7 = readings.take(7).map { it.mah }
         val estCaps = charges.mapNotNull { it.estCapacityMah }.take(5)
-        val provisionalMah = if (last7.isEmpty() && estCaps.isEmpty())
-            Calc.provisionalCapacityMah(snap.chargeCounterMah, snap.level) else null
-        val combined = Calc.combineHealth(last7, estCaps, provisionalMah, capacity)
+        val counterMah = snap.chargeCounterMah ?: snap.energyCounterMah
+        val sysfsMah = snap.sysfsFullMah?.takeIf { it in (capacity / 2)..(capacity * 110 / 100) }
+        val instantMah = sysfsMah ?: Calc.instantCapacityMah(counterMah, snap.level, capacity)
+        val instantConfidence = if (sysfsMah != null) "media"
+            else Calc.instantConfidence(snap.level)
+        val combined = Calc.combineHealth(
+            last7, estCaps, instantMah, capacity, instantConfidence
+        )
         val methods = mutableListOf<HealthMethod>()
         Calc.median(last7)?.let { medianFull ->
             methods += HealthMethod(
@@ -325,11 +332,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 medianEst, Calc.healthPercent(medianEst, capacity)
             )
         }
-        if (provisionalMah != null) {
+        if (instantMah != null) {
             methods += HealthMethod(
-                "Estimación provisional desde el nivel actual",
-                "Confianza baja: carga al 100% para la primera lectura firme",
-                provisionalMah, Calc.healthPercent(provisionalMah, capacity)
+                if (sysfsMah != null) "Capacidad plena del sistema"
+                else "Estimación inmediata desde el contador",
+                if (sysfsMah != null)
+                    "Leída del medidor de batería de tu teléfono · confianza media"
+                else
+                    "Contador de carga al ${snap.level}%, corregido por la " +
+                        "no-linealidad del medidor · confianza $instantConfidence",
+                instantMah, Calc.healthPercent(instantMah, capacity)
             )
         }
         val health = HealthInfo(
