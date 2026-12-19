@@ -93,6 +93,17 @@ object Calc {
         )
     }
 
+    /**
+     * Alerta de límite de carga: una vez por sesión de carga al llegar al
+     * porcentaje elegido. Si el usuario sube el límite por encima del ya
+     * avisado, se rearma para ese nuevo límite; bajarlo no repite el aviso.
+     */
+    fun shouldFireChargeLimit(
+        enabled: Boolean, charging: Boolean, level: Int,
+        limitPct: Int, firedAtPct: Int
+    ): Boolean = enabled && charging && limitPct in 1..100 && level >= limitPct &&
+        (firedAtPct < 0 || limitPct > firedAtPct)
+
     /** Veredicto de drenaje en reposo: normal 0,3–0,5 %/h; 1,5 %/h o más es problema. */
     fun drainVerdict(perHour: Double?): DrainVerdict = when {
         perHour == null -> DrainVerdict.SIN_DATOS

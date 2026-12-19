@@ -10,11 +10,19 @@ import com.baterion.app.db.UseSessionEnt
 import com.baterion.app.domain.BatterySnapshot
 import com.baterion.app.domain.Calc
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-data class AlertEvent(val title: String, val text: String)
+data class AlertEvent(
+    val id: Int,
+    val title: String,
+    val text: String,
+    /** Urgente = canal de importancia alta: suena/vibra y llega al reloj. */
+    val urgent: Boolean = true
+)
 
 /**
  * Lógica de registro: sesiones de uso/carga, lecturas al 100%, ciclos,
@@ -49,6 +57,12 @@ class Repository(context: Context) {
         now: Long = System.currentTimeMillis(),
         snap: BatterySnapshot = BatteryReader.read(appContext),
         screenOn: Boolean = BatteryReader.isScreenOn(appContext)
+    ): List<AlertEvent> = tickMutex.withLock { tickLocked(now, snap, screenOn) }
+
+    private suspend fun tickLocked(
+        now: Long,
+        snap: BatterySnapshot,
+        screenOn: Boolean
     ): List<AlertEvent> {
         val alerts = mutableListOf<AlertEvent>()
         val prefs = prefsStore.prefs.first()
@@ -112,6 +126,7 @@ class Repository(context: Context) {
         var chargeMaxW = s.chargeMaxWatts
         var chargeMaxTemp = s.chargeMaxTempC
         var chargeCounterStart = s.chargeCounterStartMah
+        var alertLevel = s.chargeAlertFiredAt
 
         if (snap.charging && !s.charging) {
             // Empieza a cargar: cerrar sesión de uso si hubo una real.
@@ -132,6 +147,8 @@ class Repository(context: Context) {
             }
             chargeStart = now
             chargeStartLevel = snap.level
+            // Nueva sesión de carga: la alerta de límite se rearma.
+            alertLevel = -1
             chargeMaxW = snap.watts ?: 0.0
             chargeMaxTemp = snap.tempC
             chargeCounterStart = snap.chargeCounterMah ?: -1
@@ -199,25 +216,30 @@ class Repository(context: Context) {
             nightStart = 0L
         }
         if (morningPending.isNotEmpty() && screenOn) {
-            alerts += AlertEvent("Resumen de anoche", morningPending)
+            alerts += AlertEvent(ID_MORNING, "Resumen de anoche", morningPending, urgent = false)
             morningPending = ""
         }
 
         // Alertas de carga y temperatura (una vez por carga / por episodio).
-        var alertLevel = s.chargeAlertFiredAt
         var alertTemp = s.tempAlertFired
-        if (prefs.chargeAlertOn && snap.charging &&
-            snap.level >= prefs.chargeAlertPct && alertLevel != prefs.chargeAlertPct
+        if (Calc.shouldFireChargeLimit(
+                enabled = prefs.chargeAlertOn, charging = snap.charging,
+                level = snap.level, limitPct = prefs.chargeAlertPct,
+                firedAtPct = alertLevel
+            )
         ) {
             alerts += AlertEvent(
-                "Batería al ${snap.level}%",
-                "Llegó a tu límite de ${prefs.chargeAlertPct}%. Puedes desconectar para cuidar la batería."
+                ID_CHARGE_LIMIT,
+                "Batería al ${prefs.chargeAlertPct}%",
+                "Ya puedes desconectarlo. Parar en el ${prefs.chargeAlertPct}% " +
+                    "es mejor para la batería."
             )
             alertLevel = prefs.chargeAlertPct
         }
         if (!snap.charging) alertLevel = -1
         if (prefs.tempAlertOn && snap.tempC >= prefs.tempAlertC && !alertTemp) {
             alerts += AlertEvent(
+                ID_TEMP,
                 "Batería caliente: ${Calc.fmt1(snap.tempC)} °C",
                 "Pasó de ${prefs.tempAlertC} °C. El calor envejece la batería: busca un lugar fresco."
             )
@@ -254,6 +276,14 @@ class Repository(context: Context) {
     }
 
     companion object {
+        const val ID_CHARGE_LIMIT = 2001
+        const val ID_TEMP = 2002
+        const val ID_MORNING = 2003
+        // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
+        // pasos simultáneos podrían disparar la misma alerta dos veces o
+        // pisarse el estado de sesión.
+        private val tickMutex = Mutex()
+
         fun parseAt100(encoded: String): Map<String, Long> =
             encoded.split(";").mapNotNull { part ->
                 val kv = part.split("=")

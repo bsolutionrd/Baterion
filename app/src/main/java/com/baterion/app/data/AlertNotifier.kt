@@ -1,0 +1,123 @@
+package com.baterion.app.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import androidx.core.app.NotificationCompat
+import com.baterion.app.MainActivity
+import com.baterion.app.R
+
+/**
+ * Publica las alertas de Baterion (límite de carga, temperatura, resumen).
+ *
+ * Puente al reloj: las alertas NO son localOnly y llevan WearableExtender,
+ * así Android las puentea al Galaxy Watch / Wear OS vinculado igual que las
+ * de cualquier app. La alerta de límite va por un canal de importancia alta
+ * con sonido y vibración para que el reloj vibre; el resumen matutino va
+ * por un canal normal. La notificación permanente del monitor, en cambio,
+ * es localOnly (ver MonitorService): no debe molestar en el reloj.
+ *
+ * Sin badge en el icono en ningún canal (setShowBadge(false) +
+ * BADGE_ICON_NONE), como pidió el usuario en la 2.0.2.
+ */
+object AlertNotifier {
+
+    const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
+    private const val CHANNEL_ALERTS = "baterion_alertas_reloj"
+    private const val CHANNEL_SUMMARY = "baterion_resumen_sin_badge"
+    private const val OLD_CHANNEL_MONITOR = "baterion_monitor"
+    private const val OLD_CHANNEL_ALERTS = "baterion_alerts"
+    private const val OLD_CHANNEL_ALERTS_SIN_BADGE = "baterion_alerts_sin_badge"
+
+    private val VIBRATION = longArrayOf(0, 250, 150, 250)
+
+    fun ensureChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        // Canales viejos: con badge, o con importancia normal (la importancia
+        // de un canal ya creado no se puede subir; por eso canal nuevo).
+        nm.deleteNotificationChannel(OLD_CHANNEL_MONITOR)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS_SIN_BADGE)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_MONITOR, "Monitor de batería",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Notificación permanente del monitor de Baterion"
+                setShowBadge(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ALERTS, "Alertas de batería",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Límite de carga y temperatura: suena y vibra " +
+                    "en el teléfono y en el reloj"
+                setShowBadge(false)
+                enableVibration(true)
+                vibrationPattern = VIBRATION
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_SUMMARY, "Resumen de batería",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Resumen matutino del consumo nocturno"
+                setShowBadge(false)
+            }
+        )
+    }
+
+    fun show(context: Context, alert: AlertEvent) {
+        ensureChannels(context)
+        val pending = PendingIntent.getActivity(
+            context, alert.id, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val channel = if (alert.urgent) CHANNEL_ALERTS else CHANNEL_SUMMARY
+        val builder = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(alert.title)
+            .setContentText(alert.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.text))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setNumber(0)
+            // Puente al reloj: nunca localOnly en las alertas.
+            .setLocalOnly(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .extend(
+                NotificationCompat.WearableExtender()
+                    .setHintShowBackgroundOnly(false)
+                    .setBridgeTag("baterion_alertas")
+            )
+        if (alert.urgent) {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setDefaults(NotificationCompat.DEFAULT_SOUND)
+                .setVibrate(VIBRATION)
+        } else {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+        }
+        context.getSystemService(NotificationManager::class.java)
+            ?.notify(alert.id, builder.build())
+    }
+}

@@ -377,8 +377,9 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             SectionTitle("Alertas")
             ToggleRow(
                 title = "Alerta de carga",
-                detail = "Te avisa al llegar al porcentaje elegido mientras carga, " +
-                    "para no dejarlo siempre al 100%.",
+                detail = "Te avisa en el teléfono y en el reloj al llegar al " +
+                    "porcentaje elegido mientras carga. Baterion avisa, no corta " +
+                    "la carga: el corte lo hace la protección de batería de Samsung.",
                 checked = prefs.chargeAlertOn,
                 onChange = { vm.setChargeAlert(it, prefs.chargeAlertPct) }
             )

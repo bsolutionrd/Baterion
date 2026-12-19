@@ -193,6 +193,30 @@ class CalcTest {
         assertTrue(manifest.contains("android.intent.action.DELETE"))
         assertTrue(manifest.contains("android.intent.action.UNINSTALL_PACKAGE"))
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
+        // Alerta de límite con vibración en teléfono y reloj (2.0.5).
+        assertTrue(manifest.contains("android.permission.VIBRATE"))
+    }
+
+    @Test
+    fun chargeLimitFiresOncePerChargeSession() {
+        // Al llegar al 80% elegido: dispara.
+        assertTrue(Calc.shouldFireChargeLimit(
+            enabled = true, charging = true, level = 80, limitPct = 80, firedAtPct = -1))
+        // Ya avisado en esta carga: no repite aunque siga subiendo.
+        assertFalse(Calc.shouldFireChargeLimit(
+            enabled = true, charging = true, level = 85, limitPct = 80, firedAtPct = 80))
+        // Antes del límite, sin cargar o desactivada: no dispara.
+        assertFalse(Calc.shouldFireChargeLimit(
+            enabled = true, charging = true, level = 79, limitPct = 80, firedAtPct = -1))
+        assertFalse(Calc.shouldFireChargeLimit(
+            enabled = true, charging = false, level = 90, limitPct = 80, firedAtPct = -1))
+        assertFalse(Calc.shouldFireChargeLimit(
+            enabled = false, charging = true, level = 90, limitPct = 80, firedAtPct = -1))
+        // Subir el límite por encima del ya avisado rearma; bajarlo no repite.
+        assertTrue(Calc.shouldFireChargeLimit(
+            enabled = true, charging = true, level = 90, limitPct = 90, firedAtPct = 80))
+        assertFalse(Calc.shouldFireChargeLimit(
+            enabled = true, charging = true, level = 85, limitPct = 70, firedAtPct = 80))
     }
 
     @Test

@@ -245,6 +245,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val snap = BatteryReader.read(ctx)
             val screenOn = BatteryReader.isScreenOn(ctx)
             repo.tick(snap = snap, screenOn = screenOn)
+                .forEach { com.baterion.app.data.AlertNotifier.show(ctx, it) }
             val access = UsageReader.hasAccess(ctx)
             val midnight = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)

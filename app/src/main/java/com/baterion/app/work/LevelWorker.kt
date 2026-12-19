@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.Repository
 import com.baterion.app.service.MonitorService
 import java.util.concurrent.TimeUnit
@@ -19,7 +20,7 @@ class LevelWorker(context: Context, params: WorkerParameters) :
     override suspend fun doWork(): Result {
         return try {
             val repo = Repository(applicationContext)
-            repo.tick()
+            repo.tick().forEach { AlertNotifier.show(applicationContext, it) }
             repo.recordSample()
             Result.success()
         } catch (e: Exception) {

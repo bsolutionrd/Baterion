@@ -1,7 +1,6 @@
 package com.baterion.app.service
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -13,7 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.baterion.app.MainActivity
 import com.baterion.app.R
-import com.baterion.app.data.AlertEvent
+import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.BatteryReader
 import com.baterion.app.data.Repository
 import com.baterion.app.domain.Calc
@@ -50,7 +49,7 @@ class MonitorService : Service() {
                             break
                         }
                         val alerts = repo.tick()
-                        alerts.forEach { showAlert(it) }
+                        alerts.forEach { AlertNotifier.show(this@MonitorService, it) }
                         if (tickCount % 5 == 0) repo.recordSample()
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
@@ -98,7 +97,7 @@ class MonitorService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        return NotificationCompat.Builder(this, CHANNEL_MONITOR)
+        return NotificationCompat.Builder(this, AlertNotifier.CHANNEL_MONITOR)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (discreet) "Baterion" else title)
             .setContentText(if (discreet) "Monitor de batería activo" else text)
@@ -108,27 +107,10 @@ class MonitorService : Service() {
             .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
             .setNumber(0)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            // Permanente y silenciosa: no se puentea al reloj.
+            .setLocalOnly(true)
             .build()
-    }
-
-    private fun showAlert(alert: AlertEvent) {
-        val pending = PendingIntent.getActivity(
-            this, alert.title.hashCode(), Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(alert.title)
-            .setContentText(alert.text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(alert.text))
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
-            .setNumber(0)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        getSystemService(NotificationManager::class.java)
-            .notify(alert.title.hashCode(), notif)
     }
 
     private fun startForegroundWith(notif: Notification) {
@@ -139,36 +121,10 @@ class MonitorService : Service() {
         }
     }
 
-    private fun createChannels() {
-        val nm = getSystemService(NotificationManager::class.java)
-        // Sin badge en el icono aunque la notificación esté activa: el canal
-        // se crea con setShowBadge(false). Como eso no se puede cambiar en un
-        // canal ya creado, los canales viejos (con badge) se borran y se usan
-        // canales nuevos sin badge.
-        nm.deleteNotificationChannel(OLD_CHANNEL_MONITOR)
-        nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_MONITOR, "Monitor de batería", NotificationManager.IMPORTANCE_LOW)
-                .apply {
-                    description = "Notificación permanente del monitor de Baterion"
-                    setShowBadge(false)
-                }
-        )
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ALERTS, "Alertas de batería", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply {
-                    description = "Alertas de carga, temperatura y resumen matutino"
-                    setShowBadge(false)
-                }
-        )
-    }
+    private fun createChannels() = AlertNotifier.ensureChannels(this)
 
     companion object {
         private const val NOTIF_ID = 1001
-        private const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
-        private const val CHANNEL_ALERTS = "baterion_alerts_sin_badge"
-        private const val OLD_CHANNEL_MONITOR = "baterion_monitor"
-        private const val OLD_CHANNEL_ALERTS = "baterion_alerts"
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorService::class.java)
