@@ -7,17 +7,18 @@
 <p align="center"><strong>Tu batería, bajo control.</strong></p>
 
 <p align="center">
-  <a href="https://baterion.perezsystems.com">Web oficial</a> ·
-  <a href="https://github.com/bsolutionrd/Baterion/releases">Descargar</a> ·
-  <a href="https://github.com/sponsors/bsolutionrd">Donar</a>
+  <a href="https://baterion.perezsystems.com"><img src="https://img.shields.io/badge/Web_oficial-baterion.perezsystems.com-F97316?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Web oficial de Baterion"></a>
+  <a href="https://github.com/bsolutionrd/Baterion/releases/latest"><img src="https://img.shields.io/badge/Descargar-APK-F97316?style=for-the-badge&logo=android&logoColor=white" alt="Descargar Baterion"></a>
+  <a href="https://github.com/bsolutionrd/Baterion/releases"><img src="https://img.shields.io/github/downloads/bsolutionrd/Baterion/total?style=for-the-badge&label=Descargas&color=F59E0B&logo=github&logoColor=white" alt="Descargas de Baterion"></a>
+  <a href="https://github.com/sponsors/bsolutionrd"><img src="https://img.shields.io/badge/Donar-GitHub_Sponsors-F59E0B?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Donar al proyecto"></a>
 </p>
 
 Baterion mide la salud real de tu batería y, sobre todo, **detecta el drenaje
-en reposo**: ese problema de One UI 9 en los Galaxy S24/S25 que vacía el
-teléfono con la pantalla apagada. Te dice cuánto estás perdiendo por hora, te
-da un veredicto claro, te guía paso a paso por los ajustes exactos de Samsung
-que lo corrigen y comprueba con una medición antes/después si el drenaje bajó
-de verdad.
+en reposo de tu teléfono**: ese consumo que lo vacía con la pantalla apagada,
+aunque no lo estés usando. Te dice cuánto estás perdiendo por hora, te da un
+veredicto claro, te guía paso a paso por los ajustes exactos de Samsung que lo
+corrigen y comprueba con una medición antes/después si el drenaje bajó de
+verdad.
 
 Sin cuentas, sin anuncios y sin internet: todo se mide y se guarda en tu
 teléfono.
@@ -54,7 +55,8 @@ fotografías del teléfono.*
 
 ### Drenaje ⭐
 
-La función estrella, pensada para el drenaje en reposo de One UI 9:
+La función estrella, pensada para detectar el drenaje en reposo de tu
+teléfono:
 
 - Medición de **%/hora con la pantalla apagada**, con veredicto claro:
   normal, atención o problema.
