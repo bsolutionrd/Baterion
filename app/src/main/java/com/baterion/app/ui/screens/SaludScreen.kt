@@ -1,6 +1,9 @@
 package com.baterion.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -153,7 +156,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     contentAlignment = Alignment.Center
                 ) {
                     androidx.compose.material3.Icon(
-                        androidx.compose.material.icons.Icons.Filled.DarkMode,
+                        Icons.Filled.DarkMode,
                         contentDescription = null, tint = p.primary,
                         modifier = Modifier.width(22.dp).height(22.dp)
                     )
@@ -341,7 +344,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     "Ver todas", color = p.primary, fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
-                        .androidx.compose.foundation.clickable { onGoUso() }
+                        .clickable { onGoUso() }
                         .padding(horizontal = 4.dp, vertical = 6.dp)
                 )
             }
