@@ -67,10 +67,11 @@ import com.baterion.app.ui.theme.LiquidGlassPalette
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.ui.theme.ThemeMode
 import com.baterion.app.viewmodel.MainViewModel
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -119,7 +120,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             Tab("Uso", Icons.Filled.Schedule),
             Tab("Ajustes", Icons.Filled.Settings)
         )
-        val hazeState = rememberHazeState()
+        val hazeState = remember { HazeState() }
         Box(Modifier.fillMaxSize().background(p.background)) {
             // Resplandor Liquid Glass: naranja profundo suave en las esquinas,
             // sobre base neutra casi negra. Sin morado y sin amarillo.
@@ -232,11 +233,18 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
-                    .hazeEffect(state = hazeState) {
-                        blurRadius = 22.dp
-                        backgroundColor = p.background
-                        tint = HazeTint(navTint.copy(alpha = if (p.dark) 0.55f else 0.65f))
-                    }
+                    .hazeEffect(
+                        state = hazeState,
+                        style = HazeStyle(
+                            backgroundColor = p.background,
+                            tints = listOf(
+                                HazeTint(
+                                    navTint.copy(alpha = if (p.dark) 0.55f else 0.65f)
+                                )
+                            ),
+                            blurRadius = 22.dp
+                        )
+                    )
                     .border(1.dp, p.border, RoundedCornerShape(8.dp))
                     .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
