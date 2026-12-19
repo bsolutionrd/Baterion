@@ -116,11 +116,11 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         ScreenTitle(
             title = "Drenaje en reposo",
-            subtitle = "Cuánto gasta tu teléfono con la pantalla apagada"
+            subtitle = "El drenaje en reposo de tu teléfono: batería que se pierde con la pantalla apagada. Baterion mide cuánto pierdes por hora mientras duermes y te dice si es normal o un problema."
         )
 
         // 1. Explicación honesta del problema.
@@ -139,7 +139,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 2. Estado actual.
         SectionTitle("Tu drenaje ahora")
@@ -212,7 +212,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 3. Prueba manual.
         SectionTitle("Medir drenaje en reposo")
@@ -281,10 +281,10 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 4. Antes / después.
-        SectionTitle("Antes / después")
+        SectionTitle("Antes y después")
         BCard {
             NoteText(
                 "Guarda tu drenaje antes de aplicar los pasos de abajo y otra vez " +
@@ -349,10 +349,10 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             PrimaryButton(text = "Compartir reporte") { vm.shareReport() }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 5. Checklist guiado Samsung.
-        SectionTitle("Pasos guiados para Samsung")
+        SectionTitle("Guía para corregirlo")
         BCard {
             InfoRow(
                 label = "Progreso",

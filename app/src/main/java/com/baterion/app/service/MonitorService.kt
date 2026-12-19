@@ -105,6 +105,8 @@ class MonitorService : Service() {
             .setContentIntent(pending)
             .setOngoing(true)
             .setShowWhen(false)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setNumber(0)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -121,6 +123,8 @@ class MonitorService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(alert.text))
             .setContentIntent(pending)
             .setAutoCancel(true)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setNumber(0)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         getSystemService(NotificationManager::class.java)
@@ -137,20 +141,34 @@ class MonitorService : Service() {
 
     private fun createChannels() {
         val nm = getSystemService(NotificationManager::class.java)
+        // Sin badge en el icono aunque la notificación esté activa: el canal
+        // se crea con setShowBadge(false). Como eso no se puede cambiar en un
+        // canal ya creado, los canales viejos (con badge) se borran y se usan
+        // canales nuevos sin badge.
+        nm.deleteNotificationChannel(OLD_CHANNEL_MONITOR)
+        nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_MONITOR, "Monitor de batería", NotificationManager.IMPORTANCE_LOW)
-                .apply { description = "Notificación permanente del monitor de Baterion" }
+                .apply {
+                    description = "Notificación permanente del monitor de Baterion"
+                    setShowBadge(false)
+                }
         )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ALERTS, "Alertas de batería", NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { description = "Alertas de carga, temperatura y resumen matutino" }
+                .apply {
+                    description = "Alertas de carga, temperatura y resumen matutino"
+                    setShowBadge(false)
+                }
         )
     }
 
     companion object {
         private const val NOTIF_ID = 1001
-        private const val CHANNEL_MONITOR = "baterion_monitor"
-        private const val CHANNEL_ALERTS = "baterion_alerts"
+        private const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
+        private const val CHANNEL_ALERTS = "baterion_alerts_sin_badge"
+        private const val OLD_CHANNEL_MONITOR = "baterion_monitor"
+        private const val OLD_CHANNEL_ALERTS = "baterion_alerts"
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorService::class.java)

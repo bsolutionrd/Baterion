@@ -25,11 +25,17 @@ data class Palette(
     val border: Color,
     val text: Color,
     val textSecondary: Color,
+    val faint: Color = textSecondary,
     val primary: Color = Color(0xFFF97316),
+    val primaryStrong: Color = Color(0xFFEA580C),
     val amber: Color = Color(0xFFF59E0B),
+    val track: Color = surfaceAlt,
+    val navBackground: Color = surface,
+    val navBorder: Color = border,
+    val navActive: Color = Color(0xFFC94A08),
     val onPrimary: Color = Color(0xFFFFFFFF),
-    val ok: Color = Color(0xFF22C55E),
-    val danger: Color = Color(0xFFEF4444),
+    val ok: Color = Color(0xFF2FBF71),
+    val danger: Color = Color(0xFFE5484D),
     val warning: Color = Color(0xFFFF8A3D),
     /** Tema de cristal: tarjetas translúcidas y menú esmerilado con blur. */
     val glass: Boolean = false
@@ -39,12 +45,16 @@ data class Palette(
 
 val GrisFrioPalette = Palette(
     dark = true,
-    background = Color(0xFF10151C),
-    surface = Color(0xFF161D27),
-    surfaceAlt = Color(0xFF1C2531),
-    border = Color(0xFF27313F),
-    text = Color(0xFFF2F6FA),
-    textSecondary = Color(0xFF9FB0C1)
+    background = Color(0xFF11161F),
+    surface = Color(0xFF1A212C),
+    surfaceAlt = Color(0xFF222B38),
+    border = Color(0xFF2C3644),
+    text = Color(0xFFF2F6FC),
+    textSecondary = Color(0xFFA9B6C6),
+    faint = Color(0xFF7E8DA0),
+    track = Color(0xFF2E3947),
+    navBackground = Color(0xFF242E3C),
+    navBorder = Color(0x57A0BEE1)
 )
 
 /** Negro AMOLED neutro, sin tinte amarillento ni azulado. */
@@ -55,8 +65,13 @@ val AmoledPalette = Palette(
     surfaceAlt = Color(0xFF171717),
     border = Color(0xFF262626),
     text = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFA3A3A3),
-    primary = Color(0xFFFF7A29)
+    textSecondary = Color(0xFFB5B5B5),
+    faint = Color(0xFF8F8F8F),
+    primary = Color(0xFFF97316),
+    amber = Color(0xFFFF7A29),
+    track = Color(0xFF262626),
+    navBackground = Color(0xFF121212),
+    navBorder = Color(0x33FFFFFF)
 )
 
 /**
@@ -66,24 +81,40 @@ val AmoledPalette = Palette(
  */
 val LiquidGlassPalette = Palette(
     dark = true,
-    background = Color(0xFF0A0A0B),
-    surface = Color(0x12FFFFFF),
-    surfaceAlt = Color(0x1FFFFFFF),
-    border = Color(0x2EFFFFFF),
+    background = Color(0xFF09090A),
+    surface = Color(0x0FFFFFFF),
+    surfaceAlt = Color(0x17FFFFFF),
+    border = Color(0x24FFFFFF),
     text = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFBDBDC2),
-    primary = Color(0xFFFF7A29),
+    textSecondary = Color(0xBDFFFFFF),
+    faint = Color(0x94FFFFFF),
+    primary = Color(0xFFFF6A1A),
+    amber = Color(0xFFFF7A29),
+    track = Color(0x24FFFFFF),
+    navBackground = Color(0xFF121214),
+    navBorder = Color(0x2EFFFFFF),
+    ok = Color(0xFF3DD68C),
+    danger = Color(0xFFFF7A72),
     glass = true
 )
 
 val BlancoPalette = Palette(
     dark = false,
-    background = Color(0xFFF4F7FA),
+    background = Color(0xFFF2F4F7),
     surface = Color(0xFFFFFFFF),
-    surfaceAlt = Color(0xFFEEF2F6),
-    border = Color(0xFFDCE4EC),
-    text = Color(0xFF14202C),
-    textSecondary = Color(0xFF5B6B7A)
+    surfaceAlt = Color(0xFFEDF1F6),
+    border = Color(0xFFD9E0E9),
+    text = Color(0xFF141A22),
+    textSecondary = Color(0xFF4E5D70),
+    faint = Color(0xFF5F6F83),
+    primary = Color(0xFFD64F06),
+    primaryStrong = Color(0xFFC2410C),
+    amber = Color(0xFFB45309),
+    track = Color(0xFFDCE4EE),
+    navBackground = Color(0xFFFFFFFF),
+    navBorder = Color(0x737895AA),
+    navActive = Color(0xFFC2410C),
+    ok = Color(0xFF1E9E5A)
 )
 
 val LocalPalette = staticCompositionLocalOf { GrisFrioPalette }

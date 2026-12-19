@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
 import com.baterion.app.ui.theme.LocalPalette
 import kotlin.math.max
 import kotlin.math.min
@@ -45,7 +47,11 @@ import kotlin.math.min
 val CardShape = RoundedCornerShape(8.dp)
 
 @Composable
-fun BCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun BCard(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 17.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
     val p = LocalPalette.current
     // En Liquid Glass la tarjeta es cristal translúcido con brillo superior
     // y borde luminoso; en los demás temas, superficie sólida.
@@ -64,7 +70,7 @@ fun BCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
             .clip(CardShape)
             .then(bg)
             .border(1.dp, p.border, CardShape)
-            .padding(16.dp),
+            .padding(contentPadding),
         content = content
     )
 }
@@ -72,58 +78,66 @@ fun BCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 @Composable
 fun SectionTitle(text: String) {
     val p = LocalPalette.current
-    Text(text, color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(8.dp))
+    Text(text, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
 }
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
     val p = LocalPalette.current
-    Text(title, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(6.dp))
+    Text(
+        title, color = p.text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.4).sp
+    )
     if (subtitle != null) {
-        Spacer(Modifier.height(4.dp))
-        Text(subtitle, color = p.textSecondary, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            subtitle, color = p.textSecondary, fontSize = 14.5.sp, lineHeight = 21.5.sp
+        )
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(18.dp))
 }
 
 @Composable
 fun InfoRow(label: String, value: String, valueColor: Color? = null) {
     val p = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = p.textSecondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Text(value, color = valueColor ?: p.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = p.textSecondary, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(14.dp))
+        Text(
+            value, color = valueColor ?: p.text, fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End
+        )
     }
 }
 
 @Composable
 fun NoteText(text: String) {
     val p = LocalPalette.current
-    Text(text, color = p.textSecondary, fontSize = 13.sp)
+    Text(text, color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 21.5.sp)
 }
 
 @Composable
 fun DividerLine() {
     val p = LocalPalette.current
-    Spacer(Modifier.height(8.dp))
     Box(Modifier.fillMaxWidth().height(1.dp).background(p.border))
-    Spacer(Modifier.height(8.dp))
 }
 
 /** Anillo de batería: verde de 100 a 21%, rojo de 20 a 1%. Solo aquí va ese semáforo. */
 @Composable
-fun BatteryRing(level: Int, size: Dp = 150.dp) {
+fun BatteryRing(level: Int, size: Dp = 196.dp, stateLabel: String = "batería") {
     val p = LocalPalette.current
     val color = if (level >= 21) p.ok else p.danger
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val stroke = 14.dp.toPx()
             drawArc(
-                color = p.surfaceAlt, startAngle = -90f, sweepAngle = 360f,
+                color = p.track, startAngle = -90f, sweepAngle = 360f,
                 useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round)
             )
             drawArc(
@@ -132,15 +146,26 @@ fun BatteryRing(level: Int, size: Dp = 150.dp) {
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$level%", color = p.text, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-            Text("batería", color = p.textSecondary, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    "$level", color = p.text, fontSize = 58.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.7).sp,
+                    lineHeight = 58.sp
+                )
+                Text(
+                    "%", color = p.textSecondary, fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 58.sp
+                )
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(stateLabel, color = p.textSecondary, fontSize = 13.5.sp)
         }
     }
 }
 
 /** Marca de Baterion dibujada: cuadrado degradado naranja, batería blanca, rayo recortado. */
 @Composable
-fun LogoMark(size: Dp = 44.dp) {
+fun LogoMark(size: Dp = 40.dp) {
     val p = LocalPalette.current
     Canvas(
         Modifier.size(size).clip(RoundedCornerShape(8.dp))
@@ -177,25 +202,35 @@ fun LogoMark(size: Dp = 44.dp) {
 }
 
 @Composable
-fun PrimaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun PrimaryButton(
+    text: String, enabled: Boolean = true, fillWidth: Boolean = true, onClick: () -> Unit
+) {
     val p = LocalPalette.current
     Button(
         onClick = onClick, enabled = enabled, shape = CardShape,
+        modifier = if (fillWidth) Modifier.fillMaxWidth().height(48.dp) else Modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = p.primary, contentColor = p.onPrimary,
+            containerColor = p.primaryStrong, contentColor = p.onPrimary,
             disabledContainerColor = p.surfaceAlt, disabledContentColor = p.textSecondary
         )
-    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
-fun SecondaryButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun SecondaryButton(
+    text: String, enabled: Boolean = true, fillWidth: Boolean = false, onClick: () -> Unit
+) {
     val p = LocalPalette.current
     OutlinedButton(
         onClick = onClick, enabled = enabled, shape = CardShape,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = p.primary),
+        modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = p.text, containerColor = p.surface
+        ),
         border = androidx.compose.foundation.BorderStroke(1.dp, p.border)
-    ) { Text(text, fontWeight = FontWeight.SemiBold) }
+    ) { Text(text, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
@@ -310,7 +345,7 @@ fun WeekBars(data: List<Pair<String, Float>>) {
     val p = LocalPalette.current
     val maxV = max(0.5f, data.maxOfOrNull { it.second } ?: 0.5f)
     Row(
-        Modifier.fillMaxWidth().height(120.dp),
+        Modifier.fillMaxWidth().height(118.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.Bottom
     ) {
@@ -318,12 +353,18 @@ fun WeekBars(data: List<Pair<String, Float>>) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val barH = (hours / maxV * 84f).coerceAtLeast(3f)
                 Box(
-                    Modifier.width(26.dp).height(barH.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(if (hours >= 2f) p.danger else p.primary)
+                    Modifier.width(30.dp).height(barH.dp)
+                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                        .background(
+                            when {
+                                hours <= 0f -> p.track
+                                hours >= 2f -> Color(0xFF9A3412)
+                                else -> p.primary
+                            }
+                        )
                 )
-                Spacer(Modifier.height(6.dp))
-                Text(label, color = p.textSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(7.dp))
+                Text(label, color = p.textSecondary, fontSize = 12.sp)
             }
         }
     }
@@ -334,12 +375,12 @@ fun WeekBars(data: List<Pair<String, Float>>) {
 fun ProgressBar(fraction: Float, color: Color? = null) {
     val p = LocalPalette.current
     Box(
-        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
-            .background(p.surfaceAlt)
+        Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(8.dp))
+            .background(p.track)
     ) {
         Box(
-            Modifier.fillMaxWidth(min(1f, max(0f, fraction))).height(8.dp)
-                .clip(RoundedCornerShape(4.dp)).background(color ?: p.primary)
+            Modifier.fillMaxWidth(min(1f, max(0f, fraction))).height(10.dp)
+                .clip(RoundedCornerShape(8.dp)).background(color ?: p.primary)
         )
     }
 }

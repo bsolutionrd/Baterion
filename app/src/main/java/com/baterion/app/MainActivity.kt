@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
+import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
 import com.baterion.app.ui.screens.DrenajeScreen
@@ -127,7 +128,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             if (p.glass) {
                 Box(
                     Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.TopEnd)
                         .size(420.dp)
                         .background(
                             Brush.radialGradient(
@@ -140,7 +141,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                 )
                 Box(
                     Modifier
-                        .align(Alignment.BottomEnd)
+                        .align(Alignment.BottomStart)
                         .size(460.dp)
                         .background(
                             Brush.radialGradient(
@@ -155,18 +156,40 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             // Contenido con insets: nada se monta sobre la barra de estado.
             // Es la fuente del blur del menú (Haze): lo que pasa por detrás
             // del menú al desplazar se ve desenfocado a través de él.
-            Box(
+            Column(
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .hazeSource(state = hazeState)
             ) {
-                when (tab) {
-                    0 -> SaludScreen(state, vm)
-                    1 -> CargandoScreen(state, vm)
-                    2 -> DrenajeScreen(state, vm)
-                    3 -> UsoScreen(state, vm)
-                    else -> AjustesScreen(state, vm)
+                // Appbar como la vista previa: logo 40, marca y modelo.
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LogoMark(40.dp)
+                    Spacer(Modifier.size(11.dp))
+                    Column {
+                        Text(
+                            "Baterion", color = p.text, fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp
+                        )
+                        Text(
+                            state.phone?.let { "${it.name} · Android ${it.androidVersion}" }
+                                ?: "Salud real de tu batería",
+                            color = p.textSecondary, fontSize = 12.5.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+                Box(Modifier.fillMaxSize()) {
+                    when (tab) {
+                        0 -> SaludScreen(state, vm, onGoDrenaje = { tab = 2 })
+                        1 -> CargandoScreen(state, vm)
+                        2 -> DrenajeScreen(state, vm)
+                        3 -> UsoScreen(state, vm)
+                        else -> AjustesScreen(state, vm)
+                    }
                 }
             }
             // Aviso de actualización dentro de la app, sobre el menú.
@@ -178,7 +201,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                     Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 84.dp)
+                        .padding(horizontal = 12.dp, vertical = 92.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(p.surfaceAlt)
@@ -225,48 +248,51 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             // Menú inferior flotante esmerilado: translúcido con blur real del
             // contenido (Android 12+; antes, translucidez con borde). La activa
             // va en píldora naranja sólida con icono blanco, en todos los temas.
-            val navTint = if (p.dark) Color(0xFF141414) else Color(0xFFFFFFFF)
+            val navTint = p.navBackground
             Row(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(26.dp))
                     .hazeEffect(
                         state = hazeState,
                         style = HazeStyle(
                             backgroundColor = p.background,
                             tints = listOf(
                                 HazeTint(
-                                    navTint.copy(alpha = if (p.dark) 0.55f else 0.65f)
+                                    navTint.copy(alpha = 0.62f)
                                 )
                             ),
                             blurRadius = 22.dp
                         )
                     )
-                    .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                    .border(1.dp, p.navBorder, RoundedCornerShape(26.dp))
                     .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 tabs.forEachIndexed { index, t ->
                     val active = index == tab
                     Column(
                         Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) p.primary else Color.Transparent)
+                            .weight(1f)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (active) p.navActive else Color.Transparent)
                             .clickable { tab = index }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .padding(horizontal = 1.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             t.icon, contentDescription = t.label,
-                            tint = if (active) Color.White else p.textSecondary
+                            tint = if (active) Color.White else p.textSecondary,
+                            modifier = Modifier.size(22.dp)
                         )
+                        Spacer(Modifier.height(3.dp))
                         Text(
-                            t.label, fontSize = 11.sp,
+                            t.label, fontSize = 11.5.sp, lineHeight = 14.sp,
                             color = if (active) Color.White else p.textSecondary,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

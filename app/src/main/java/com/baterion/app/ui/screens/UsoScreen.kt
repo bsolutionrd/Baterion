@@ -67,11 +67,11 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         ScreenTitle(
             title = "Uso",
-            subtitle = "En qué se va tu batería desde que lo desconectaste"
+            subtitle = "Tiempo de pantalla y consumo desde la última vez que desconectaste el cargador."
         )
 
         // 2. Permiso de acceso de uso.
@@ -96,7 +96,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                     AppActions.openUsageAccess(context)
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
 
         // 3. Sesión actual desde la desconexión.
@@ -216,7 +216,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 4. Tiempo de pantalla desde el 100%.
         SectionTitle("Tiempo de pantalla desde el 100%")
@@ -272,10 +272,10 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 5. Historial de uso de batería.
-        SectionTitle("Historial de uso de batería")
+        SectionTitle("Historial de uso por sesión")
         BCard {
             if (state.useHistory.isEmpty()) {
                 NoteText(
@@ -301,7 +301,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 6. Qué gastó tu batería (estimado) / apps sin uso.
         SectionTitle("Qué gastó tu batería")
@@ -497,7 +497,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 7. Wakelocks / motivos de activación: solo modo avanzado, sin inventar.
         if (prefs.advancedOn) {
@@ -526,7 +526,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             SectionTitle("Motivos de activación del sistema")
             BCard {
                 NoteText(
@@ -554,7 +554,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 8. Prueba de capacidad por descarga completa.
         SectionTitle("Prueba de capacidad por descarga completa")
@@ -595,7 +595,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 9. Prueba de autonomía.
         SectionTitle("Prueba de autonomía")

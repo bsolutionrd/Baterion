@@ -93,7 +93,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         ScreenTitle("Ajustes")
 

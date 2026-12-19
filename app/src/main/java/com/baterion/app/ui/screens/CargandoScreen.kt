@@ -45,41 +45,52 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         // 1. Título + tarjeta principal de potencia
         ScreenTitle(
-            title = if (battery.charging) "Cargando" else "Descargando",
-            subtitle = "${battery.level}% · ${battery.status} · ${battery.plugged}"
+            title = "Cargando",
+            subtitle = "Potencia y corriente en vivo, entres o salgas de la batería."
         )
 
-        BCard {
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${battery.level} %", color = p.text, fontSize = 30.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    battery.status, color = p.textSecondary, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(18.dp))
             Text(
-                battery.watts?.let { "${Calc.fmt1(it)} W" } ?: "—",
-                color = p.primary, fontSize = 52.sp, fontWeight = FontWeight.Bold
+                if (battery.charging) "Potencia que entra a la batería"
+                else "Potencia que sale de la batería",
+                color = p.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
             )
-            Text(
-                if (battery.charging) "Potencia de carga" else "Potencia desde la batería",
-                color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(4.dp))
-            NoteText(
-                if (battery.charging)
-                    "Lo que la batería está recibiendo ahora mismo."
-                else
-                    "Lo que la batería está entregando ahora mismo."
-            )
-            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    battery.watts?.let { Calc.fmt1(it) } ?: "—",
+                    color = p.primary, fontSize = 72.sp, fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-2.2).sp, lineHeight = 76.sp
+                )
+                Text(
+                    " W", color = p.primary, fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold, lineHeight = 76.sp
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             ProgressBar(battery.level / 100f, color = p.primary)
-            Spacer(Modifier.height(12.dp))
-            InfoRow("Nivel", "${battery.level}%")
-            InfoRow("Estado", battery.status)
+            InfoRow("Fuente", battery.plugged)
             InfoRow(
                 "Corriente",
                 battery.currentMa?.let { "${Calc.fmtInt(it)} mA" } ?: "—"
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 2. Tiempo restante a este ritmo
         SectionTitle("Tiempo restante a este ritmo")
@@ -147,10 +158,10 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     "cargar, la potencia baja después del 50% y cerca del 100%."
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 3. Gráfica de corriente
-        SectionTitle("Corriente en vivo")
+        SectionTitle("Corriente")
         BCard {
             SimpleLineChart(values = state.currentSeries, color = p.primary)
             Spacer(Modifier.height(8.dp))
@@ -163,7 +174,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     "llenando mientras miras esta pantalla; si sales, se pausa."
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 4. Datos eléctricos
         SectionTitle("Datos de la batería")
@@ -189,7 +200,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     "batería recibir menos según el nivel, el cable y el calor."
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 5. Prueba de cargador y cable
         SectionTitle("Prueba de cargador y cable")
@@ -240,7 +251,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 6. Historial de carga
         SectionTitle("Historial de carga")

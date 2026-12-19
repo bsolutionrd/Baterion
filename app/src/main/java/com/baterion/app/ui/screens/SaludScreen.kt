@@ -1,5 +1,6 @@
 package com.baterion.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,7 @@ import kotlin.math.abs
 import kotlin.math.roundToLong
 
 @Composable
-fun SaludScreen(state: UiState, vm: MainViewModel) {
+fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {}) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val battery = state.battery
@@ -66,113 +67,232 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        // 1. Encabezado + tarjeta principal de salud
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoMark()
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("Baterion", color = p.text, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Salud real de tu batería",
-                    color = p.textSecondary, fontSize = 14.sp
+        // 1. Anillo de nivel como la vista previa: anillo grande centrado,
+        // «te dura hasta» y fila de tres datos con separadores.
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 18.dp, end = 18.dp, top = 22.dp, bottom = 6.dp
+        )) {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BatteryRing(
+                    level = battery.level, size = 196.dp,
+                    stateLabel = if (battery.charging) "Cargando" else "Descargando"
+                )
+                Spacer(Modifier.height(14.dp))
+                val rate = state.session?.drainOnPerHour
+                if (rate != null && rate > 0.0 && !battery.charging) {
+                    val hours = battery.level / rate
+                    val until = System.currentTimeMillis() +
+                        (hours * 3600_000.0).roundToLong()
+                    Row {
+                        Text(
+                            "Te dura hasta las ", color = p.text, fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "~${Calc.fmtTime(until)}", color = p.primary,
+                            fontSize = 17.sp, fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Al ritmo de hoy (${Calc.fmt1(rate)} %/h con pantalla " +
+                            "encendida). Es una estimación: cambia según lo que hagas.",
+                        color = p.textSecondary, fontSize = 13.5.sp,
+                        lineHeight = 19.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                } else if (battery.charging) {
+                    Text(
+                        "Cargando ahora", color = p.text, fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "La estimación de duración se calcula cuando desconectes " +
+                            "y uses el teléfono un rato.",
+                        color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                } else {
+                    Text(
+                        "Aún aprendiendo tu ritmo de uso", color = p.text,
+                        fontSize = 17.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Usa el teléfono un rato sin conectar y Baterion " +
+                            "estimará hasta qué hora te dura la carga.",
+                        color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            DividerLine()
+            Row(Modifier.fillMaxWidth()) {
+                StatCell(
+                    health.realPercent?.let { "${Calc.fmt1(it)} %" } ?: "—",
+                    "Salud real", Modifier.weight(1f)
+                )
+                StatCell(
+                    "${Calc.fmt1(battery.tempC)} °C", "Temperatura",
+                    Modifier.weight(1f), divider = true
+                )
+                StatCell(
+                    "${Calc.fmt2(battery.voltageV)} V", "Voltaje",
+                    Modifier.weight(1f), divider = true
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
+        // 2. Tarjeta de drenaje en reposo como la vista previa.
         BCard {
-            Text(
-                health.realPercent?.let { "${Calc.fmt1(it)}%" } ?: "—",
-                color = p.primary, fontSize = 52.sp, fontWeight = FontWeight.Bold
-            )
-            Text(
-                "Salud real · resultado combinado",
-                color = p.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(4.dp))
-            NoteText(health.confidence)
-            Spacer(Modifier.height(12.dp))
+            Row {
+                Box(
+                    Modifier
+                        .width(42.dp).height(42.dp)
+                        .background(p.primarySoft, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Filled.DarkMode,
+                        contentDescription = null, tint = p.primary,
+                        modifier = Modifier.width(22.dp).height(22.dp)
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Drenaje en reposo", color = p.text, fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    val drainOff = state.session?.drainOffPerHour
+                    val deep = state.session?.deepSleepPercent
+                    NoteText(
+                        if (drainOff != null) {
+                            "Con la pantalla apagada gastas ${Calc.fmt1(drainOff)} %/h" +
+                                (deep?.let { " y la suspensión profunda estimada es del $it%" } ?: "") +
+                                ". Lo normal es 0,3–0,5 %/h: ${Calc.drainVerdict(drainOff).label.lowercase()}."
+                        } else {
+                            "Todavía no hay medición en reposo de esta sesión. " +
+                                "Lo normal es perder 0,3–0,5 %/h con la pantalla " +
+                                "apagada; 1,5 %/h o más es un problema."
+                        }
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton("Medir drenaje en reposo") { onGoDrenaje() }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // 3. Tarjeta de salud real como la vista previa: etiqueta naranja,
+        // número grande en su sitio («— %» sin lectura firme, nunca una raya
+        // suelta ni un porcentaje inventado), barra y rejilla de datos.
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            start = 16.dp, end = 16.dp, top = 18.dp, bottom = 8.dp
+        )) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    "Salud real de la batería", color = p.primary, fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    "Actualizado ${Calc.fmtTime(System.currentTimeMillis())}",
+                    color = p.faint, fontSize = 12.5.sp
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    health.realPercent?.let { Calc.fmt1(it) } ?: "—",
+                    color = p.text, fontSize = 64.sp, fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-1.9).sp, lineHeight = 67.sp
+                )
+                Text(
+                    " %", color = p.textSecondary, fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 67.sp
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            if (health.realPercent != null && health.realMah != null) {
+                Text(
+                    "Lo que guarda tu batería al 100% según su contador de carga: " +
+                        "${Calc.fmtInt(health.realMah)} de ${Calc.fmtInt(prefs.capacityMah)} mAh " +
+                        "de capacidad original. ${health.confidence}",
+                    color = p.textSecondary, fontSize = 14.sp, lineHeight = 21.sp
+                )
+            } else {
+                Text(
+                    health.confidence + ". Todavía no hay una lectura firme: " +
+                        "carga al 100% una vez y Baterion guardará la primera " +
+                        "medición de capacidad real, sin inventar el número.",
+                    color = p.textSecondary, fontSize = 14.sp, lineHeight = 21.sp
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             ProgressBar(
                 fraction = ((health.realPercent ?: 0.0) / 100.0).toFloat()
                     .coerceIn(0f, 1f),
                 color = p.primary
             )
             if (health.overCap) {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 NoteText(
                     "El cálculo superó el 100% y se muestra con tope: tu batería está " +
                         "como nueva o la capacidad original configurada es menor que la real."
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            InfoRow("Nivel actual", "${battery.level}% · ${battery.status}")
-            InfoRow("Fuente", battery.plugged)
             if (prefs.settingsPercent != null) {
-                InfoRow("Ajustes muestra", "${prefs.settingsPercent}%")
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Ajustes muestra ${prefs.settingsPercent}%" +
+                        (health.realPercent?.let {
+                            if (abs(it - prefs.settingsPercent) <= 3.0)
+                                " · coincide con el valor real"
+                            else " · no coincide con el valor real"
+                        } ?: ""),
+                    color = p.textSecondary, fontSize = 13.5.sp
+                )
             }
-            if (health.realPercent == null) {
-                Spacer(Modifier.height(8.dp))
-                NoteText(
-                    "Todavía no hay una lectura firme. Carga al 100% una vez y " +
-                        "Baterion guardará la primera medición de capacidad real."
+            Spacer(Modifier.height(8.dp))
+            DividerLine()
+            val sess = state.session
+            KvRow(
+                "Nivel actual", "${battery.level}% · ${battery.status}",
+                "Fuente", battery.plugged
+            )
+            KvRow(
+                "Carga actual",
+                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" } ?: "—",
+                "Temperatura", "${Calc.fmt1(battery.tempC)} °C"
+            )
+            if (sess != null) {
+                KvRow(
+                    "Pantalla encendida", Calc.fmtDuration(sess.screenOnMin),
+                    "Usado desde que se desconectó", "${sess.usedPercent}%"
+                )
+                KvRow(
+                    "Pantalla apagada", Calc.fmtDuration(sess.screenOffMin),
+                    "Desconectado a las",
+                    "${Calc.fmtTime(sess.unplugTime)} · ${sess.unplugLevel}%"
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // 2. Anillo + estimación de duración
-        BCard {
-            SectionTitle("Te dura hasta…")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BatteryRing(level = battery.level, size = 130.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    val rate = state.session?.drainOnPerHour
-                    if (rate != null && rate > 0.0 && !battery.charging) {
-                        val hours = battery.level / rate
-                        val until = System.currentTimeMillis() +
-                            (hours * 3600_000.0).roundToLong()
-                        Text(
-                            "Hasta las ${Calc.fmtTime(until)} aprox.",
-                            color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        NoteText(
-                            "Unas ${Calc.fmtDuration((hours * 60).roundToLong())} más " +
-                                "si sigues usando el teléfono como hasta ahora " +
-                                "(${Calc.fmt1(rate)} %/h con pantalla encendida). " +
-                                "Es una estimación: cambia según lo que hagas."
-                        )
-                    } else if (battery.charging) {
-                        Text(
-                            "Cargando ahora",
-                            color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        NoteText(
-                            "La estimación de duración se calcula cuando " +
-                                "desconectes y uses el teléfono un rato."
-                        )
-                    } else {
-                        Text(
-                            "Aún aprendiendo tu ritmo de uso",
-                            color = p.text, fontSize = 18.sp, fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        NoteText(
-                            "Usa el teléfono un rato sin conectar y Baterion " +
-                                "estimará hasta qué hora te dura la carga."
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-
-        // 3. Datos de sesión / mayor consumo estimado
-        SectionTitle("Desde que desconectaste")
+        // 4. Datos de sesión / mayor consumo estimado
+        SectionTitle("Mayor consumo")
         if (!state.usageAccess) {
             BCard {
                 Text(
@@ -190,7 +310,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     AppActions.openUsageAccess(context)
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
 
         val session = state.session
@@ -259,11 +379,12 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 4. Cómo se mide
-        SectionTitle("Cómo se mide")
         BCard {
+            Text("Cómo se mide la salud", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             if (health.realPercent != null && health.realMah != null) {
                 Text(
                     "${Calc.fmt1(health.realPercent)}% · ${Calc.fmtInt(health.realMah)} mAh " +
@@ -312,16 +433,16 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     "La lectura más firme es la de carga completa al 100%."
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 5. Última carga completa
         val lastFull = health.lastFull
         if (lastFull != null) {
-            SectionTitle("Última carga completa")
             BCard {
+                Text("Última carga completa", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "${Calc.fmt1(lastFull.percent)}%",
-                    color = p.primary, fontSize = 44.sp, fontWeight = FontWeight.Bold
+                    color = p.primary, fontSize = 58.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.7).sp, lineHeight = 61.sp
                 )
                 InfoRow(
                     "Capacidad medida",
@@ -332,12 +453,13 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     InfoRow("Media de las últimas 5", "${Calc.fmt1(it)}%")
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
         }
 
         // 6. Comparar con Ajustes
-        SectionTitle("Comparar con Ajustes")
         BCard {
+            Text("Comparar con Ajustes", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             var settingsText by remember(prefs.settingsPercent) {
                 mutableStateOf(prefs.settingsPercent?.toString() ?: "")
             }
@@ -367,7 +489,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     )
                 )
                 Spacer(Modifier.width(12.dp))
-                PrimaryButton("Guardar") {
+                PrimaryButton("Guardar", fillWidth = false) {
                     val value = settingsText.toIntOrNull()?.coerceIn(0, 100)
                     vm.setSettingsPercent(value)
                 }
@@ -375,7 +497,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
             val settingsPct = prefs.settingsPercent
             val realPct = health.realPercent
             if (settingsPct != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Ajustes", color = p.textSecondary, fontSize = 14.sp,
@@ -432,28 +554,49 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 7. Puntuación de cuidado
-        SectionTitle("Puntuación de cuidado")
         BCard {
+            Text("Cómo cuidas tu batería", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${state.care.score}",
-                    color = when {
-                        state.care.charges == 0 -> p.textSecondary
-                        state.care.score >= 70 -> p.ok
-                        state.care.score >= 50 -> p.warning
-                        else -> p.danger
-                    },
-                    fontSize = 52.sp, fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.width(16.dp))
+                Box(
+                    Modifier.width(104.dp).height(104.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.Canvas(
+                        Modifier.width(104.dp).height(104.dp)
+                    ) {
+                        val stroke = 11.dp.toPx()
+                        drawArc(
+                            color = p.track, startAngle = -90f, sweepAngle = 360f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                        drawArc(
+                            color = p.amber, startAngle = -90f,
+                            sweepAngle = 360f * state.care.score / 100f,
+                            useCenter = false,
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        )
+                    }
+                    Text(
+                        "${state.care.score}", color = p.text, fontSize = 34.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+                Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        state.care.label, color = p.text, fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold
+                        state.care.label, color = p.text, fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
                     )
+                    Spacer(Modifier.height(3.dp))
                     NoteText(
                         if (state.care.charges > 0)
                             "De tus últimas ${state.care.charges} cargas"
@@ -462,8 +605,6 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            ProgressBar(state.care.score / 100f, color = p.primary)
             if (state.care.charges == 0) {
                 Spacer(Modifier.height(12.dp))
                 NoteText(
@@ -500,11 +641,12 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 8. Tiempo al 100%
-        SectionTitle("Tiempo al 100%")
         BCard {
+            Text("Tiempo al 100% conectado", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             if (state.timeAt100Week.isNotEmpty()) {
                 WeekBars(state.timeAt100Week)
                 Spacer(Modifier.height(12.dp))
@@ -520,11 +662,12 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     "Ajustes → Batería → Protección de batería."
             )
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 9. Historial de salud
-        SectionTitle("Historial de salud")
         BCard {
+            Text("Historial de salud", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             if (state.readings.size >= 2) {
                 SimpleLineChart(
                     values = state.readings.reversed().map { it.percent.toFloat() }
@@ -547,11 +690,12 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 10. Capacidad original
-        SectionTitle("Capacidad original")
         BCard {
+            Text("Capacidad original", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             var capacityText by remember(prefs.capacityMah) {
                 mutableStateOf(prefs.capacityMah.toString())
             }
@@ -585,16 +729,17 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                     )
                 )
                 Spacer(Modifier.width(12.dp))
-                PrimaryButton("Guardar") {
+                PrimaryButton("Guardar", fillWidth = false) {
                     capacityText.toIntOrNull()?.let { vm.setCapacity(it) }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 11. Lecturas de carga completa guardadas
-        SectionTitle("Lecturas de carga completa guardadas")
         BCard {
+            Text("Lecturas de carga completa guardadas", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             if (state.readings.isEmpty()) {
                 NoteText(
                     "Todavía no hay lecturas guardadas. Cada vez que cargues " +
@@ -611,10 +756,10 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 SecondaryButton("Borrar lecturas") { vm.clearReadings() }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 12. Consejos
-        SectionTitle("Consejos")
+        SectionTitle("Consejos para gastar menos")
         val appliedCount = prefs.appliedTips.size
         var tipFilter by remember { mutableStateOf("Todos") }
         BCard {
@@ -667,11 +812,12 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         // 13. Cómo funciona
-        SectionTitle("Cómo funciona")
         BCard {
+            Text("Cómo funciona", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
             NoteText(
                 "Baterion mide la capacidad real cuando cargas al 100% y la " +
                     "compara con la capacidad original de fábrica. Como toda " +
@@ -684,5 +830,48 @@ fun SaludScreen(state: UiState, vm: MainViewModel) {
         }
 
         Spacer(Modifier.height(96.dp))
+    }
+}
+
+
+@Composable
+private fun StatCell(value: String, label: String, modifier: Modifier, divider: Boolean = false) {
+    val p = LocalPalette.current
+    Row(modifier) {
+        if (divider) {
+            Box(
+                Modifier.width(1.dp).height(52.dp)
+                    .background(p.border)
+            )
+        }
+        Column(
+            Modifier.weight(1f).padding(horizontal = 6.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(3.dp))
+            Text(label, color = p.textSecondary, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun KvRow(label1: String, value1: String, label2: String, value2: String) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f).padding(top = 13.dp, bottom = 12.dp, end = 4.dp)) {
+            Text(label1, color = p.textSecondary, fontSize = 12.5.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(value1, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.width(1.dp).height(64.dp).background(p.border))
+        Column(
+            Modifier.weight(1f)
+                .padding(top = 13.dp, bottom = 12.dp, start = 16.dp, end = 4.dp)
+        ) {
+            Text(label2, color = p.textSecondary, fontSize = 12.5.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(value2, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
