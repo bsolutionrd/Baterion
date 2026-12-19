@@ -36,6 +36,7 @@ import com.baterion.app.ui.components.InfoRow
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.NoteText
 import com.baterion.app.ui.components.PrimaryButton
+import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SectionTitle
@@ -495,8 +496,53 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     NoteText(update.notes)
                 }
                 Spacer(Modifier.height(10.dp))
-                PrimaryButton("Descargar actualización") {
-                    AppActions.openUrl(context, update.url)
+                if (state.downloadingUpdate) {
+                    ProgressBar(
+                        if (state.updateProgress >= 0)
+                            state.updateProgress / 100f else 0f
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    NoteText(
+                        if (state.updateProgress >= 0)
+                            "Descargando dentro de la app… ${state.updateProgress}%"
+                        else "Descargando dentro de la app…"
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Cancelar descarga") {
+                        vm.cancelUpdateDownload()
+                    }
+                } else if (state.needsInstallPermission) {
+                    NoteText(
+                        "La actualización ya está descargada. Android pide " +
+                            "permitir que Baterion instale apps: actívalo y " +
+                            "vuelve aquí para instalarla."
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton("Permitir en Ajustes") {
+                        AppActions.openUnknownSourcesSettings(context)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Ya lo permití, instalar") {
+                        vm.installDownloadedUpdate()
+                    }
+                } else {
+                    PrimaryButton(
+                        when {
+                            state.downloadedApkPath != null ->
+                                "Instalar actualización"
+                            state.updateDownloadError != null ->
+                                "Reintentar actualización"
+                            else -> "Actualizar ahora"
+                        }
+                    ) {
+                        if (state.downloadedApkPath != null)
+                            vm.installDownloadedUpdate()
+                        else vm.startUpdateDownload()
+                    }
+                }
+                state.updateDownloadError?.let { err ->
+                    Spacer(Modifier.height(8.dp))
+                    NoteText(err)
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -512,9 +558,11 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             NoteText(
                 "Baterion comprueba si hay una versión nueva al abrir la app y " +
                     "cuando pulsas este botón, leyendo un archivo pequeño en la web " +
-                    "oficial (baterion.perezsystems.com). Es su única conexión a " +
-                    "internet: no envía ningún dato de tu teléfono, sin cuentas ni " +
-                    "rastreo. Todo lo demás se mide y se guarda solo en tu teléfono."
+                    "oficial (baterion.perezsystems.com) y, si aceptas " +
+                    "actualizar, descarga el APK nuevo dentro de la propia app. " +
+                    "Es su única conexión a internet: no envía ningún dato de " +
+                    "tu teléfono, sin cuentas ni rastreo. Todo lo demás se " +
+                    "mide y se guarda solo en tu teléfono."
             )
         }
 

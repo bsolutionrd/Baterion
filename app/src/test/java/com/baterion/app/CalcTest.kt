@@ -176,4 +176,13 @@ class CalcTest {
                 "\"url\": \"http://ejemplo.com/app.apk\"}"
         ))
     }
+
+    @Test
+    fun updateDownloadProgress() {
+        assertEquals(0, UpdateChecker.progressPercent(0, 1000))
+        assertEquals(50, UpdateChecker.progressPercent(500, 1000))
+        assertEquals(100, UpdateChecker.progressPercent(1500, 1000))
+        // Sin tamaño conocido: indeterminado.
+        assertEquals(-1, UpdateChecker.progressPercent(500, -1))
+    }
 }

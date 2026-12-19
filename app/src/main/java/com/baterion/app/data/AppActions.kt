@@ -4,7 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import android.widget.Toast
 
 /** Acciones que abren ajustes exactos del sistema. Baterion nunca cambia
@@ -43,7 +46,48 @@ object AppActions {
             openAppInfo(context, pkg)
             return
         }
-        start(context, Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg")))
+        val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+        if (!start(context, intent)) {
+            // Nunca botón muerto: avisar y llevar a la info de la app.
+            Toast.makeText(
+                context,
+                "Android no abrió el desinstalador. Te llevo a la información " +
+                    "de la app para desinstalarla desde ahí.",
+                Toast.LENGTH_LONG
+            ).show()
+            openAppInfo(context, pkg)
+        }
+    }
+
+    /** ¿Puede Baterion instalar la actualización descargada? (Android 8+) */
+    fun canInstallPackages(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+
+    /** Ajustes → permitir «instalar apps desconocidas» para Baterion. */
+    fun openUnknownSourcesSettings(context: Context): Boolean = start(
+        context,
+        Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        )
+    )
+
+    /** Abre el instalador del sistema con el APK ya descargado en la app. */
+    fun installApk(context: Context, apk: File): Boolean {
+        if (!apk.exists() || apk.length() == 0L) return false
+        val uri = try {
+            FileProvider.getUriForFile(
+                context, "${context.packageName}.fileprovider", apk
+            )
+        } catch (e: Exception) {
+            return false
+        }
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        return start(context, intent)
     }
 
     fun openBatterySettings(context: Context): Boolean {

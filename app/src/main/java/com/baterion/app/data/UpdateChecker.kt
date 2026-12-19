@@ -1,5 +1,7 @@
 package com.baterion.app.data
 
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -55,4 +57,56 @@ object UpdateChecker {
 
     fun isNewer(info: UpdateInfo, installedVersionCode: Int): Boolean =
         info.versionCode > installedVersionCode
+
+    /** Porcentaje descargado 0..100, o -1 si el servidor no da el tamaño. */
+    fun progressPercent(downloaded: Long, total: Long): Int =
+        if (total <= 0L) -1
+        else ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+
+    /**
+     * Descarga el APK de la actualización dentro de la app (sin navegador),
+     * con progreso y cancelación. Solo https de la web oficial. Devuelve
+     * null si falla o se cancela; el archivo parcial se borra.
+     */
+    fun downloadApk(
+        url: String,
+        dest: File,
+        isCancelled: () -> Boolean,
+        onProgress: (Int) -> Unit
+    ): File? {
+        if (!url.startsWith("https://baterion.perezsystems.com/")) return null
+        var conn: HttpURLConnection? = null
+        return try {
+            dest.parentFile?.mkdirs()
+            conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 10000
+            conn.readTimeout = 30000
+            conn.instanceFollowRedirects = true
+            conn.setRequestProperty("Accept", "application/vnd.android.package-archive")
+            if (conn.responseCode != HttpURLConnection.HTTP_OK) return null
+            val total = conn.contentLengthLong
+            var downloaded = 0L
+            onProgress(progressPercent(0, total))
+            conn.inputStream.use { input ->
+                FileOutputStream(dest).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        if (isCancelled()) {
+                            out.close(); dest.delete(); return null
+                        }
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        downloaded += n
+                        onProgress(progressPercent(downloaded, total))
+                    }
+                }
+            }
+            if (downloaded == 0L) { dest.delete(); null } else dest
+        } catch (e: Exception) {
+            dest.delete(); null
+        } finally {
+            conn?.disconnect()
+        }
+    }
 }

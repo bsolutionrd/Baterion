@@ -56,6 +56,7 @@ import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.components.LocalCardHazeState
 import com.baterion.app.ui.components.LogoMark
+import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
 import com.baterion.app.ui.screens.DrenajeScreen
@@ -228,16 +229,61 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                         Spacer(Modifier.height(4.dp))
                         Text(update.notes, color = p.textSecondary, fontSize = 13.sp)
                     }
+                    if (state.downloadingUpdate) {
+                        Spacer(Modifier.height(10.dp))
+                        ProgressBar(
+                            if (state.updateProgress >= 0)
+                                state.updateProgress / 100f else 0f
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (state.updateProgress >= 0)
+                                "Descargando dentro de la app… ${state.updateProgress}%"
+                            else "Descargando dentro de la app…",
+                            color = p.textSecondary, fontSize = 13.sp
+                        )
+                    }
+                    state.updateDownloadError?.let { err ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(err, color = p.textSecondary, fontSize = 13.sp)
+                    }
+                    if (state.needsInstallPermission) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Android pide permitir que Baterion instale apps " +
+                                "para actualizar sin salir de la app.",
+                            color = p.textSecondary, fontSize = 13.sp
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(
                             Modifier.clip(RoundedCornerShape(8.dp))
                                 .background(p.primary)
-                                .clickable { AppActions.openUrl(ctx, update.url) }
+                                .clickable {
+                                    when {
+                                        state.downloadingUpdate ->
+                                            vm.cancelUpdateDownload()
+                                        state.needsInstallPermission ->
+                                            AppActions.openUnknownSourcesSettings(ctx)
+                                        state.downloadedApkPath != null ->
+                                            vm.installDownloadedUpdate()
+                                        else -> vm.startUpdateDownload()
+                                    }
+                                }
                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
                             Text(
-                                "Descargar actualización",
+                                when {
+                                    state.downloadingUpdate -> "Cancelar descarga"
+                                    state.needsInstallPermission ->
+                                        "Permitir en Ajustes"
+                                    state.downloadedApkPath != null ->
+                                        "Instalar actualización"
+                                    state.updateDownloadError != null ->
+                                        "Reintentar actualización"
+                                    else -> "Actualizar ahora"
+                                },
                                 color = Color.White, fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
                             )

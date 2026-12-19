@@ -32,7 +32,12 @@ import com.baterion.app.domain.SessionInfo
 import com.baterion.app.domain.UseSessionInfo
 import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.theme.ThemeMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -69,6 +74,11 @@ data class UiState(
     val update: UpdateInfo? = null,
     val checkingUpdate: Boolean = false,
     val updateMessage: String? = null,
+    val downloadingUpdate: Boolean = false,
+    val updateProgress: Int = -1,
+    val updateDownloadError: String? = null,
+    val needsInstallPermission: Boolean = false,
+    val downloadedApkPath: String? = null,
     val installedVersionName: String = ""
 )
 
@@ -146,6 +156,84 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         else st.updateMessage
                     )
                 }
+            }
+        }
+    }
+
+    private var updateJob: Job? = null
+
+    /**
+     * Actualiza dentro de la propia app: descarga el APK con progreso y,
+     * al terminar, abre el instalador del sistema para instalar encima.
+     * Sin mandar al navegador.
+     */
+    fun startUpdateDownload() {
+        val info = _state.value.update ?: return
+        if (_state.value.downloadingUpdate) return
+        // Si ya se descargó y solo falta el permiso, instalar directamente.
+        val existing = _state.value.downloadedApkPath?.let { File(it) }
+        if (existing != null && existing.exists()) {
+            installDownloadedUpdate(); return
+        }
+        _state.update {
+            it.copy(downloadingUpdate = true, updateProgress = -1,
+                updateDownloadError = null, needsInstallPermission = false)
+        }
+        updateJob = viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val dest = File(ctx.cacheDir, "updates/Baterion-${info.versionName}.apk")
+            try {
+                val file = UpdateChecker.downloadApk(
+                    url = info.url, dest = dest,
+                    isCancelled = { !isActive },
+                    onProgress = { pct ->
+                        _state.update { it.copy(updateProgress = pct) }
+                    }
+                )
+                ensureActive()
+                if (file == null) {
+                    _state.update {
+                        it.copy(downloadingUpdate = false,
+                            updateDownloadError = "No se pudo descargar la " +
+                                "actualización. Revisa tu conexión e inténtalo otra vez.")
+                    }
+                } else {
+                    _state.update {
+                        it.copy(downloadingUpdate = false, updateProgress = 100,
+                            downloadedApkPath = file.absolutePath)
+                    }
+                    installDownloadedUpdate()
+                }
+            } catch (e: CancellationException) {
+                dest.delete()
+                _state.update {
+                    it.copy(downloadingUpdate = false, updateProgress = -1,
+                        updateMessage = "Descarga cancelada.")
+                }
+            }
+        }
+    }
+
+    fun cancelUpdateDownload() { updateJob?.cancel() }
+
+    /** Instala el APK descargado, o pide el permiso si Android lo exige. */
+    fun installDownloadedUpdate() {
+        val ctx = getApplication<Application>()
+        val path = _state.value.downloadedApkPath ?: return
+        if (!AppActions.canInstallPackages(ctx)) {
+            _state.update {
+                it.copy(needsInstallPermission = true,
+                    updateMessage = "Para actualizar dentro de la app, Android " +
+                        "pide permitir que Baterion instale apps. Actívalo y " +
+                        "vuelve: la actualización ya está descargada.")
+            }
+            return
+        }
+        _state.update { it.copy(needsInstallPermission = false) }
+        if (!AppActions.installApk(ctx, File(path))) {
+            _state.update {
+                it.copy(updateDownloadError = "Android no abrió el instalador. " +
+                    "Inténtalo otra vez.")
             }
         }
     }
