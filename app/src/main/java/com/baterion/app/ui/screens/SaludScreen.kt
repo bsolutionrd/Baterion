@@ -575,9 +575,16 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                         Modifier.width(104.dp).height(104.dp)
                     ) {
                         val stroke = 11.dp.toPx()
+                        // El trazo se centra en el arco: sin inset sobresale
+                        // stroke/2 y el separador de abajo cruzaba el anillo.
+                        val inset = stroke / 2f
+                        val arcSize = androidx.compose.ui.geometry.Size(
+                            size.width - stroke, size.height - stroke
+                        )
+                        val arcTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
                         drawArc(
                             color = p.track, startAngle = -90f, sweepAngle = 360f,
-                            useCenter = false,
+                            useCenter = false, topLeft = arcTopLeft, size = arcSize,
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
                                 stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
@@ -585,7 +592,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                         drawArc(
                             color = p.amber, startAngle = -90f,
                             sweepAngle = 360f * state.care.score / 100f,
-                            useCenter = false,
+                            useCenter = false, topLeft = arcTopLeft, size = arcSize,
                             style = androidx.compose.ui.graphics.drawscope.Stroke(
                                 stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
@@ -623,6 +630,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                 Spacer(Modifier.height(12.dp))
                 NoteText("Sin penalizaciones en tus últimas cargas. Sigue así.")
             } else {
+                Spacer(Modifier.height(14.dp))
                 DividerLine()
                 state.care.penalties.forEach { penalty ->
                     Row(

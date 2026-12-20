@@ -156,13 +156,20 @@ fun BatteryRing(level: Int, size: Dp = 196.dp, stateLabel: String = "batería") 
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val stroke = 14.dp.toPx()
+            // El trazo se centra en el arco: sin inset sobresale stroke/2 de la caja.
+            val inset = stroke / 2f
+            val arcSize = androidx.compose.ui.geometry.Size(
+                this.size.width - stroke, this.size.height - stroke
+            )
             drawArc(
                 color = p.track, startAngle = -90f, sweepAngle = 360f,
-                useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round)
+                useCenter = false, topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round)
             )
             drawArc(
                 color = color, startAngle = -90f, sweepAngle = 360f * level / 100f,
-                useCenter = false, style = Stroke(stroke, cap = StrokeCap.Round)
+                useCenter = false, topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round)
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
