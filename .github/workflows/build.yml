@@ -32,9 +32,35 @@ jobs:
       - name: Compilar APK debug
         run: gradle :app:assembleDebug --stacktrace
 
-      - name: Subir el APK
+      - name: Subir el APK debug
         uses: actions/upload-artifact@v4
         with:
           name: Baterion-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Preparar la llave de firma
+        env:
+          KEYSTORE_BASE64: ${{ secrets.BATERION_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.BATERION_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.BATERION_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.BATERION_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/baterion-release.jks
+          {
+            echo "storeFile=keystore/baterion-release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - name: Compilar APK release firmado
+        run: gradle :app:assembleRelease --stacktrace
+
+      - name: Subir el APK release firmado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Baterion-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
