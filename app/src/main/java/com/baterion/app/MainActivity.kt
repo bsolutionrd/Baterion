@@ -29,10 +29,15 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TrendingDown
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -76,6 +81,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
 private data class Tab(val label: String, val icon: ImageVector)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BaterionRoot(vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
@@ -116,6 +123,7 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
     BaterionTheme(palette) {
         val p = LocalPalette.current
         var tab by rememberSaveable { mutableIntStateOf(0) }
+        var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
         val tabs = listOf(
             Tab("Salud", Icons.Filled.Favorite),
             Tab("Cargando", Icons.Filled.Bolt),
@@ -187,7 +195,40 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
                         )
                     }
                 }
-                Box(Modifier.fillMaxSize()) {
+                // Deslizar hacia abajo para actualizar en las 5 pestañas:
+                // refresca los datos reales y comprueba si hay versión nueva
+                // sin cerrar la app; si la hay, sale el aviso de abajo.
+                var pullRefreshing by remember { mutableStateOf(false) }
+                val pullScope = rememberCoroutineScope()
+                val pullState = rememberPullToRefreshState()
+                PullToRefreshBox(
+                    isRefreshing = pullRefreshing,
+                    onRefresh = {
+                        pullScope.launch {
+                            pullRefreshing = true
+                            dismissedUpdate = 0
+                            vm.refresh()
+                            vm.loadUnused(7)
+                            vm.checkUpdate(manual = false)
+                            // Indicador visible hasta que la comprobación
+                            // termine (mínimo un instante para que se vea).
+                            delay(700)
+                            while (vm.state.value.checkingUpdate) delay(150)
+                            pullRefreshing = false
+                        }
+                    },
+                    state = pullState,
+                    modifier = Modifier.fillMaxSize(),
+                    indicator = {
+                        PullToRefreshDefaults.Indicator(
+                            state = pullState,
+                            isRefreshing = pullRefreshing,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                            color = p.primary,
+                            containerColor = p.surfaceAlt
+                        )
+                    }
+                ) {
                   androidx.compose.runtime.CompositionLocalProvider(
                     LocalCardHazeState provides if (p.glass) cardHazeState else null
                   ) {
@@ -207,7 +248,6 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
             }
             // Aviso de actualización dentro de la app, sobre el menú.
             val update = state.update
-            var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
             if (update != null && update.versionCode != dismissedUpdate) {
                 val ctx = LocalContext.current
                 Column(
