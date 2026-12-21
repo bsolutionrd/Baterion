@@ -10,7 +10,10 @@ data class UpdateInfo(
     val versionCode: Int,
     val versionName: String,
     val url: String,
-    val notes: String
+    /** Resumen corto: lo que leen las versiones anteriores a la 2.0.8. */
+    val notes: String,
+    /** Novedades completas de la versión, una por elemento. */
+    val changes: List<String> = emptyList()
 )
 
 /**
@@ -47,14 +50,26 @@ object UpdateChecker {
     fun parse(json: String): UpdateInfo? {
         val code = Regex(""""versionCode"\s*:\s*(\d+)""").find(json)
             ?.groupValues?.get(1)?.toIntOrNull() ?: return null
+        fun unescape(s: String): String = s
+            .replace("\\\"", "\"").replace("\\n", "\n")
+            .replace("\\/", "/").replace("\\\\", "\\")
         fun str(key: String): String? =
             Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""").find(json)
-                ?.groupValues?.get(1)
-                ?.replace("\\\"", "\"")?.replace("\\n", "\n")?.replace("\\\\", "\\")
+                ?.groupValues?.get(1)?.let(::unescape)
         val name = str("versionName") ?: return null
         val url = str("url") ?: return null
         if (!url.startsWith("https://")) return null
-        return UpdateInfo(code, name, url, str("notes") ?: "")
+        // Novedades completas: "changes": ["...", "..."]. Si el servidor
+        // no las trae (manifiesto viejo), lista vacía y se usa notes.
+        val changes = Regex(""""changes"\s*:\s*\[((?:[^\[\]\\]|\\.)*)\]""")
+            .find(json)?.groupValues?.get(1)
+            ?.let { body ->
+                Regex(""""((?:[^"\\]|\\.)*)"""").findAll(body)
+                    .map { unescape(it.groupValues[1]).trim() }
+                    .filter { it.isNotBlank() }
+                    .toList()
+            } ?: emptyList()
+        return UpdateInfo(code, name, url, str("notes") ?: "", changes)
     }
 
     fun isNewer(info: UpdateInfo, installedVersionCode: Int): Boolean =

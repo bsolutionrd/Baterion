@@ -174,6 +174,32 @@ class CalcTest {
             "{\"versionCode\": 202, \"versionName\": \"2.0.2\", " +
                 "\"url\": \"http://ejemplo.com/app.apk\"}"
         ))
+        // Manifiesto viejo sin novedades: lista vacía, notes manda.
+        assertTrue(info.changes.isEmpty())
+    }
+
+    @Test
+    fun updateManifestParsesFullChanges() {
+        val json = """
+            {
+              "versionCode": 208,
+              "versionName": "2.0.8",
+              "url": "https://baterion.perezsystems.com/descargar.php",
+              "notes": "Resumen corto.",
+              "changes": [
+                "Primera novedad completa.",
+                "Segunda, con «comillas» y acentos: batería.",
+                ""
+              ]
+            }
+        """.trimIndent()
+        val info = UpdateChecker.parse(json)!!
+        assertEquals("Resumen corto.", info.notes)
+        assertEquals(2, info.changes.size)
+        assertEquals("Primera novedad completa.", info.changes[0])
+        assertEquals(
+            "Segunda, con «comillas» y acentos: batería.", info.changes[1]
+        )
     }
 
     @Test

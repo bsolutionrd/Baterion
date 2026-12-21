@@ -64,6 +64,7 @@ import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.components.LocalCardHazeState
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.ProgressBar
+import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
 import com.baterion.app.ui.screens.DrenajeScreen
@@ -301,7 +302,16 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                         "Actualización disponible: Baterion ${update.versionName}",
                         color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold
                     )
-                    if (update.notes.isNotBlank()) {
+                    if (update.changes.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Novedades de esta versión:",
+                            color = p.text, fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        UpdateChanges(update.changes)
+                    } else if (update.notes.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(update.notes, color = p.textSecondary, fontSize = 13.sp)
                     }

@@ -142,6 +142,22 @@ fun NoteText(text: String) {
     Text(text, color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 21.5.sp)
 }
 
+/** Novedades completas de la versión nueva, una por línea con viñeta. */
+@Composable
+fun UpdateChanges(changes: List<String>) {
+    val p = LocalPalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        changes.forEach { change ->
+            Row {
+                Text("•  ", color = p.primary, fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 20.sp)
+                Text(change, color = p.textSecondary, fontSize = 13.5.sp,
+                    lineHeight = 20.sp)
+            }
+        }
+    }
+}
+
 @Composable
 fun DividerLine() {
     val p = LocalPalette.current

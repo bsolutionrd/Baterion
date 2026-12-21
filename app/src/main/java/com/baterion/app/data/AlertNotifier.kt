@@ -110,13 +110,19 @@ object AlertNotifier {
             context, ID_UPDATE, intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val text = if (info.notes.isNotBlank()) info.notes
+        val summary = if (info.notes.isNotBlank()) info.notes
             else "Toca para actualizar dentro de la app."
+        // Resumen en la línea corta; al expandirla, las novedades
+        // completas. Al tocarla se abre el aviso con la lista entera.
+        val bigText = if (info.changes.isNotEmpty())
+            summary + "\n\nNovedades:\n" +
+                info.changes.joinToString("\n") { "• $it" }
+            else summary
         val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Actualización disponible: Baterion ${info.versionName}")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setShowWhen(true)

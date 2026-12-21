@@ -40,6 +40,7 @@ import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SectionTitle
+import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.components.SliderRow
 import com.baterion.app.ui.components.ToggleRow
 import com.baterion.app.ui.theme.LocalPalette
@@ -492,7 +493,12 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     "Hay una versión nueva: Baterion ${update.versionName}",
                     color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold
                 )
-                if (update.notes.isNotBlank()) {
+                if (update.changes.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    NoteText("Novedades de esta versión:")
+                    Spacer(Modifier.height(4.dp))
+                    UpdateChanges(update.changes)
+                } else if (update.notes.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     NoteText(update.notes)
                 }
