@@ -237,6 +237,47 @@ object Calc {
         return if (s.size % 2 == 1) s[s.size / 2] else (s[s.size / 2 - 1] + s[s.size / 2]) / 2
     }
 
+    /**
+     * Segundos de pantalla encendida entre [fromMs] y [toMs] desde los
+     * eventos reales de pantalla del sistema (encendida = true).
+     *
+     * Antes se muestreaba cada minuto y todo el hueco entre lecturas se
+     * atribuía al estado del momento de leer: si el monitor se dormía o
+     * Android lo retrasaba, se perdían minutos reales (22 min menos que
+     * Samsung en un S25+). Con eventos no hay huecos que perder.
+     *
+     * El estado inicial se deduce del primer evento si no se conoce: si lo
+     * primero es un apagado, la pantalla venía encendida desde [fromMs]
+     * (sesión que cruza la desconexión), y al revés. Sin eventos se usa
+     * [initialOn] (estado actual) para todo el tramo; si tampoco se conoce,
+     * devuelve null y no se inventa el número.
+     */
+    fun screenOnSeconds(
+        events: List<Pair<Long, Boolean>>,
+        fromMs: Long,
+        toMs: Long,
+        initialOn: Boolean? = null
+    ): Long? {
+        if (toMs <= fromMs) return 0L
+        val inWindow = events
+            .filter { it.first in fromMs..toMs }
+            .sortedBy { it.first }
+        if (inWindow.isEmpty()) {
+            return initialOn?.let { if (it) (toMs - fromMs) / 1000L else 0L }
+        }
+        var on = initialOn ?: !inWindow.first().second
+        var cursor = fromMs
+        var totalMs = 0L
+        for ((time, state) in inWindow) {
+            if (state == on) continue
+            if (on) totalMs += time - cursor
+            on = state
+            cursor = time
+        }
+        if (on) totalMs += toMs - cursor
+        return totalMs / 1000L
+    }
+
     // ---- Formato (español, coma decimal) ----
     fun fmt1(v: Double): String = String.format(Locale("es"), "%.1f", v)
     fun fmt2(v: Double): String = String.format(Locale("es"), "%.2f", v)

@@ -263,6 +263,38 @@ class CalcTest {
     }
 
     @Test
+    fun screenOnSecondsFromSystemEvents() {
+        val min = 60_000L
+        // Encendida 0-30, apagada 30-50, encendida 50-90: 70 min.
+        // El primer evento es un apagado: venía encendida al desconectar.
+        assertEquals(70 * 60L, Calc.screenOnSeconds(
+            listOf(30 * min to false, 50 * min to true), 0L, 90 * min))
+        // Hueco sin lecturas del monitor: los eventos cubren todo el tramo.
+        // Encendida 10-170 dentro de 0-180 (caso S25+: 3 h reales).
+        assertEquals(160 * 60L, Calc.screenOnSeconds(
+            listOf(10 * min to true, 170 * min to false), 0L, 180 * min))
+        // Sesión que cruza la desconexión con pantalla encendida todo el
+        // tiempo y sin eventos: manda el estado actual.
+        assertEquals(45 * 60L, Calc.screenOnSeconds(
+            emptyList(), 0L, 45 * min, initialOn = true))
+        assertEquals(0L, Calc.screenOnSeconds(
+            emptyList(), 0L, 45 * min, initialOn = false))
+        // Sin eventos ni estado conocido: no se inventa.
+        assertEquals(null, Calc.screenOnSeconds(emptyList(), 0L, 45 * min))
+        // Eventos repetidos del mismo estado no duplican.
+        assertEquals(60 * 60L, Calc.screenOnSeconds(
+            listOf(0L to true, 10 * min to true, 60 * min to false, 70 * min to false),
+            0L, 90 * min))
+        // Eventos fuera de la ventana se ignoran; desordenados se ordenan.
+        assertEquals(30 * 60L, Calc.screenOnSeconds(
+            listOf(80 * min to false, -10 * min to true, 50 * min to true, 200 * min to true),
+            0L, 80 * min))
+        // Sigue encendida al final: cuenta hasta ahora.
+        assertEquals(25 * 60L, Calc.screenOnSeconds(
+            listOf(5 * min to true), 0L, 30 * min))
+    }
+
+    @Test
     fun updateDownloadProgress() {
         assertEquals(0, UpdateChecker.progressPercent(0, 1000))
         assertEquals(50, UpdateChecker.progressPercent(500, 1000))

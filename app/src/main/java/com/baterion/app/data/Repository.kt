@@ -87,6 +87,18 @@ class Repository(context: Context) {
         if (!snap.charging) {
             if (screenOn) screenOnSec += elapsedSec else screenOffSec += elapsedSec
         }
+        // Pantalla encendida desde los eventos reales del sistema, si hay
+        // Acceso de uso: corrige los huecos del muestreo (monitor dormido,
+        // Android retrasando el tick, reinicios) y da la misma cifra en la
+        // notificación, Salud y Uso, porque todas leen esta sesión. Sin
+        // acceso se queda el muestreo de arriba, como hasta ahora.
+        val closingUseSession = snap.charging && !s.charging
+        if ((!snap.charging || closingUseSession) && s.unplugTime > 0L) {
+            UsageReader.screenOnSeconds(appContext, s.unplugTime, now, screenOn)?.let { exact ->
+                screenOnSec = exact
+                screenOffSec = ((now - s.unplugTime) / 1000L - exact).coerceAtLeast(0L)
+            }
+        }
 
         // Ciclos contados por la app: 100% cargado en total = 1 ciclo.
         if (snap.charging && snap.level > s.lastLevel && s.lastLevel >= 0) {

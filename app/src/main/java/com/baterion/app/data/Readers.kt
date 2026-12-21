@@ -1,6 +1,7 @@
 package com.baterion.app.data
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.os.PowerManager
 import android.os.Process
 import com.baterion.app.domain.AppUsage
 import com.baterion.app.domain.BatterySnapshot
+import com.baterion.app.domain.Calc
 import com.baterion.app.domain.PhoneInfo
 import java.io.File
 
@@ -208,6 +210,47 @@ object UsageReader {
         val dir = sourceDir ?: return false
         return dir.startsWith("/system/") || dir.startsWith("/system_ext/") ||
             dir.startsWith("/product/") || dir.startsWith("/vendor/") || dir.startsWith("/oem/")
+    }
+
+    /**
+     * Segundos de pantalla encendida entre [from] y [to] desde los eventos
+     * SCREEN_INTERACTIVE / SCREEN_NON_INTERACTIVE del sistema: la misma
+     * fuente que usa Samsung para «tiempo de pantalla encendida». Requiere
+     * Acceso de uso; sin él (o en Android < 9, donde no existen estos
+     * eventos) devuelve null y se sigue con el muestreo del monitor.
+     * Los eventos se conservan unos días: para sesiones más viejas no se
+     * finge precisión y también devuelve null.
+     */
+    fun screenOnSeconds(context: Context, from: Long, to: Long, screenOnNow: Boolean): Long? {
+        if (Build.VERSION.SDK_INT < 28) return null
+        if (from <= 0L || to <= from) return null
+        if (to - from > 7L * 24 * 3600_000L) return null
+        if (!hasAccess(context)) return null
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val events = try {
+            usm.queryEvents(from, to)
+        } catch (e: Exception) {
+            return null
+        } ?: return null
+        val screenEvents = mutableListOf<Pair<Long, Boolean>>()
+        val event = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            when (event.eventType) {
+                UsageEvents.Event.SCREEN_INTERACTIVE ->
+                    screenEvents += event.timeStamp to true
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE ->
+                    screenEvents += event.timeStamp to false
+            }
+        }
+        // Sin eventos en el tramo, la pantalla no cambió de estado en todo
+        // ese tiempo: manda el estado actual. Con eventos, el estado
+        // inicial se deduce del primero (ver Calc.screenOnSeconds).
+        return if (screenEvents.isEmpty()) {
+            Calc.screenOnSeconds(screenEvents, from, to, initialOn = screenOnNow)
+        } else {
+            Calc.screenOnSeconds(screenEvents, from, to, initialOn = null)
+        }
     }
 
     /** Tiempos por app desde [since]. El consumo se estima después (Calc.estimateApps). */
