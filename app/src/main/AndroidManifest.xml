@@ -4,8 +4,9 @@
 
     <!-- Acceso de uso: lo concede el usuario en Ajustes. -->
     <!-- INTERNET solo para comprobar si hay una versión nueva en la web
-         oficial (update.json). No se envía ningún dato del teléfono:
-         sin cuentas ni rastreo. Todo lo demás sigue siendo local. -->
+         oficial (update.json), dentro y fuera de la app, y descargar la
+         actualización que el usuario acepte. No se envía ningún dato del
+         teléfono: sin cuentas ni rastreo. Todo lo demás sigue local. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Actualizar dentro de la app: descargar el APK nuevo e instalarlo encima. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -63,6 +64,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>

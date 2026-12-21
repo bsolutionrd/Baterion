@@ -30,11 +30,13 @@ import com.baterion.app.domain.PhoneInfo
 import com.baterion.app.domain.Prefs
 import com.baterion.app.domain.SessionInfo
 import com.baterion.app.domain.UseSessionInfo
+import com.baterion.app.BaterionApp
 import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.theme.ThemeMode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -111,15 +113,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             repo.samplesSince(since).collect { samplesCache = it; recompute() }
         }
         refresh()
-        // Comprobación de actualización al abrir (solo lee update.json).
+        // Aviso automático dentro de la app: comprobación al abrir y luego
+        // cada 30 minutos mientras la app esté en primer plano, sin depender
+        // de deslizar. Fuera de la app avisa UpdateWorker con notificación.
         checkUpdate(manual = false)
+        viewModelScope.launch {
+            while (isActive) {
+                delay(60_000L)
+                if (BaterionApp.isForeground &&
+                    System.currentTimeMillis() - lastUpdateCheckAt >= 30 * 60_000L
+                ) {
+                    checkUpdate(manual = false)
+                }
+            }
+        }
     }
 
     /**
      * Busca una versión nueva en la web oficial. Es la única conexión de
      * red de la app y no envía datos del teléfono.
      */
+    @Volatile
+    private var lastUpdateCheckAt: Long = 0L
+
     fun checkUpdate(manual: Boolean) {
+        if (_state.value.checkingUpdate) return
+        lastUpdateCheckAt = System.currentTimeMillis()
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             val pkg = runCatching {
@@ -135,6 +154,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             val info = UpdateChecker.fetch()
+            if (info != null && UpdateChecker.isNewer(info, installedCode)) {
+                // Ya se avisa con el banner dentro de la app: que la
+                // comprobación en segundo plano no repita esta versión
+                // con una notificación.
+                repo.prefsStore.updateSession {
+                    if (info.versionCode > it.lastNotifiedUpdateCode)
+                        it.copy(lastNotifiedUpdateCode = info.versionCode)
+                    else it
+                }
+            }
             _state.update { st ->
                 when {
                     info == null -> st.copy(
@@ -488,6 +517,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setNightDetect(on: Boolean) = editPrefs { it.copy(nightDetectOn = on) }
     fun setMorningSummary(on: Boolean) = editPrefs { it.copy(morningSummaryOn = on) }
     fun setAdvanced(on: Boolean) = editPrefs { it.copy(advancedOn = on) }
+    fun setUpdateNotify(on: Boolean) = editPrefs { it.copy(updateNotifyOn = on) }
 
     fun setMonitor(on: Boolean) {
         editPrefs { it.copy(monitorOn = on) }

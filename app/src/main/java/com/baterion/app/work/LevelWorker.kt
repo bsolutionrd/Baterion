@@ -42,6 +42,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             LevelWorker.schedule(context)
+            UpdateWorker.schedule(context)
             MonitorService.startIfEnabled(context)
         }
     }

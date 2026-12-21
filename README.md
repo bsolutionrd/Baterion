@@ -20,8 +20,10 @@ veredicto claro, te guía paso a paso por los ajustes exactos de Samsung que lo
 corrigen y comprueba con una medición antes/después si el drenaje bajó de
 verdad.
 
-Sin cuentas, sin anuncios y sin internet: todo se mide y se guarda en tu
-teléfono.
+Sin cuentas y sin anuncios: todo se mide y se guarda en tu teléfono. La
+única conexión es comprobar si hay una versión nueva en la web oficial
+(dentro y fuera de la app) y descargar la actualización que aceptes,
+dentro de la propia app; no se envía ningún dato de tu teléfono.
 
 ## Capturas
 

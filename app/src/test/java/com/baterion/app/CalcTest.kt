@@ -177,6 +177,24 @@ class CalcTest {
     }
 
     @Test
+    fun updateNotificationOncePerVersion() {
+        val info = UpdateChecker.parse(
+            "{\"versionCode\": 207, \"versionName\": \"2.0.7\", " +
+                "\"url\": \"https://baterion.perezsystems.com/descargar.php\"}"
+        )!!
+        // Nueva y nunca avisada: notifica.
+        assertTrue(UpdateChecker.shouldNotify(info, 206, 0, true))
+        // Ya avisada esa misma versión: no repetir.
+        assertFalse(UpdateChecker.shouldNotify(info, 206, 207, true))
+        // Avisada una posterior: tampoco.
+        assertFalse(UpdateChecker.shouldNotify(info, 206, 208, true))
+        // Desactivado en Ajustes: no notifica.
+        assertFalse(UpdateChecker.shouldNotify(info, 206, 0, false))
+        // Ya instalada esa versión: no notifica.
+        assertFalse(UpdateChecker.shouldNotify(info, 207, 0, true))
+    }
+
+    @Test
     fun manifestDeclaresUninstallPermissionAndQueries() {
         // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
         // sistema se cierra en silencio (Android 9+) y el botón Desinstalar

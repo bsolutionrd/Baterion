@@ -29,6 +29,9 @@ object AlertNotifier {
     const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
     private const val CHANNEL_ALERTS = "baterion_alertas_reloj"
     private const val CHANNEL_SUMMARY = "baterion_resumen_sin_badge"
+    private const val CHANNEL_UPDATES = "baterion_actualizaciones_sin_badge"
+    const val EXTRA_OPEN_UPDATE = "com.baterion.app.OPEN_UPDATE"
+    private const val ID_UPDATE = 4001
     private const val OLD_CHANNEL_MONITOR = "baterion_monitor"
     private const val OLD_CHANNEL_ALERTS = "baterion_alerts"
     private const val OLD_CHANNEL_ALERTS_SIN_BADGE = "baterion_alerts_sin_badge"
@@ -79,6 +82,52 @@ object AlertNotifier {
                 setShowBadge(false)
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_UPDATES, "Actualizaciones de Baterion",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Aviso cuando hay una versión nueva de Baterion"
+                setShowBadge(false)
+            }
+        )
+    }
+
+    /**
+     * Notificación de «actualización disponible» cuando el usuario está
+     * fuera de la app. Normal, sin badge y sin molestar en el reloj
+     * (localOnly). Al tocarla se abre Baterion en el aviso de
+     * actualización, desde donde se actualiza dentro de la propia app.
+     */
+    fun showUpdate(context: Context, info: UpdateInfo) {
+        ensureChannels(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_UPDATE, true)
+        }
+        val pending = PendingIntent.getActivity(
+            context, ID_UPDATE, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val text = if (info.notes.isNotBlank()) info.notes
+            else "Toca para actualizar dentro de la app."
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Actualización disponible: Baterion ${info.versionName}")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
+            .setNumber(0)
+            .setLocalOnly(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        context.getSystemService(NotificationManager::class.java)
+            ?.notify(ID_UPDATE, notification)
     }
 
     fun show(context: Context, alert: AlertEvent) {

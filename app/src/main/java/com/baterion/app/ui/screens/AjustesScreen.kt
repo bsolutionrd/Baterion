@@ -547,6 +547,14 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            ToggleRow(
+                title = "Avisarme de actualizaciones",
+                detail = "Notificación cuando haya una versión nueva y no " +
+                    "estés en la app. Dentro de la app el aviso sale solo.",
+                checked = prefs.updateNotifyOn,
+                onChange = { vm.setUpdateNotify(it) }
+            )
+            Spacer(Modifier.height(8.dp))
             SecondaryButton(
                 if (state.checkingUpdate) "Buscando…" else "Buscar actualización",
                 enabled = !state.checkingUpdate
@@ -557,8 +565,10 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             NoteText(
-                "Baterion comprueba si hay una versión nueva al abrir la app y " +
-                    "cuando pulsas este botón, leyendo un archivo pequeño en la web " +
+                "Baterion comprueba si hay una versión nueva al abrir la app, " +
+                    "periódicamente mientras la usas y en segundo plano cada " +
+                    "unas 12 horas para poder avisarte, leyendo un archivo " +
+                    "pequeño en la web " +
                     "oficial (baterion.perezsystems.com) y, si aceptas " +
                     "actualizar, descarga el APK nuevo dentro de la propia app. " +
                     "Es su única conexión a internet: no envía ningún dato de " +

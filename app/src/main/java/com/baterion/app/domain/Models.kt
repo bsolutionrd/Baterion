@@ -38,6 +38,8 @@ data class Prefs(
     val nightDetectOn: Boolean = true,
     val morningSummaryOn: Boolean = true,
     val advancedOn: Boolean = false,
+    /** Notificación de «actualización disponible» fuera de la app. */
+    val updateNotifyOn: Boolean = true,
     val appliedTips: Set<Int> = emptySet(),
     val checklistDone: Set<String> = emptySet(),
     val drainBeforePerHour: Double? = null,

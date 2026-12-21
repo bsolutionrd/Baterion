@@ -16,8 +16,10 @@ data class UpdateInfo(
 /**
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
- * (https://baterion.perezsystems.com/update.json) al abrir la app y cuando
- * el usuario pulsa «Buscar actualización». No envía ningún dato del
+ * (https://baterion.perezsystems.com/update.json) al abrir la app,
+ * periódicamente mientras está en uso, en segundo plano cada ~12 horas
+ * (para avisar con una notificación) y cuando el usuario pulsa «Buscar
+ * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
  */
 object UpdateChecker {
@@ -57,6 +59,20 @@ object UpdateChecker {
 
     fun isNewer(info: UpdateInfo, installedVersionCode: Int): Boolean =
         info.versionCode > installedVersionCode
+
+    /**
+     * ¿Toca notificar esta versión fuera de la app? Solo si el aviso está
+     * activado, la versión es nueva y no se avisó ya de esa misma versión
+     * (ni con notificación ni con el banner dentro de la app).
+     */
+    fun shouldNotify(
+        info: UpdateInfo,
+        installedVersionCode: Int,
+        lastNotifiedVersionCode: Int,
+        notifyEnabled: Boolean
+    ): Boolean = notifyEnabled &&
+        isNewer(info, installedVersionCode) &&
+        info.versionCode > lastNotifiedVersionCode
 
     /** Porcentaje descargado 0..100, o -1 si el servidor no da el tamaño. */
     fun progressPercent(downloaded: Long, total: Long): Int =

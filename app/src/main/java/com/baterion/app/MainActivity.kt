@@ -3,6 +3,7 @@ package com.baterion.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
 import com.baterion.app.ui.components.LocalCardHazeState
@@ -84,6 +86,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+
+    /** Sube al tocar la notificación de actualización: la raíz lo escucha
+     *  para mostrar el aviso aunque antes se hubiera descartado. */
+    private val openUpdateSignal =
+        androidx.compose.runtime.mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -93,7 +101,28 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         MonitorService.startIfEnabled(this)
-        setContent { BaterionRoot() }
+        if (intent?.getBooleanExtra(AlertNotifier.EXTRA_OPEN_UPDATE, false) == true) {
+            openUpdateSignal.intValue++
+        }
+        setContent { BaterionRoot(openUpdateSignal.intValue) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(AlertNotifier.EXTRA_OPEN_UPDATE, false)) {
+            openUpdateSignal.intValue++
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BaterionApp.isForeground = true
+    }
+
+    override fun onPause() {
+        BaterionApp.isForeground = false
+        super.onPause()
     }
 }
 
@@ -101,7 +130,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BaterionRoot(vm: MainViewModel = viewModel()) {
+fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
     val state by vm.state.collectAsState()
     val systemDark = isSystemInDarkTheme()
     val palette = when (state.prefs.themeMode) {
@@ -124,6 +153,13 @@ fun BaterionRoot(vm: MainViewModel = viewModel()) {
         val p = LocalPalette.current
         var tab by rememberSaveable { mutableIntStateOf(0) }
         var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
+        // Desde la notificación de actualización: mostrar el aviso sí o sí.
+        LaunchedEffect(openUpdateSignal) {
+            if (openUpdateSignal > 0) {
+                dismissedUpdate = 0
+                vm.checkUpdate(manual = false)
+            }
+        }
         val tabs = listOf(
             Tab("Salud", Icons.Filled.Favorite),
             Tab("Cargando", Icons.Filled.Bolt),
