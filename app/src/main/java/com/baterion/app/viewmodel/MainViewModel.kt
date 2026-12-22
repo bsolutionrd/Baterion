@@ -187,18 +187,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             "No se pudo comprobar ahora. Revisa tu conexión e inténtalo otra vez."
                         else st.updateMessage
                     )
-                    UpdateChecker.isNewer(info, installedCode) -> st.copy(
+                    UpdateChecker.isNewer(info, installedCode) -> {
+                        // Pendiente de avisar fuera si sale sin actualizar
+                        // ni pulsar «Ahora no» (2.1.1).
+                        BaterionApp.pendingUpdateCode =
+                            if (UpdateChecker.shouldScheduleExitNotification(
+                                    info.versionCode,
+                                    sessionCache.lastNotifiedUpdateCode,
+                                    prefsCache.updateNotifyOn
+                                )
+                            ) info.versionCode else 0
+                        st.copy(
                         checkingUpdate = false,
                         update = info,
                         updateMessage = "Hay una versión nueva: Baterion ${info.versionName}."
-                    )
-                    else -> st.copy(
+                        )
+                    }
+                    else -> {
+                        BaterionApp.pendingUpdateCode = 0
+                        st.copy(
                         checkingUpdate = false,
                         update = null,
                         updateMessage = if (manual)
                             "Ya tienes la última versión (Baterion $installedName)."
                         else st.updateMessage
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -213,6 +227,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startUpdateDownload() {
         val info = _state.value.update ?: return
+        // Ya está actualizando: no avisar fuera de esta versión.
+        BaterionApp.pendingUpdateCode = 0
         if (_state.value.downloadingUpdate) return
         // Si ya se descargó y solo falta el permiso, instalar directamente.
         val existing = _state.value.downloadedApkPath?.let { File(it) }
@@ -629,6 +645,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** «Ahora no» en el banner: no notificar esta versión fuera de la app.
      *  Una versión distinta posterior sí volverá a avisar. */
     fun dismissUpdateNotification(versionCode: Int) {
+        BaterionApp.pendingUpdateCode = 0
         viewModelScope.launch {
             repo.prefsStore.updateSession {
                 if (versionCode > it.lastNotifiedUpdateCode)

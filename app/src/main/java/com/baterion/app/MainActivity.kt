@@ -61,9 +61,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
+import com.baterion.app.work.UpdateWorker
 import com.baterion.app.ui.components.LocalCardHazeState
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.ProgressBar
+import com.baterion.app.ui.components.UPDATE_CHANGES_MAX_HEIGHT_DP
 import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
@@ -123,6 +125,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         BaterionApp.isForeground = false
+        // Si vio el aviso dentro y sale sin actualizar ni «Ahora no»,
+        // que le llegue la notificación fuera (2.1.1).
+        UpdateWorker.scheduleAfterExit(this)
         super.onPause()
     }
 }
@@ -310,7 +315,17 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(4.dp))
-                        UpdateChanges(update.changes)
+                        UpdateChanges(
+                            update.changes,
+                            maxHeight = UPDATE_CHANGES_MAX_HEIGHT_DP.dp
+                        )
+                        if (update.changes.size > 3) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Desliza la lista para ver todas las novedades.",
+                                color = p.textSecondary, fontSize = 12.sp
+                            )
+                        }
                     } else if (update.notes.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(update.notes, color = p.textSecondary, fontSize = 13.sp)

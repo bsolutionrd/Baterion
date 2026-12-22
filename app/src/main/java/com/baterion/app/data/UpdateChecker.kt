@@ -23,7 +23,7 @@ enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
  * (https://baterion.perezsystems.com/update.json) al abrir la app,
- * periódicamente mientras está en uso, en segundo plano cada ~4 horas
+ * periódicamente mientras está en uso, en segundo plano cada ~2 horas
  * (para avisar con una notificación) y cuando el usuario pulsa «Buscar
  * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
@@ -91,6 +91,21 @@ object UpdateChecker {
     ): Boolean = notifyEnabled &&
         isNewer(info, installedVersionCode) &&
         info.versionCode > lastNotifiedVersionCode
+
+    /**
+     * ¿Programar el aviso al salir de la app? (2.1.1) Solo si dentro de la
+     * app se detectó una versión nueva pendiente y el usuario sale sin
+     * actualizar ni pulsar «Ahora no» (eso marca lastNotifiedVersionCode y
+     * limpia el pendiente). Si ya se notificó esa misma versión, no se
+     * repite; una distinta posterior sí vuelve a avisar.
+     */
+    fun shouldScheduleExitNotification(
+        pendingVersionCode: Int,
+        lastNotifiedVersionCode: Int,
+        notifyEnabled: Boolean
+    ): Boolean = notifyEnabled &&
+        pendingVersionCode > 0 &&
+        pendingVersionCode > lastNotifiedVersionCode
 
     /**
      * Decisión de la comprobación en segundo plano (2.0.10). RETRY cuando

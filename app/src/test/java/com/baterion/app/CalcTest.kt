@@ -270,6 +270,26 @@ class CalcTest {
     }
 
     @Test
+    fun updateExitNotificationAndBannerLimit() {
+        // Regresión 2.1.1: vio el aviso dentro de la app sin notificación
+        // previa; al salir sin actualizar ni «Ahora no» debe avisar fuera,
+        // sin repetir la misma versión ya notificada/descartada.
+        val f = UpdateChecker::shouldScheduleExitNotification
+        assertTrue(f(300, 0, true))
+        assertFalse(f(300, 300, true))
+        assertFalse(f(300, 301, true))
+        assertTrue(f(301, 300, true))
+        assertFalse(f(300, 0, false))
+        assertFalse(f(0, 0, true))
+        // El banner limita la lista de novedades para que los botones
+        // queden siempre visibles (con 10 novedades tapaba la pantalla).
+        assertEquals(
+            240,
+            com.baterion.app.ui.components.UPDATE_CHANGES_MAX_HEIGHT_DP
+        )
+    }
+
+    @Test
     fun manifestDeclaresUninstallPermissionAndQueries() {
         // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
         // sistema se cierra en silencio (Android 9+) y el botón Desinstalar

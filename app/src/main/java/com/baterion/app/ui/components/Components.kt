@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +52,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 val CardShape = RoundedCornerShape(8.dp)
+
+/** Altura máxima de la lista de novedades en el banner de actualización:
+ *  con 10 novedades ocupaba toda la pantalla y no se llegaba a los botones
+ *  (2.1.1). La lista se desplaza dentro; los botones quedan fijos fuera. */
+const val UPDATE_CHANGES_MAX_HEIGHT_DP = 240
 
 /**
  * Fuente del blur de las tarjetas Liquid Glass: el fondo con resplandores.
@@ -142,11 +150,22 @@ fun NoteText(text: String) {
     Text(text, color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 21.5.sp)
 }
 
-/** Novedades completas de la versión nueva, una por línea con viñeta. */
+/** Novedades completas de la versión nueva, una por línea con viñeta.
+ *  Con maxHeight la lista se desplaza dentro de esa altura y lo que va
+ *  después (los botones) queda siempre visible. */
 @Composable
-fun UpdateChanges(changes: List<String>) {
+fun UpdateChanges(changes: List<String>, maxHeight: Dp? = null) {
     val p = LocalPalette.current
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    val scrollModifier = if (maxHeight != null) {
+        Modifier.heightIn(max = maxHeight)
+            .verticalScroll(rememberScrollState())
+    } else {
+        Modifier
+    }
+    Column(
+        modifier = scrollModifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
         changes.forEach { change ->
             Row {
                 Text("•  ", color = p.primary, fontSize = 13.5.sp,

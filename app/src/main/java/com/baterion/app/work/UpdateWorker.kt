@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
- * Comprobación de actualizaciones en segundo plano cada ~4 horas, solo con
+ * Comprobación de actualizaciones en segundo plano cada ~2 horas, solo con
  * conexión. Si hay una versión nueva y el usuario está fuera de la app, le
  * llega una notificación de «actualización disponible», una sola vez por
  * versión. La única conexión es leer update.json en la web oficial; no se
@@ -66,8 +66,12 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
                         store.updateSession {
                             it.copy(lastNotifiedUpdateCode = info.versionCode)
                         }
+                        Result.success()
+                    } else {
+                        // No se pudo publicar (permiso/canal): reintentar
+                        // en vez de esperar al siguiente ciclo (2.1.1).
+                        Result.retry()
                     }
-                    Result.success()
                 }
                 UpdateCheckDecision.DONE -> Result.success()
             }
@@ -79,13 +83,14 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
     companion object {
         private const val PERIODIC_NAME = "baterion-update-check"
         private const val SOON_NAME = "baterion-update-check-soon"
+        private const val EXIT_NAME = "baterion-update-check-exit"
 
         fun schedule(context: Context) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             val periodic = PeriodicWorkRequestBuilder<UpdateWorker>(
-                4, TimeUnit.HOURS, 1, TimeUnit.HOURS
+                2, TimeUnit.HOURS, 30, TimeUnit.MINUTES
             ).setConstraints(constraints)
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES
@@ -101,13 +106,38 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
             // usuario sigue dentro de la app, el worker reintenta al salir.
             val soon = OneTimeWorkRequestBuilder<UpdateWorker>()
                 .setConstraints(constraints)
-                .setInitialDelay(15, TimeUnit.MINUTES)
+                .setInitialDelay(5, TimeUnit.MINUTES)
                 .setBackoffCriteria(
                     BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES
                 )
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 SOON_NAME, ExistingWorkPolicy.KEEP, soon
+            )
+        }
+
+        /**
+         * Aviso al salir (2.1.1): si la actualización se detectó dentro de
+         * la app y el usuario sale sin actualizar ni pulsar «Ahora no», al
+         * minuto se comprueba fuera y llega la notificación. La decisión
+         * final (no repetir la misma versión, permiso, canal) la toma el
+         * worker con decideBackgroundCheck.
+         */
+        fun scheduleAfterExit(context: Context) {
+            val pending = BaterionApp.pendingUpdateCode
+            if (pending <= 0) return
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val exit = OneTimeWorkRequestBuilder<UpdateWorker>()
+                .setConstraints(constraints)
+                .setInitialDelay(1, TimeUnit.MINUTES)
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                EXIT_NAME, ExistingWorkPolicy.REPLACE, exit
             )
         }
     }

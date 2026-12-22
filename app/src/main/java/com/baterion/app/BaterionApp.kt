@@ -18,5 +18,11 @@ class BaterionApp : Application() {
          *  con la app en segundo plano. */
         @Volatile
         var isForeground: Boolean = false
+
+        /** Versión nueva detectada con la app en primer plano y aún sin
+         *  actualizar ni descartar con «Ahora no» (2.1.1). Al salir,
+         *  MainActivity programa el aviso fuera de la app; 0 = ninguna. */
+        @Volatile
+        var pendingUpdateCode: Int = 0
     }
 }

@@ -517,7 +517,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     Spacer(Modifier.height(6.dp))
                     NoteText("Novedades de esta versión:")
                     Spacer(Modifier.height(4.dp))
-                    UpdateChanges(update.changes)
+                    UpdateChanges(update.changes, maxHeight = 260.dp)
                 } else if (update.notes.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     NoteText(update.notes)
@@ -593,7 +593,8 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             NoteText(
                 "Baterion comprueba si hay una versión nueva al abrir la app, " +
                     "periódicamente mientras la usas y en segundo plano cada " +
-                    "unas 4 horas para poder avisarte, leyendo un archivo " +
+                    "unas 2 horas para poder avisarte (y al salir de la app " +
+                    "si viste el aviso y no actualizaste), leyendo un archivo " +
                     "pequeño en la web " +
                     "oficial (baterion.perezsystems.com) y, si aceptas " +
                     "actualizar, descarga el APK nuevo dentro de la propia app. " +
