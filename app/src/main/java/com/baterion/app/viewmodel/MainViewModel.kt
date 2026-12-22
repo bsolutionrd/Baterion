@@ -345,14 +345,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Apps olvidadas: 30+ días sin uso, con tamaño; sistema incluido
      *  (sin botón de desinstalar en la UI). */
-    fun loadForgotten() {
-        if (_state.value.forgottenLoaded) return
+    fun loadForgotten(force: Boolean = false) {
+        if (_state.value.forgottenLoaded && !force) return
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             val list = UsageReader.unusedApps(ctx, 30, includeSystem = true)
                 .sortedByDescending { it.sizeBytes }
             _state.update { it.copy(forgottenApps = list, forgottenLoaded = true) }
         }
+    }
+
+    /** Tras desinstalar (o al llegar PACKAGE_REMOVED): la app sale de
+     *  todas las listas al instante y se recargan uso, sin uso y
+     *  olvidadas con sus totales, sin salir ni refrescar a mano. */
+    fun onPackageRemoved(pkg: String) {
+        _state.update { st ->
+            st.copy(
+                apps = com.baterion.app.domain.Calc.withoutPackage(st.apps, pkg) { it.packageName },
+                unusedApps = com.baterion.app.domain.Calc.withoutPackage(st.unusedApps, pkg) { it.packageName },
+                forgottenApps = com.baterion.app.domain.Calc.withoutPackage(st.forgottenApps, pkg) { it.packageName }
+            )
+        }
+        refresh()
+        loadUnused(_state.value.unusedDays)
+        loadForgotten(force = true)
+    }
+
+    /** Al volver del desinstalador si canceló: recargar igual, la app
+     *  sigue en la lista porque sigue instalada. */
+    fun refreshAppLists() {
+        refresh()
+        loadUnused(_state.value.unusedDays)
+        loadForgotten(force = true)
     }
 
     /** Wakelocks reales vía Shizuku; estados honestos si falta algo. */

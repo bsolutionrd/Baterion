@@ -37,6 +37,24 @@ object AppActions {
     /** Suspender = llevar a la info de la app, donde Samsung deja limitar/deshabilitar. */
     fun suspendApp(context: Context, pkg: String): Boolean = openAppInfo(context, pkg)
 
+    /** Intent del desinstalador del sistema, para lanzarlo desde la
+     *  actividad de Baterion (sin tarea nueva: con FLAG_ACTIVITY_NEW_TASK
+     *  el diálogo de Samsung quedaba sobre una pantalla en negro). */
+    fun uninstallIntent(pkg: String): Intent =
+        Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$pkg"))
+
+    fun uninstallFallbackIntent(pkg: String): Intent =
+        Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+
+    /** ¿Sigue instalado el paquete? Para no afirmar una desinstalación
+     *  que no ocurrió (cancelada o fallida). */
+    fun isInstalled(context: Context, pkg: String): Boolean = try {
+        context.packageManager.getPackageInfo(pkg, 0)
+        true
+    } catch (e: Exception) {
+        false
+    }
+
     fun uninstallApp(context: Context, pkg: String, isSystem: Boolean) {
         if (isSystem) {
             Toast.makeText(

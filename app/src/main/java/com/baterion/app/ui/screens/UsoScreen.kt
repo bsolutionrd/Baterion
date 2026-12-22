@@ -20,6 +20,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +78,68 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         }
     }
     LaunchedEffect(Unit) { vm.loadForgotten() }
+
+    // Desinstalar desde la actividad de Baterion, sin tarea nueva: el
+    // diálogo del sistema se ve sobre Baterion y al volver se pinta
+    // normal (antes quedaba en negro). Al volver se comprueba si el
+    // paquete ya no existe: solo entonces se dice que se desinstaló y
+    // sale de las listas al instante; si canceló, sigue en la lista.
+    var pendingUninstall by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val uninstallLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val pending = pendingUninstall
+        pendingUninstall = null
+        if (pending != null) {
+            val (pkg, label) = pending
+            val stillInstalled = AppActions.isInstalled(context, pkg)
+            val msg = Calc.uninstallOutcomeMessage(label, stillInstalled)
+            if (msg != null) {
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                vm.onPackageRemoved(pkg)
+            } else {
+                vm.refreshAppLists()
+            }
+        } else {
+            vm.refreshAppLists()
+        }
+    }
+    fun launchUninstall(pkg: String, label: String, isSystem: Boolean) {
+        if (isSystem) {
+            AppActions.uninstallApp(context, pkg, true)
+            return
+        }
+        pendingUninstall = pkg to label
+        try {
+            uninstallLauncher.launch(AppActions.uninstallIntent(pkg))
+        } catch (e: Exception) {
+            try {
+                uninstallLauncher.launch(AppActions.uninstallFallbackIntent(pkg))
+            } catch (e2: Exception) {
+                pendingUninstall = null
+                AppActions.uninstallApp(context, pkg, false)
+            }
+        }
+    }
+    // Si la desinstalación llega por otro camino, la lista se entera sola.
+    DisposableEffect(Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                val pkg = intent.data?.schemeSpecificPart ?: return
+                if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                    intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                ) return
+                vm.onPackageRemoved(pkg)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
+            addDataScheme("package")
+        }
+        context.registerReceiver(receiver, filter)
+        onDispose { try { context.unregisterReceiver(receiver) } catch (e: Exception) {} }
+    }
 
     Column(
         modifier = Modifier
@@ -403,9 +473,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                             }
                             if (!app.systemApp) {
                                 SecondaryButton(text = "Desinstalar") {
-                                    AppActions.uninstallApp(
-                                        context, app.packageName, app.systemApp
-                                    )
+                                    launchUninstall(app.packageName, app.label, app.systemApp)
                                 }
                             }
                         }
@@ -493,9 +561,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                         Spacer(Modifier.height(8.dp))
                         if (!app.systemApp) {
                             SecondaryButton(text = "Desinstalar") {
-                                AppActions.uninstallApp(
-                                    context, app.packageName, app.systemApp
-                                )
+                                launchUninstall(app.packageName, app.label, app.systemApp)
                             }
                         } else {
                             NoteText("App del sistema: no se puede desinstalar.")
@@ -592,9 +658,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                         Spacer(Modifier.height(8.dp))
                         if (!app.systemApp) {
                             SecondaryButton(text = "Desinstalar") {
-                                AppActions.uninstallApp(
-                                    context, app.packageName, app.systemApp
-                                )
+                                launchUninstall(app.packageName, app.label, app.systemApp)
                             }
                         } else {
                             NoteText(

@@ -580,4 +580,14 @@ object Calc {
         SimpleDateFormat("HH:mm", Locale("es")).format(Date(time))
     fun fmtDay(time: Long): String =
         SimpleDateFormat("EEE d MMM", Locale("es")).format(Date(time))
+
+    /** Resultado honesto tras volver del desinstalador del sistema: solo
+     *  se afirma la desinstalación si el paquete ya no existe. Si sigue
+     *  instalado (canceló o falló), no se dice que se desinstaló. */
+    fun uninstallOutcomeMessage(appLabel: String, stillInstalled: Boolean): String? =
+        if (stillInstalled) null else "$appLabel desinstalada."
+
+    /** Quita de una lista el paquete desinstalado, al instante. */
+    fun <T> withoutPackage(list: List<T>, pkg: String, packageOf: (T) -> String): List<T> =
+        list.filter { packageOf(it) != pkg }
 }

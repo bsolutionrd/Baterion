@@ -610,4 +610,16 @@ class CalcTest {
         assertEquals("2,0 GB", Calc.fmtSize(2L * 1024 * 1024 * 1024))
     }
 
+
+    @Test
+    fun uninstallRefreshAndHonestMessage() {
+        // Solo se afirma si el paquete ya no existe; cancelada = silencio.
+        assertEquals("OKX desinstalada.", Calc.uninstallOutcomeMessage("OKX", false))
+        assertEquals(null, Calc.uninstallOutcomeMessage("OKX", true))
+        // La app desinstalada sale de la lista al instante, las demás quedan.
+        val list = listOf("com.okx" to 1, "com.binance" to 2)
+        assertEquals(listOf("com.binance" to 2),
+            Calc.withoutPackage(list, "com.okx") { it.first })
+        assertEquals(list, Calc.withoutPackage(list, "com.otra") { it.first })
+    }
 }
