@@ -6,7 +6,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import com.baterion.app.MainActivity
 import com.baterion.app.R
@@ -99,8 +103,22 @@ object AlertNotifier {
      * (localOnly). Al tocarla se abre Baterion en el aviso de
      * actualización, desde donde se actualiza dentro de la propia app.
      */
-    fun showUpdate(context: Context, info: UpdateInfo) {
+    /** Devuelve true solo si la notificación se pudo publicar (permiso
+     *  concedido y canal activo); si no, la versión no se marca avisada. */
+    fun showUpdate(context: Context, info: UpdateInfo): Boolean {
         ensureChannels(context)
+        val nm = context.getSystemService(NotificationManager::class.java)
+            ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val channel = nm.getNotificationChannel(CHANNEL_UPDATES)
+        if (channel != null &&
+            channel.importance == NotificationManager.IMPORTANCE_NONE
+        ) return false
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -132,8 +150,8 @@ object AlertNotifier {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
-        context.getSystemService(NotificationManager::class.java)
-            ?.notify(ID_UPDATE, notification)
+        nm.notify(ID_UPDATE, notification)
+        return true
     }
 
     fun show(context: Context, alert: AlertEvent) {

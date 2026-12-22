@@ -16,11 +16,14 @@ data class UpdateInfo(
     val changes: List<String> = emptyList()
 )
 
+/** Qué hacer tras una comprobación en segundo plano. */
+enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
+
 /**
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
  * (https://baterion.perezsystems.com/update.json) al abrir la app,
- * periódicamente mientras está en uso, en segundo plano cada ~12 horas
+ * periódicamente mientras está en uso, en segundo plano cada ~4 horas
  * (para avisar con una notificación) y cuando el usuario pulsa «Buscar
  * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
@@ -88,6 +91,29 @@ object UpdateChecker {
     ): Boolean = notifyEnabled &&
         isNewer(info, installedVersionCode) &&
         info.versionCode > lastNotifiedVersionCode
+
+    /**
+     * Decisión de la comprobación en segundo plano (2.0.10). RETRY cuando
+     * no se pudo comprobar (sin red/manifiesto ilegible) o el usuario está
+     * dentro de la app: antes esos casos consumían el ciclo de 12 h sin
+     * avisar. NOTIFY solo una vez por versión; una versión distinta
+     * posterior siempre vuelve a avisar.
+     */
+    fun decideBackgroundCheck(
+        info: UpdateInfo?,
+        installedVersionCode: Int,
+        lastNotifiedVersionCode: Int,
+        notifyEnabled: Boolean,
+        isForeground: Boolean
+    ): UpdateCheckDecision = when {
+        !notifyEnabled -> UpdateCheckDecision.DONE
+        isForeground -> UpdateCheckDecision.RETRY
+        info == null -> UpdateCheckDecision.RETRY
+        shouldNotify(
+            info, installedVersionCode, lastNotifiedVersionCode, true
+        ) -> UpdateCheckDecision.NOTIFY
+        else -> UpdateCheckDecision.DONE
+    }
 
     /** Porcentaje descargado 0..100, o -1 si el servidor no da el tamaño. */
     fun progressPercent(downloaded: Long, total: Long): Int =

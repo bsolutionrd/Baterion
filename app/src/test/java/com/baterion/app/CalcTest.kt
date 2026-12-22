@@ -221,6 +221,53 @@ class CalcTest {
     }
 
     @Test
+    fun updateBackgroundCheckDecision() {
+        // Regresión 2.0.10: la notificación no llegaba. La decisión de la
+        // comprobación en segundo plano no debe consumir el ciclo sin
+        // avisar ni repetir la misma versión.
+        fun info(code: Int) = UpdateChecker.parse(
+            "{\"versionCode\": $code, \"versionName\": \"x\", " +
+                "\"url\": \"https://baterion.perezsystems.com/descargar.php\"}"
+        )!!
+        val d = UpdateChecker::decideBackgroundCheck
+        // Nueva y nunca avisada, fuera de la app: notifica.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.NOTIFY,
+            d(info(210), 209, 0, true, false)
+        )
+        // Misma versión ya notificada o descartada con «Ahora no»: no repetir.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.DONE,
+            d(info(210), 209, 210, true, false)
+        )
+        // Versión distinta posterior a una descartada: sí avisa.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.NOTIFY,
+            d(info(211), 209, 210, true, false)
+        )
+        // Dentro de la app: reintentar al salir, no consumir el ciclo.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.RETRY,
+            d(info(210), 209, 0, true, true)
+        )
+        // Sin red / manifiesto ilegible: reintentar, no esperar al ciclo.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.RETRY,
+            d(null, 209, 0, true, false)
+        )
+        // Desactivado en Ajustes: nada.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.DONE,
+            d(info(210), 209, 0, false, false)
+        )
+        // Ya instalada: nada.
+        assertEquals(
+            com.baterion.app.data.UpdateCheckDecision.DONE,
+            d(info(210), 210, 0, true, false)
+        )
+    }
+
+    @Test
     fun manifestDeclaresUninstallPermissionAndQueries() {
         // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
         // sistema se cierra en silencio (Android 9+) y el botón Desinstalar

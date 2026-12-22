@@ -377,7 +377,10 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                         Box(
                             Modifier.clip(RoundedCornerShape(8.dp))
                                 .border(1.dp, p.border, RoundedCornerShape(8.dp))
-                                .clickable { dismissedUpdate = update.versionCode }
+                                .clickable {
+                                    dismissedUpdate = update.versionCode
+                                    vm.dismissUpdateNotification(update.versionCode)
+                                }
                                 .padding(horizontal = 16.dp, vertical = 9.dp)
                         ) {
                             Text(

@@ -154,16 +154,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             val info = UpdateChecker.fetch()
-            if (info != null && UpdateChecker.isNewer(info, installedCode)) {
-                // Ya se avisa con el banner dentro de la app: que la
-                // comprobación en segundo plano no repita esta versión
-                // con una notificación.
-                repo.prefsStore.updateSession {
-                    if (info.versionCode > it.lastNotifiedUpdateCode)
-                        it.copy(lastNotifiedUpdateCode = info.versionCode)
-                    else it
-                }
-            }
+            // Ver el banner NO marca la versión como avisada (2.0.10):
+            // antes eso suprimía la notificación aunque el usuario no lo
+            // hubiera visto o lo descartara sin actualizar. Solo el
+            // «Ahora no» explícito o la notificación publicada marcan.
             _state.update { st ->
                 when {
                     info == null -> st.copy(
@@ -518,6 +512,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setMorningSummary(on: Boolean) = editPrefs { it.copy(morningSummaryOn = on) }
     fun setAdvanced(on: Boolean) = editPrefs { it.copy(advancedOn = on) }
     fun setUpdateNotify(on: Boolean) = editPrefs { it.copy(updateNotifyOn = on) }
+
+    /** «Ahora no» en el banner: no notificar esta versión fuera de la app.
+     *  Una versión distinta posterior sí volverá a avisar. */
+    fun dismissUpdateNotification(versionCode: Int) {
+        viewModelScope.launch {
+            repo.prefsStore.updateSession {
+                if (versionCode > it.lastNotifiedUpdateCode)
+                    it.copy(lastNotifiedUpdateCode = versionCode)
+                else it
+            }
+        }
+    }
 
     fun setMonitor(on: Boolean) {
         editPrefs { it.copy(monitorOn = on) }
