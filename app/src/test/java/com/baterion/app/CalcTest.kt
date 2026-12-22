@@ -354,18 +354,21 @@ class CalcTest {
     @Test
     fun predictionFromRealSessionRate() {
         val hour = 3600_000L
+        val base = 1_700_000_000_000L
         // Desconectó al 100% hace 2 h y va al 80%: 10 %/h, quedan 8 h.
         val pred = Calc.prediction(
-            level = 80, unplugLevel = 100, unplugTime = 0L,
-            now = 2 * hour, charging = false
+            level = 80, unplugLevel = 100, unplugTime = base,
+            now = base + 2 * hour, charging = false
         )!!
         assertEquals(10.0, pred.ratePerHour, 0.001)
         assertEquals(8.0, pred.hoursLeft, 0.001)
-        assertEquals(10 * hour, pred.emptyAt)
+        assertEquals(base + 10 * hour, pred.emptyAt)
         // Sin datos suficientes no hay hora inventada.
-        assertNull(Calc.prediction(99, 100, 0L, 10 * 60_000L, false))
-        assertNull(Calc.prediction(98, 100, 0L, 2 * hour, true))
-        assertNull(Calc.prediction(100, 100, 0L, 2 * hour, false))
+        assertNull(Calc.prediction(99, 100, base, base + 10 * 60_000L, false))
+        assertNull(Calc.prediction(98, 100, base, base + 2 * hour, true))
+        assertNull(Calc.prediction(100, 100, base, base + 2 * hour, false))
+        // Sin desconexión registrada (0) tampoco.
+        assertNull(Calc.prediction(80, 100, 0L, base, false))
     }
 
     @Test
@@ -486,36 +489,39 @@ class CalcTest {
     @Test
     fun abnormalDrainAlertWithoutLoop() {
         val hour = 3600_000L
+        val base = 1_700_000_000_000L
         // 2 h apagado, bajó 5 puntos: 2,5 %/h sostenido, avisa.
         assertTrue(Calc.shouldFireAbnormalDrain(
             enabled = true, charging = false, screenOn = false,
-            episodeStart = 0L, episodeStartLevel = 90, level = 85,
-            now = 2 * hour, lastFiredEpisodeStart = -1L, lastFiredAt = 0L
+            episodeStart = base, episodeStartLevel = 90, level = 85,
+            now = base + 2 * hour, lastFiredEpisodeStart = -1L, lastFiredAt = 0L
         ))
         // Mismo episodio ya avisado: no repite.
         assertFalse(Calc.shouldFireAbnormalDrain(
             enabled = true, charging = false, screenOn = false,
-            episodeStart = 0L, episodeStartLevel = 90, level = 80,
-            now = 3 * hour, lastFiredEpisodeStart = 0L, lastFiredAt = 2 * hour
+            episodeStart = base, episodeStartLevel = 90, level = 80,
+            now = base + 3 * hour, lastFiredEpisodeStart = base,
+            lastFiredAt = base + 2 * hour
         ))
         // Episodio nuevo pero hace menos de 6 h del último aviso: espera.
         assertFalse(Calc.shouldFireAbnormalDrain(
             enabled = true, charging = false, screenOn = false,
-            episodeStart = 3 * hour, episodeStartLevel = 80, level = 75,
-            now = 5 * hour, lastFiredEpisodeStart = 0L, lastFiredAt = 2 * hour
+            episodeStart = base + 3 * hour, episodeStartLevel = 80, level = 75,
+            now = base + 5 * hour, lastFiredEpisodeStart = base,
+            lastFiredAt = base + 2 * hour
         ))
         // Drenaje normal, cargando, pantalla encendida o desactivada: no.
         assertFalse(Calc.shouldFireAbnormalDrain(
-            true, false, false, 0L, 90, 89, 2 * hour, -1L, 0L))
+            true, false, false, base, 90, 89, base + 2 * hour, -1L, 0L))
         assertFalse(Calc.shouldFireAbnormalDrain(
-            true, true, false, 0L, 90, 85, 2 * hour, -1L, 0L))
+            true, true, false, base, 90, 85, base + 2 * hour, -1L, 0L))
         assertFalse(Calc.shouldFireAbnormalDrain(
-            true, false, true, 0L, 90, 85, 2 * hour, -1L, 0L))
+            true, false, true, base, 90, 85, base + 2 * hour, -1L, 0L))
         assertFalse(Calc.shouldFireAbnormalDrain(
-            false, false, false, 0L, 90, 85, 2 * hour, -1L, 0L))
+            false, false, false, base, 90, 85, base + 2 * hour, -1L, 0L))
         // Poco tiempo o pocos puntos: ruido, no avisa.
         assertFalse(Calc.shouldFireAbnormalDrain(
-            true, false, false, 0L, 90, 88, 30 * 60_000L, -1L, 0L))
+            true, false, false, base, 90, 88, base + 30 * 60_000L, -1L, 0L))
     }
 
     @Test
