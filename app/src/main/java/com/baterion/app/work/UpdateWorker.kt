@@ -12,16 +12,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.baterion.app.BaterionApp
-import com.baterion.app.data.AlertNotifier
-import com.baterion.app.data.PrefsStore
 import com.baterion.app.data.UpdateCheckDecision
-import com.baterion.app.data.UpdateChecker
-import kotlinx.coroutines.flow.first
+import com.baterion.app.data.UpdateNotifier
 import java.util.concurrent.TimeUnit
 
 /**
  * Comprobación de actualizaciones en segundo plano cada ~2 horas, solo con
- * conexión. Si hay una versión nueva y el usuario está fuera de la app, le
+ * conexión, como respaldo del monitor (2.1.2), que comprueba cada
+ * ~30 minutos sin depender de que Android/One UI ejecute WorkManager a
+ * tiempo. Si hay una versión nueva y el usuario está fuera de la app, le
  * llega una notificación de «actualización disponible», una sola vez por
  * versión. La única conexión es leer update.json en la web oficial; no se
  * envía ningún dato del teléfono.
@@ -36,44 +35,12 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        // Respaldo del monitor (2.1.2): la comprobación y la notificación
+        // son las mismas, serializadas en UpdateNotifier para no duplicar.
         return try {
-            val ctx = applicationContext
-            val store = PrefsStore(ctx)
-            val prefs = store.prefs.first()
-            if (!prefs.updateNotifyOn) return Result.success()
-            // Dentro de la app manda el banner; no consumir el ciclo:
-            // reintentar cuando el usuario salga.
-            if (BaterionApp.isForeground) return Result.retry()
-            val info = UpdateChecker.fetch()
-            val installedCode = runCatching {
-                ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-                    .longVersionCode.toInt()
-            }.getOrDefault(0)
-            val session = store.session.first()
-            when (UpdateChecker.decideBackgroundCheck(
-                info = info,
-                installedVersionCode = installedCode,
-                lastNotifiedVersionCode = session.lastNotifiedUpdateCode,
-                notifyEnabled = prefs.updateNotifyOn,
-                isForeground = false
-            )) {
+            when (UpdateNotifier.checkAndNotify(applicationContext)) {
                 UpdateCheckDecision.RETRY -> Result.retry()
-                UpdateCheckDecision.NOTIFY -> {
-                    // Solo marcar como avisada si la notificación se pudo
-                    // publicar de verdad (permiso y canal activos); si no,
-                    // el próximo ciclo lo vuelve a intentar.
-                    if (AlertNotifier.showUpdate(ctx, info!!)) {
-                        store.updateSession {
-                            it.copy(lastNotifiedUpdateCode = info.versionCode)
-                        }
-                        Result.success()
-                    } else {
-                        // No se pudo publicar (permiso/canal): reintentar
-                        // en vez de esperar al siguiente ciclo (2.1.1).
-                        Result.retry()
-                    }
-                }
-                UpdateCheckDecision.DONE -> Result.success()
+                else -> Result.success()
             }
         } catch (e: Exception) {
             Result.retry()
@@ -111,8 +78,11 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
                     BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES
                 )
                 .build()
+            // REPLACE, no KEEP: con KEEP, una comprobación cercana vieja
+            // (p. ej. en backoff de una versión anterior) impedía programar
+            // la nueva tras abrir/actualizar/reiniciar y el aviso no salía.
             WorkManager.getInstance(context).enqueueUniqueWork(
-                SOON_NAME, ExistingWorkPolicy.KEEP, soon
+                SOON_NAME, ExistingWorkPolicy.REPLACE, soon
             )
         }
 
@@ -121,7 +91,7 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
          * la app y el usuario sale sin actualizar ni pulsar «Ahora no», al
          * minuto se comprueba fuera y llega la notificación. La decisión
          * final (no repetir la misma versión, permiso, canal) la toma el
-         * worker con decideBackgroundCheck.
+         * UpdateNotifier, compartida con el monitor.
          */
         fun scheduleAfterExit(context: Context) {
             val pending = BaterionApp.pendingUpdateCode

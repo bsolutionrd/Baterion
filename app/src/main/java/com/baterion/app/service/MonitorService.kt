@@ -10,11 +10,14 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.baterion.app.BaterionApp
 import com.baterion.app.MainActivity
 import com.baterion.app.R
 import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.BatteryReader
 import com.baterion.app.data.Repository
+import com.baterion.app.data.UpdateCheckDecision
+import com.baterion.app.data.UpdateNotifier
 import com.baterion.app.domain.Calc
 import com.baterion.app.widget.BaterionWidget
 import kotlinx.coroutines.CoroutineScope
@@ -27,11 +30,22 @@ import kotlinx.coroutines.launch
 
 /**
  * Monitor de batería: registra cargas, tiempo de pantalla desde la desconexión
- * y consumo en reposo, con notificación permanente visible. Todo local.
+ * y consumo en reposo, con notificación permanente visible. Todo local,
+ * salvo la comprobación de actualización cada ~30 minutos (2.1.2): lee
+ * update.json en la web oficial y, si hay versión nueva y la app no está
+ * en primer plano, publica la notificación de actualización una vez por
+ * versión, sin depender de que Android ejecute WorkManager a tiempo
+ * (este queda como respaldo). Respeta el interruptor de Ajustes, el
+ * «Ahora no» explícito y lastNotifiedUpdateCode.
  */
 class MonitorService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private var loop: Job? = null
+
+    /** Próxima comprobación de actualización del monitor (2.1.2).
+     *  0 = en el primer tick tras arrancar el monitor. */
+    @Volatile
+    private var nextUpdateCheckAt: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -51,6 +65,7 @@ class MonitorService : Service() {
                         }
                         val alerts = repo.tick()
                         alerts.forEach { AlertNotifier.show(this@MonitorService, it) }
+                        maybeCheckUpdate(prefs.updateNotifyOn)
                         if (tickCount % 5 == 0) { repo.recordSample(); BaterionWidget.refresh(this@MonitorService) }
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
@@ -66,6 +81,36 @@ class MonitorService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    /**
+     * Comprobación de actualización desde el monitor (2.1.2), cada
+     * ~30 minutos y solo con conexión. Fuera de la app notifica una vez
+     * por versión; dentro manda el banner y se reprograma a los pocos
+     * minutos para avisar al salir si no se actualizó. Si no se pudo
+     * comprobar o publicar, reintenta en pocos minutos en vez de
+     * esperar al siguiente ciclo. Con el interruptor apagado no gasta
+     * red y queda debida para cuando se encienda.
+     */
+    private suspend fun maybeCheckUpdate(notifyEnabled: Boolean) {
+        if (!notifyEnabled) return
+        val now = System.currentTimeMillis()
+        if (now < nextUpdateCheckAt) return
+        if (BaterionApp.isForeground) {
+            nextUpdateCheckAt = now + UPDATE_RETRY_MS
+            return
+        }
+        if (!UpdateNotifier.hasConnection(this)) {
+            // Sin conexión no se intenta; se reintenta en pocos minutos.
+            nextUpdateCheckAt = now + UPDATE_RETRY_MS
+            return
+        }
+        nextUpdateCheckAt = now + when (
+            UpdateNotifier.checkAndNotify(this)
+        ) {
+            UpdateCheckDecision.RETRY -> UPDATE_RETRY_MS
+            else -> UPDATE_CHECK_INTERVAL_MS
+        }
     }
 
     override fun onDestroy() {
@@ -126,6 +171,8 @@ class MonitorService : Service() {
 
     companion object {
         private const val NOTIF_ID = 1001
+        private const val UPDATE_CHECK_INTERVAL_MS = 30 * 60_000L
+        private const val UPDATE_RETRY_MS = 5 * 60_000L
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorService::class.java)

@@ -8,6 +8,8 @@
          actualización que el usuario acepte. No se envía ningún dato del
          teléfono: sin cuentas ni rastreo. Todo lo demás sigue local. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Solo para saber si hay conexión antes de comprobar update.json. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Actualizar dentro de la app: descargar el APK nuevo e instalarlo encima. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Desinstalar desde Uso: desde Android 9 el desinstalador del sistema

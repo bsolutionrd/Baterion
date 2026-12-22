@@ -23,8 +23,10 @@ enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
  * (https://baterion.perezsystems.com/update.json) al abrir la app,
- * periódicamente mientras está en uso, en segundo plano cada ~2 horas
- * (para avisar con una notificación) y cuando el usuario pulsa «Buscar
+ * periódicamente mientras está en uso, desde el monitor cada ~30 minutos
+ * (para avisar con una notificación fuera de la app, sin depender de que
+ * Android ejecute WorkManager a tiempo; este queda como respaldo cada
+ * ~2 horas) y cuando el usuario pulsa «Buscar
  * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
  */
@@ -123,6 +125,35 @@ object UpdateChecker {
     ): UpdateCheckDecision = when {
         !notifyEnabled -> UpdateCheckDecision.DONE
         isForeground -> UpdateCheckDecision.RETRY
+        info == null -> UpdateCheckDecision.RETRY
+        shouldNotify(
+            info, installedVersionCode, lastNotifiedVersionCode, true
+        ) -> UpdateCheckDecision.NOTIFY
+        else -> UpdateCheckDecision.DONE
+    }
+
+    /**
+     * Decisión de la comprobación del monitor (2.1.2). El monitor ya corre
+     * cada minuto con su notificación permanente; cada ~30 minutos lee
+     * update.json y, si hay versión nueva y la app no está en primer plano,
+     * notifica una vez por versión. Dentro de la app manda el banner
+     * (DONE: no notificar ni consumir; el monitor reprograma a los pocos
+     * minutos para avisar al salir). Sin conexión o sin manifiesto,
+     * RETRY en pocos minutos en vez de esperar al siguiente ciclo.
+     * Respeta el interruptor de Ajustes y lastNotifiedVersionCode, que
+     * también marca el «Ahora no» explícito.
+     */
+    fun decideMonitorCheck(
+        info: UpdateInfo?,
+        installedVersionCode: Int,
+        lastNotifiedVersionCode: Int,
+        notifyEnabled: Boolean,
+        isForeground: Boolean,
+        hasConnection: Boolean
+    ): UpdateCheckDecision = when {
+        !notifyEnabled -> UpdateCheckDecision.DONE
+        isForeground -> UpdateCheckDecision.DONE
+        !hasConnection -> UpdateCheckDecision.RETRY
         info == null -> UpdateCheckDecision.RETRY
         shouldNotify(
             info, installedVersionCode, lastNotifiedVersionCode, true

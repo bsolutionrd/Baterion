@@ -290,6 +290,36 @@ class CalcTest {
     }
 
     @Test
+    fun updateMonitorCheckDecision() {
+        // Regresión 2.1.2: fuera de la app no llegaba la notificación
+        // porque solo se dependía de WorkManager, diferible por Android.
+        // El monitor comprueba cada ~30 min y notifica una vez por versión.
+        fun info(code: Int) = UpdateChecker.parse(
+            "{\"versionCode\": $code, \"versionName\": \"x\", " +
+                "\"url\": \"https://baterion.perezsystems.com/descargar.php\"}"
+        )!!
+        val d = UpdateChecker::decideMonitorCheck
+        val notify = com.baterion.app.data.UpdateCheckDecision.NOTIFY
+        val retry = com.baterion.app.data.UpdateCheckDecision.RETRY
+        val done = com.baterion.app.data.UpdateCheckDecision.DONE
+        // Monitor detecta fuera de la app, con conexión: notifica.
+        assertEquals(notify, d(info(302), 301, 0, true, false, true))
+        // Dentro de la app manda el banner: no notifica.
+        assertEquals(done, d(info(302), 301, 0, true, true, true))
+        // Misma versión ya notificada o descartada con «Ahora no»: no repite.
+        assertEquals(done, d(info(302), 301, 302, true, false, true))
+        // Versión distinta posterior a una descartada: sí avisa.
+        assertEquals(notify, d(info(303), 301, 302, true, false, true))
+        // Desactivado en Ajustes: no notifica.
+        assertEquals(done, d(info(302), 301, 0, false, false, true))
+        // Sin conexión o manifiesto ilegible: reintentar en pocos minutos.
+        assertEquals(retry, d(info(302), 301, 0, true, false, false))
+        assertEquals(retry, d(null, 301, 0, true, false, true))
+        // Ya instalada: nada.
+        assertEquals(done, d(info(302), 302, 0, true, false, true))
+    }
+
+    @Test
     fun manifestDeclaresUninstallPermissionAndQueries() {
         // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
         // sistema se cierra en silencio (Android 9+) y el botón Desinstalar
@@ -307,6 +337,9 @@ class CalcTest {
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
         // Alerta de límite con vibración en teléfono y reloj (2.0.5).
         assertTrue(manifest.contains("android.permission.VIBRATE"))
+        // Comprobación del monitor solo con conexión (2.1.2).
+        assertTrue(manifest.contains(
+            "android.permission.ACCESS_NETWORK_STATE"))
     }
 
     @Test
