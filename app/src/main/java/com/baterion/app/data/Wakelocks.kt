@@ -36,12 +36,11 @@ data class WakelockResult(
  * líneas de wakelocks (y su UID) para no pasar megabytes por Binder.
  * No usa Context de la app: ese proceso no es la app.
  */
-class WakelockUserService : IWakelockService.Stub() {
+class WakelockUserService() : IWakelockService.Stub() {
 
     // Shizuku puede instanciar con o sin Context según la versión.
-    constructor() : super()
     @Suppress("UNUSED_PARAMETER")
-    constructor(context: Context) : super()
+    constructor(context: Context) : this()
 
     override fun destroy() {
         System.exit(0)
