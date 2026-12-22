@@ -43,6 +43,11 @@ data class SessionState(
     val chargeAlertFiredAt: Int = -1,
     val tempAlertFired: Boolean = false,
     val morningSummaryPending: String = "",
+    /** Cuándo terminó la noche del resumen pendiente (para la hora elegida). */
+    val morningNightEnd: Long = 0L,
+    /** Episodio de pantalla apagada ya avisado por drenaje anormal. */
+    val drainAlertEpisodeStart: Long = 0L,
+    val drainAlertFiredAt: Long = 0L,
     /** Última versión ya avisada (banner o notificación): no repetir. */
     val lastNotifiedUpdateCode: Int = 0
 )
@@ -63,6 +68,8 @@ class PrefsStore(private val context: Context) {
             tempAlertC = p[K_TEMP_C] ?: 42,
             nightDetectOn = p[K_NIGHT] ?: true,
             morningSummaryOn = p[K_MORNING] ?: true,
+            morningSummaryHour = (p[K_MORNING_HOUR] ?: 7).coerceIn(0, 23),
+            abnormalDrainAlertOn = p[K_ABNORMAL_DRAIN] ?: true,
             advancedOn = p[K_ADVANCED] ?: false,
             updateNotifyOn = p[K_UPDATE_NOTIFY] ?: true,
             appliedTips = (p[K_TIPS] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet(),
@@ -91,6 +98,8 @@ class PrefsStore(private val context: Context) {
                 tempAlertC = p[K_TEMP_C] ?: 42,
                 nightDetectOn = p[K_NIGHT] ?: true,
                 morningSummaryOn = p[K_MORNING] ?: true,
+                morningSummaryHour = (p[K_MORNING_HOUR] ?: 7).coerceIn(0, 23),
+                abnormalDrainAlertOn = p[K_ABNORMAL_DRAIN] ?: true,
                 advancedOn = p[K_ADVANCED] ?: false,
                 updateNotifyOn = p[K_UPDATE_NOTIFY] ?: true,
                 appliedTips = (p[K_TIPS] ?: emptySet()).mapNotNull { it.toIntOrNull() }.toSet(),
@@ -114,6 +123,8 @@ class PrefsStore(private val context: Context) {
             p[K_TEMP_C] = n.tempAlertC
             p[K_NIGHT] = n.nightDetectOn
             p[K_MORNING] = n.morningSummaryOn
+            p[K_MORNING_HOUR] = n.morningSummaryHour.coerceIn(0, 23)
+            p[K_ABNORMAL_DRAIN] = n.abnormalDrainAlertOn
             p[K_ADVANCED] = n.advancedOn
             p[K_UPDATE_NOTIFY] = n.updateNotifyOn
             p[K_TIPS] = n.appliedTips.map { it.toString() }.toSet()
@@ -157,6 +168,9 @@ class PrefsStore(private val context: Context) {
             p[S_ALERT_LEVEL] = n.chargeAlertFiredAt
             p[S_ALERT_TEMP] = n.tempAlertFired
             p[S_MORNING] = n.morningSummaryPending
+            p[S_MORNING_END] = n.morningNightEnd
+            p[S_DRAIN_ALERT_EPISODE] = n.drainAlertEpisodeStart
+            p[S_DRAIN_ALERT_AT] = n.drainAlertFiredAt
             p[S_LAST_NOTIFIED_UPDATE] = n.lastNotifiedUpdateCode
         }
     }
@@ -187,6 +201,9 @@ class PrefsStore(private val context: Context) {
         chargeAlertFiredAt = p[S_ALERT_LEVEL] ?: -1,
         tempAlertFired = p[S_ALERT_TEMP] ?: false,
         morningSummaryPending = p[S_MORNING] ?: "",
+        morningNightEnd = p[S_MORNING_END] ?: 0L,
+        drainAlertEpisodeStart = p[S_DRAIN_ALERT_EPISODE] ?: 0L,
+        drainAlertFiredAt = p[S_DRAIN_ALERT_AT] ?: 0L,
         lastNotifiedUpdateCode = p[S_LAST_NOTIFIED_UPDATE] ?: 0
     )
 
@@ -202,6 +219,8 @@ class PrefsStore(private val context: Context) {
         val K_TEMP_C = intPreferencesKey("temp_alert_c")
         val K_NIGHT = booleanPreferencesKey("night_detect")
         val K_MORNING = booleanPreferencesKey("morning_summary")
+        val K_MORNING_HOUR = intPreferencesKey("morning_summary_hour")
+        val K_ABNORMAL_DRAIN = booleanPreferencesKey("abnormal_drain_alert")
         val K_ADVANCED = booleanPreferencesKey("advanced_on")
         val K_UPDATE_NOTIFY = booleanPreferencesKey("update_notify_on")
         val K_TIPS = stringSetPreferencesKey("applied_tips")
@@ -238,6 +257,9 @@ class PrefsStore(private val context: Context) {
         val S_ALERT_LEVEL = intPreferencesKey("s_alert_level")
         val S_ALERT_TEMP = booleanPreferencesKey("s_alert_temp")
         val S_MORNING = stringPreferencesKey("s_morning_pending")
+        val S_MORNING_END = longPreferencesKey("s_morning_night_end")
+        val S_DRAIN_ALERT_EPISODE = longPreferencesKey("s_drain_alert_episode")
+        val S_DRAIN_ALERT_AT = longPreferencesKey("s_drain_alert_at")
         val S_LAST_NOTIFIED_UPDATE = intPreferencesKey("s_last_notified_update")
     }
 }

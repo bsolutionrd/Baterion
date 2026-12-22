@@ -201,11 +201,18 @@ class Repository(context: Context) {
             if (snap.tempC > chargeMaxTemp) chargeMaxTemp = snap.tempC
         }
 
-        // Consumo nocturno: pantalla apagada con batería 3 h o más de noche.
+        // Consumo nocturno y episodio de pantalla apagada: se sigue si
+        // alguna de las tres funciones lo necesita (detección nocturna,
+        // resumen de la mañana o alerta de drenaje anormal).
         var nightStart = s.nightStartTime
         var nightLevel = s.nightStartLevel
         var morningPending = s.morningSummaryPending
-        if (prefs.nightDetectOn && !snap.charging && !screenOn) {
+        var morningNightEnd = s.morningNightEnd
+        var drainAlertEpisode = s.drainAlertEpisodeStart
+        var drainAlertAt = s.drainAlertFiredAt
+        val trackEpisode = prefs.nightDetectOn || prefs.morningSummaryOn ||
+            prefs.abnormalDrainAlertOn
+        if (trackEpisode && !snap.charging && !screenOn) {
             if (nightStart == 0L) { nightStart = now; nightLevel = snap.level }
         } else if (nightStart != 0L) {
             val nightMin = (now - nightStart) / 60000L
@@ -214,22 +221,65 @@ class Repository(context: Context) {
             val isNight = hour >= 21 || hour < 6
             if (nightMin >= 180 && isNight && !snap.charging) {
                 val rate = Calc.perHour(nightLevel, snap.level, nightMin) ?: 0.0
-                dao.insertNight(
-                    NightReportEnt(
-                        start = nightStart, end = now,
-                        fromLevel = nightLevel, toLevel = snap.level, perHour = rate
+                if (prefs.nightDetectOn) {
+                    dao.insertNight(
+                        NightReportEnt(
+                            start = nightStart, end = now,
+                            fromLevel = nightLevel, toLevel = snap.level, perHour = rate
+                        )
                     )
-                )
+                }
                 if (prefs.morningSummaryOn) {
-                    morningPending = "Anoche tu batería bajó de $nightLevel% a ${snap.level}% " +
-                        "en ${Calc.fmtDuration(nightMin)} (${Calc.fmt1(rate)} %/h en reposo)."
+                    morningPending = Calc.morningSummaryText(
+                        nightLevel, snap.level, nightMin, rate
+                    )
+                    morningNightEnd = now
                 }
             }
             nightStart = 0L
         }
-        if (morningPending.isNotEmpty() && screenOn) {
+        // Resumen de la mañana: una vez por noche, al primer desbloqueo o
+        // a la hora configurada (lo que pase primero).
+        if (Calc.shouldFireMorningSummary(
+                pending = morningPending.isNotEmpty(), screenOn = screenOn,
+                nightEnd = morningNightEnd, now = now,
+                configuredHour = prefs.morningSummaryHour
+            )
+        ) {
             alerts += AlertEvent(ID_MORNING, "Resumen de anoche", morningPending, urgent = false)
             morningPending = ""
+            morningNightEnd = 0L
+        }
+        // Alerta de drenaje anormal en reposo: sostenido >1,5 %/h con la
+        // pantalla apagada. Una vez por episodio y como mucho cada 6 h.
+        // No es urgente (no despierta de noche); espera en la notificación
+        // y en el reloj, con la app sospechosa etiquetada como estimación.
+        if (Calc.shouldFireAbnormalDrain(
+                enabled = prefs.abnormalDrainAlertOn, charging = snap.charging,
+                screenOn = screenOn, episodeStart = nightStart,
+                episodeStartLevel = nightLevel, level = snap.level, now = now,
+                lastFiredEpisodeStart = drainAlertEpisode, lastFiredAt = drainAlertAt
+            )
+        ) {
+            val minutes = (now - nightStart) / 60000L
+            val rate = Calc.perHour(nightLevel, snap.level, minutes) ?: 0.0
+            val suspect = UsageReader.topBackgroundApp(appContext, nightStart)
+            val suspectText = if (suspect != null) {
+                " Sospechosa según su tiempo en segundo plano: ${suspect.label} " +
+                    "(estimación basada en tiempo de uso, no consumo exacto)."
+            } else {
+                " Sin Acceso de uso no se puede señalar una app sospechosa."
+            }
+            alerts += AlertEvent(
+                ID_ABNORMAL_DRAIN,
+                "Drenaje anormal en reposo: ${Calc.fmt1(rate)} %/h",
+                "Con la pantalla apagada bajó de $nightLevel% a ${snap.level}% " +
+                    "en ${Calc.fmtDuration(minutes)}. Lo normal es 0,3–0,5 %/h." +
+                    suspectText,
+                urgent = false
+            )
+            drainAlertEpisode = nightStart
+            drainAlertAt = now
         }
 
         // Alertas de carga y temperatura (una vez por carga / por episodio).
@@ -272,7 +322,10 @@ class Repository(context: Context) {
                 timeAt100Start = at100Start, timeAt100ByDay = at100Days,
                 nightStartTime = nightStart, nightStartLevel = nightLevel,
                 chargeAlertFiredAt = alertLevel, tempAlertFired = alertTemp,
-                morningSummaryPending = morningPending
+                morningSummaryPending = morningPending,
+                morningNightEnd = morningNightEnd,
+                drainAlertEpisodeStart = drainAlertEpisode,
+                drainAlertFiredAt = drainAlertAt
             )
         }
         return alerts
@@ -291,6 +344,7 @@ class Repository(context: Context) {
         const val ID_CHARGE_LIMIT = 2001
         const val ID_TEMP = 2002
         const val ID_MORNING = 2003
+        const val ID_ABNORMAL_DRAIN = 2004
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

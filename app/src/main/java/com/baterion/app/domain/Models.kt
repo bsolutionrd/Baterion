@@ -37,6 +37,10 @@ data class Prefs(
     val tempAlertC: Int = 42,
     val nightDetectOn: Boolean = true,
     val morningSummaryOn: Boolean = true,
+    /** Hora (0-23) a la que llega el resumen si aún no desbloqueaste. */
+    val morningSummaryHour: Int = 7,
+    /** Aviso si el drenaje con pantalla apagada supera 1,5 %/h sostenido. */
+    val abnormalDrainAlertOn: Boolean = true,
     val advancedOn: Boolean = false,
     /** Notificación de «actualización disponible» fuera de la app. */
     val updateNotifyOn: Boolean = true,
@@ -60,7 +64,9 @@ data class AppUsage(
     val lastUsed: Long,
     val systemApp: Boolean,
     val estPercent: Double,
-    val estMah: Int
+    val estMah: Int,
+    /** Tamaño total (app + datos + caché) si Android lo deja leer; 0 = sin dato. */
+    val sizeBytes: Long = 0L
 )
 
 data class FullReading(val time: Long, val mah: Int, val percent: Double)
@@ -167,4 +173,56 @@ data class PhoneInfo(
     val cpuTempC: Double?,
     val thermalStatus: String,
     val thermalHeadroomPercent: Int?
+)
+
+/** Predicción «¿a qué hora se me acaba?» desde el ritmo real de la sesión. */
+data class Prediction(
+    val ratePerHour: Double,
+    val hoursLeft: Double,
+    val emptyAt: Long,
+    val usedPercent: Int,
+    val elapsedMin: Long
+)
+
+/** Estimación del modo viaje para llegar a una hora objetivo. */
+data class TravelEstimate(
+    val hoursAhead: Double,
+    val typicalRatePerHour: Double,
+    val projectedLevel: Double,
+    /** Ritmo máximo (%/h) que puedes gastar para llegar justo. */
+    val maxRatePerHour: Double,
+    val reaches: Boolean,
+    val tight: Boolean
+)
+
+/** Salud agrupada por mes: firmes (carga completa) vs estimadas/inmediatas. */
+data class MonthHealth(
+    val year: Int,
+    val month: Int, // 1-12
+    val firmPercent: Double?,
+    val firmCount: Int,
+    val estimatedPercent: Double?,
+    val estimatedCount: Int
+)
+
+enum class ChargerVerdict {
+    SIN_HISTORIAL, NO_CARGANDO, NORMAL, LENTO, CALIENTE, LENTO_Y_CALIENTE, FUERA_DE_ZONA
+}
+
+/** Detector de cargador malo comparado con las cargas anteriores del teléfono. */
+data class ChargerAssessment(
+    val verdict: ChargerVerdict,
+    val comparableCharges: Int,
+    val medianWatts: Double?,
+    val medianRatePerHour: Double?,
+    val medianMaxTempC: Double?,
+    val currentRatePerHour: Double?
+)
+
+/** Wakelock real leído vía Shizuku (dumpsys). Nunca estimado. */
+data class WakelockInfo(
+    val name: String,
+    val owner: String,
+    val durationMs: Long?,
+    val count: Int?
 )

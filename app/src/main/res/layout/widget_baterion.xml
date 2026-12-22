@@ -27,6 +27,21 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Abre Baterion para ver tu batería"
-        android:textColor="#B9C4D0"
+        android:textColor="#D7E1EC"
         android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_night"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Anoche: sin medición todavía"
+        android:textColor="#D7E1EC"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_health"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Salud real: sin medición todavía"
+        android:textColor="#F59E0B"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 </LinearLayout>

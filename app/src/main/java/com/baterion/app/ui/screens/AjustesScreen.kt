@@ -450,11 +450,31 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 onChange = { vm.setNightDetect(it) }
             )
             ToggleRow(
-                title = "Resumen matutino",
-                detail = "Al despertar te muestra el resumen de la noche: cuánto bajó " +
-                    "y a qué ritmo por hora.",
+                title = "Resumen de la mañana",
+                detail = "Una vez por noche: cuánto bajó, a qué ritmo por hora " +
+                    "y el veredicto. Llega al primer desbloqueo tras la noche " +
+                    "o a la hora elegida, lo que pase primero.",
                 checked = prefs.morningSummaryOn,
                 onChange = { vm.setMorningSummary(it) }
+            )
+            SliderRow(
+                title = "Hora del resumen",
+                detail = "Si aún no desbloqueaste a esta hora, el resumen " +
+                    "llega como notificación.",
+                value = prefs.morningSummaryHour.toFloat(),
+                range = 5f..11f,
+                valueLabel = "${prefs.morningSummaryHour}:00",
+                onChange = { vm.setMorningSummaryHour(it.roundToInt()) }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Alerta de drenaje anormal",
+                detail = "Si con la pantalla apagada el drenaje supera " +
+                    "1,5 %/h sostenido, te avisa con la app sospechosa según " +
+                    "su tiempo en segundo plano (estimación basada en " +
+                    "tiempo de uso). Una vez por episodio, sin bucle.",
+                checked = prefs.abnormalDrainAlertOn,
+                onChange = { vm.setAbnormalDrainAlert(it) }
             )
         }
 
@@ -470,9 +490,9 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             NoteText(
-                "Muestra el nivel de batería y, según el caso, el estado y la fuente " +
-                    "de carga o el tiempo de pantalla y el % usado desde que se " +
-                    "desconectó, junto con la temperatura. Al tocarlo se abre Baterion."
+                "Widget completo en cristal: nivel, drenaje de anoche y salud " +
+                    "real, junto con el tiempo de pantalla y el % usado desde " +
+                    "que se desconectó. Al tocarlo se abre Baterion."
             )
         }
 

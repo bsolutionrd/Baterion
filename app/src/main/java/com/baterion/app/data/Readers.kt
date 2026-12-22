@@ -11,6 +11,8 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.Process
+import android.app.usage.StorageStatsManager
+import android.os.storage.StorageManager
 import com.baterion.app.domain.AppUsage
 import com.baterion.app.domain.BatterySnapshot
 import com.baterion.app.domain.Calc
@@ -289,7 +291,16 @@ object UsageReader {
         return result.sortedByDescending { it.fgMinutes + it.bgMinutes }.take(40)
     }
 
-    fun unusedApps(context: Context, days: Int): List<AppUsage> {
+    /**
+     * Apps sin uso desde hace [days] días, con su tamaño total (app +
+     * datos + caché) leído de StorageStatsManager: el «costo» de tenerlas
+     * olvidadas. Requiere Acceso de uso; sin él devuelve vacío y la UI lo
+     * dice. Una app instalada hace menos de [days] días no cuenta como
+     * olvidada aunque nunca se haya abierto.
+     */
+    fun unusedApps(
+        context: Context, days: Int, includeSystem: Boolean = false
+    ): List<AppUsage> {
         if (!hasAccess(context)) return emptyList()
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
@@ -299,6 +310,8 @@ object UsageReader {
         } catch (e: Exception) { emptyList() } ?: emptyList()
         val usedRecently = stats.filter { it.lastTimeUsed >= since && it.totalTimeInForeground > 0 }
             .map { it.packageName }.toSet()
+        val lastUsedByPkg = stats.groupBy { it.packageName }
+            .mapValues { (_, list) -> list.maxOfOrNull { it.lastTimeUsed } ?: 0L }
         val pm = context.packageManager
         val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = try { pm.queryIntentActivities(launch, 0) } catch (e: Exception) { emptyList() }
@@ -309,15 +322,47 @@ object UsageReader {
             if (pkg == context.packageName || !seen.add(pkg)) continue
             if (pkg in usedRecently) continue
             val info = try { pm.getApplicationInfo(pkg, 0) } catch (e: Exception) { null } ?: continue
-            if (isSystemApp(info.flags, info.sourceDir)) continue
+            val system = isSystemApp(info.flags, info.sourceDir)
+            if (system && !includeSystem) continue
+            val installedAt = try {
+                pm.getPackageInfo(pkg, 0).firstInstallTime
+            } catch (e: Exception) { 0L }
+            if (installedAt > since) continue
             result += AppUsage(
                 packageName = pkg,
                 label = pm.getApplicationLabel(info).toString(),
-                fgMinutes = 0, bgMinutes = 0, lastUsed = 0L,
-                systemApp = false, estPercent = 0.0, estMah = 0
+                fgMinutes = 0, bgMinutes = 0,
+                lastUsed = lastUsedByPkg[pkg] ?: 0L,
+                systemApp = system, estPercent = 0.0, estMah = 0,
+                sizeBytes = appSizeBytes(context, pkg)
             )
         }
         return result.sortedBy { it.label.lowercase() }
+    }
+
+    /** Tamaño total de una app; 0 si Android no lo deja leer. */
+    fun appSizeBytes(context: Context, pkg: String): Long = try {
+        val ssm = context.getSystemService(Context.STORAGE_STATS_SERVICE)
+            as StorageStatsManager
+        val stats = ssm.queryStatsForPackage(
+            StorageManager.UUID_DEFAULT, pkg, Process.myUserHandle()
+        )
+        stats.appBytes + stats.dataBytes + stats.cacheBytes
+    } catch (e: Exception) {
+        0L
+    }
+
+    /**
+     * App sospechosa de un drenaje en reposo: la que más tiempo visible
+     * en segundo plano acumuló desde [since]. Es una estimación basada
+     * en tiempo de uso, no una lectura de consumo: la alerta lo etiqueta.
+     */
+    fun topBackgroundApp(context: Context, since: Long): AppUsage? {
+        if (!hasAccess(context)) return null
+        val apps = readApps(context, since)
+        return apps.filter { it.bgMinutes > 0 }
+            .maxByOrNull { it.bgMinutes }
+            ?: apps.maxByOrNull { it.fgMinutes + it.bgMinutes }
     }
 
     fun shizukuInstalled(context: Context): Boolean = try {

@@ -16,6 +16,7 @@ import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.BatteryReader
 import com.baterion.app.data.Repository
 import com.baterion.app.domain.Calc
+import com.baterion.app.widget.BaterionWidget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,7 +51,7 @@ class MonitorService : Service() {
                         }
                         val alerts = repo.tick()
                         alerts.forEach { AlertNotifier.show(this@MonitorService, it) }
-                        if (tickCount % 5 == 0) repo.recordSample()
+                        if (tickCount % 5 == 0) { repo.recordSample(); BaterionWidget.refresh(this@MonitorService) }
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
                         val s = repo.prefsStore.session.first()

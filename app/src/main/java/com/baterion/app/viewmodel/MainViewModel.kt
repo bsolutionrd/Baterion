@@ -9,7 +9,11 @@ import com.baterion.app.data.Repository
 import com.baterion.app.data.SessionState
 import com.baterion.app.data.UpdateChecker
 import com.baterion.app.data.UpdateInfo
+import com.baterion.app.data.ReportData
+import com.baterion.app.data.ReportImage
 import com.baterion.app.data.UsageReader
+import com.baterion.app.data.WakelockReader
+import com.baterion.app.data.WakelockState
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
 import com.baterion.app.db.LevelSample
@@ -26,7 +30,11 @@ import com.baterion.app.domain.HealthInfo
 import com.baterion.app.domain.HealthMethod
 import com.baterion.app.domain.LevelPoint
 import com.baterion.app.domain.NightReport
+import com.baterion.app.domain.ChargerAssessment
+import com.baterion.app.domain.MonthHealth
 import com.baterion.app.domain.PhoneInfo
+import com.baterion.app.domain.Prediction
+import com.baterion.app.domain.WakelockInfo
 import com.baterion.app.domain.Prefs
 import com.baterion.app.domain.SessionInfo
 import com.baterion.app.domain.UseSessionInfo
@@ -57,6 +65,19 @@ data class UiState(
     val apps: List<AppUsage> = emptyList(),
     val unusedApps: List<AppUsage> = emptyList(),
     val unusedDays: Int = 7,
+    /** Apps olvidadas 30+ días con tamaño, de mayor a menor costo. */
+    val forgottenApps: List<AppUsage> = emptyList(),
+    val forgottenLoaded: Boolean = false,
+    /** «¿A qué hora se me acaba?»; null = aún sin datos suficientes. */
+    val prediction: Prediction? = null,
+    val typicalRatePerHour: Double? = null,
+    val monthHealth: List<MonthHealth> = emptyList(),
+    val charger: ChargerAssessment? = null,
+    val chargeStartTime: Long = 0L,
+    val chargeStartLevel: Int = 0,
+    val wakelockState: WakelockState = WakelockState.NO_INSTALADO,
+    val wakelocks: List<WakelockInfo> = emptyList(),
+    val wakelocksLoading: Boolean = false,
     val session: SessionInfo? = null,
     val health: HealthInfo = HealthInfo(null, null, "Sin datos todavía", emptyList(), null, null),
     val care: CareScore = CareScore(100, "Sin cargas registradas todavía", 0, emptyList()),
@@ -288,6 +309,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     phone = BatteryReader.phoneInfo(ctx),
                     designCapacityMah = BatteryReader.designCapacityMah(ctx),
                     shizukuInstalled = UsageReader.shizukuInstalled(ctx),
+                    wakelockState = if (st.wakelocks.isEmpty())
+                        WakelockReader.state(ctx) else st.wakelockState,
                     currentSeries = (st.currentSeries + (snap.currentMa?.toFloat() ?: 0f))
                         .takeLast(60)
                 )
@@ -301,6 +324,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val list = UsageReader.unusedApps(ctx, days)
             _state.update { it.copy(unusedApps = list, unusedDays = days) }
+        }
+    }
+
+    /** Apps olvidadas: 30+ días sin uso, con tamaño; sistema incluido
+     *  (sin botón de desinstalar en la UI). */
+    fun loadForgotten() {
+        if (_state.value.forgottenLoaded) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val list = UsageReader.unusedApps(ctx, 30, includeSystem = true)
+                .sortedByDescending { it.sizeBytes }
+            _state.update { it.copy(forgottenApps = list, forgottenLoaded = true) }
+        }
+    }
+
+    /** Wakelocks reales vía Shizuku; estados honestos si falta algo. */
+    fun refreshWakelocks() {
+        if (_state.value.wakelocksLoading) return
+        _state.update { it.copy(wakelocksLoading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val result = WakelockReader.read(ctx)
+            _state.update {
+                it.copy(
+                    wakelocksLoading = false,
+                    wakelockState = result.state,
+                    wakelocks = result.wakelocks
+                )
+            }
+        }
+    }
+
+    fun requestShizukuAuthorization() {
+        WakelockReader.requestAuthorization { granted ->
+            if (granted) {
+                refreshWakelocks()
+            } else {
+                _state.update { it.copy(wakelockState = WakelockState.SIN_AUTORIZAR) }
+            }
         }
     }
 
@@ -454,9 +516,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         } else emptyList()
 
+        // «¿A qué hora se me acaba?» con el ritmo real desde la desconexión.
+        val prediction = Calc.prediction(
+            level = snap.level, unplugLevel = s.unplugLevel,
+            unplugTime = s.unplugTime, now = System.currentTimeMillis(),
+            charging = snap.charging
+        )
+        val typicalRate = Calc.typicalRatePerHour(uses.map { it.perHour })
+            ?: prediction?.ratePerHour
+
+        // Salud mes a mes: firmes (carga completa) separadas de las
+        // estimadas al cargar y de la inmediata de hoy.
+        val healthPoints = mutableListOf<Triple<Long, Double, Boolean>>()
+        readings.forEach { healthPoints += Triple(it.time, it.percent, true) }
+        charges.forEach { charge ->
+            charge.estCapacityMah?.let { mah ->
+                Calc.healthPercent(mah, capacity)?.let { pct ->
+                    healthPoints += Triple(charge.end, pct, false)
+                }
+            }
+        }
+        instantMah?.let { mah ->
+            Calc.healthPercent(mah, capacity)?.let { pct ->
+                healthPoints += Triple(System.currentTimeMillis(), pct, false)
+            }
+        }
+        val monthHealth = Calc.monthlyHealth(healthPoints)
+
+        // Detector de cargador malo contra las cargas anteriores.
+        val currentChargeRate = if (snap.charging && s.chargeStartTime > 0L) {
+            val mins = (System.currentTimeMillis() - s.chargeStartTime) / 60000L
+            val gained = snap.level - s.chargeStartLevel
+            if (mins >= 15 && gained >= 1) gained / (mins / 60.0) else null
+        } else {
+            null
+        }
+        val charger = Calc.chargerAssessment(
+            charging = snap.charging, level = snap.level,
+            currentWatts = snap.watts, currentTempC = snap.tempC,
+            currentRatePerHour = currentChargeRate, history = charges
+        )
+
         _state.update { st ->
             st.copy(
                 prefs = prefs,
+                prediction = prediction,
+                typicalRatePerHour = typicalRate,
+                monthHealth = monthHealth,
+                charger = charger,
+                chargeStartTime = s.chargeStartTime,
+                chargeStartLevel = s.chargeStartLevel,
                 session = session,
                 health = health,
                 care = care,
@@ -510,6 +619,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         editPrefs { it.copy(tempAlertOn = on, tempAlertC = c.coerceIn(35, 50)) }
     fun setNightDetect(on: Boolean) = editPrefs { it.copy(nightDetectOn = on) }
     fun setMorningSummary(on: Boolean) = editPrefs { it.copy(morningSummaryOn = on) }
+    fun setMorningSummaryHour(hour: Int) =
+        editPrefs { it.copy(morningSummaryHour = hour.coerceIn(0, 23)) }
+    fun setAbnormalDrainAlert(on: Boolean) =
+        editPrefs { it.copy(abnormalDrainAlertOn = on) }
     fun setAdvanced(on: Boolean) = editPrefs { it.copy(advancedOn = on) }
     fun setUpdateNotify(on: Boolean) = editPrefs { it.copy(updateNotifyOn = on) }
 
@@ -591,7 +704,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     "${Calc.fmt1(st.session.drainOffPerHour)} %/h. Medido con Baterion."
             else -> "Estoy midiendo el drenaje en reposo de mi teléfono con Baterion."
         }
-        AppActions.shareText(ctx, "Reporte Baterion", text)
+        val night = st.nightReports.firstOrNull()
+        val drainRate = night?.perHour ?: st.session?.drainOffPerHour
+        val shared = ReportImage.share(
+            ctx,
+            ReportData(
+                level = st.battery.level,
+                charging = st.battery.charging,
+                healthPercent = st.health.realPercent,
+                nightPerHour = night?.perHour,
+                nightDrop = night?.let { (it.fromLevel - it.toLevel).coerceAtLeast(0) },
+                drainOffPerHour = st.session?.drainOffPerHour,
+                verdictLabel = Calc.drainVerdict(drainRate).label,
+                dateText = Calc.fmtDay(System.currentTimeMillis())
+            )
+        )
+        if (!shared) AppActions.shareText(ctx, "Reporte Baterion", text)
     }
 
     fun shareDiagnostic() {

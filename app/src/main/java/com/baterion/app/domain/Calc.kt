@@ -2,8 +2,10 @@ package com.baterion.app.domain
 
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /** Cálculos puros de Baterion. Nada aquí inventa datos: si falta la lectura, devuelve null. */
 object Calc {
@@ -276,6 +278,290 @@ object Calc {
         }
         if (on) totalMs += toMs - cursor
         return totalMs / 1000L
+    }
+
+
+    // ---- 2.1.0: predicción, viaje, salud mensual, cargador, alertas ----
+
+    /**
+     * «¿A qué hora se me acaba?» con el ritmo real desde la desconexión
+     * (puntos usados / horas transcurridas). Sin al menos 30 minutos y
+     * 2 puntos usados no hay predicción: devuelve null y la UI lo dice,
+     * nunca un número inventado.
+     */
+    fun prediction(
+        level: Int, unplugLevel: Int, unplugTime: Long, now: Long, charging: Boolean
+    ): Prediction? {
+        if (charging || unplugTime <= 0L || now <= unplugTime) return null
+        val elapsedMin = (now - unplugTime) / 60000L
+        val used = unplugLevel - level
+        if (elapsedMin < 30 || used < 2 || level <= 0) return null
+        val rate = used / (elapsedMin / 60.0)
+        if (rate < 0.1 || rate > 40.0) return null
+        val hoursLeft = level / rate
+        return Prediction(
+            ratePerHour = rate,
+            hoursLeft = hoursLeft,
+            emptyAt = now + (hoursLeft * 3600_000.0).roundToLong(),
+            usedPercent = used,
+            elapsedMin = elapsedMin
+        )
+    }
+
+    /** Ritmo típico (%/h) de sesiones de uso pasadas: mediana, sin inventar. */
+    fun typicalRatePerHour(sessionRates: List<Double>): Double? {
+        val valid = sessionRates.filter { it in 0.1..40.0 }.sorted()
+        if (valid.isEmpty()) return null
+        val mid = valid.size / 2
+        return if (valid.size % 2 == 1) valid[mid]
+        else (valid[mid - 1] + valid[mid]) / 2.0
+    }
+
+    /**
+     * Modo viaje: con el ritmo típico, ¿llega la carga a la hora objetivo?
+     * [hoursAhead] es el tiempo hasta esa hora; el nivel proyectado puede
+     * ser negativo (se acaba antes) y se dice tal cual.
+     */
+    fun travelEstimate(
+        level: Int, hoursAhead: Double, typicalRatePerHour: Double?
+    ): TravelEstimate? {
+        if (typicalRatePerHour == null || typicalRatePerHour <= 0.0) return null
+        if (hoursAhead <= 0.0 || level <= 0) return null
+        val projected = level - typicalRatePerHour * hoursAhead
+        val maxRate = level / hoursAhead
+        return TravelEstimate(
+            hoursAhead = hoursAhead,
+            typicalRatePerHour = typicalRatePerHour,
+            projectedLevel = projected,
+            maxRatePerHour = maxRate,
+            reaches = projected > 0.0,
+            tight = projected in 0.0..15.0
+        )
+    }
+
+    /**
+     * Historial de salud mes a mes. Las lecturas firmes (carga completa)
+     * y las estimadas/inmediatas se promedian por separado: mezclarlas
+     * fingiría una precisión que la estimada no tiene.
+     * [points] = (instante, porcentaje, esFirme).
+     */
+    fun monthlyHealth(points: List<Triple<Long, Double, Boolean>>): List<MonthHealth> {
+        val byMonth = points
+            .filter { it.second in 1.0..100.0 }
+            .groupBy {
+                val cal = Calendar.getInstance().apply { timeInMillis = it.first }
+                cal.get(Calendar.YEAR) to (cal.get(Calendar.MONTH) + 1)
+            }
+        return byMonth.entries.sortedBy { it.key.first * 100 + it.key.second }
+            .map { (ym, pts) ->
+                val firm = pts.filter { it.third }.map { it.second }
+                val est = pts.filter { !it.third }.map { it.second }
+                MonthHealth(
+                    year = ym.first, month = ym.second,
+                    firmPercent = firm.takeIf { it.isNotEmpty() }?.average(),
+                    firmCount = firm.size,
+                    estimatedPercent = est.takeIf { it.isNotEmpty() }?.average(),
+                    estimatedCount = est.size
+                )
+            }
+    }
+
+    /**
+     * Detector de cargador malo: compara la carga actual con las cargas
+     * anteriores de este mismo teléfono (potencia máxima, ritmo %/h y
+     * temperatura máxima). Android no identifica el cargador ni el cable,
+     * así que el veredicto es «más lento/caliente que tus cargas de
+     * siempre», nunca «este cargador está dañado». Sin al menos 2 cargas
+     * comparables lo dice: SIN_HISTORIAL.
+     */
+    fun chargerAssessment(
+        charging: Boolean,
+        level: Int,
+        currentWatts: Double?,
+        currentTempC: Double,
+        currentRatePerHour: Double?,
+        history: List<ChargeSessionInfo>
+    ): ChargerAssessment {
+        val comparable = history.filter {
+            it.durationMin >= 20 && it.toLevel - it.fromLevel >= 15 && it.maxWatts > 0.0
+        }
+        val medianWatts = medianDouble(comparable.map { it.maxWatts })
+        val medianRate = medianDouble(comparable.map {
+            (it.toLevel - it.fromLevel) / (it.durationMin / 60.0)
+        })
+        val medianTemp = medianDouble(comparable.map { it.maxTempC })
+        val verdict = when {
+            comparable.size < 2 -> ChargerVerdict.SIN_HISTORIAL
+            !charging -> ChargerVerdict.NO_CARGANDO
+            else -> {
+                // Sobre el 70% la potencia baja por protección: lento ahí
+                // no acusa al cargador. El ritmo %/h sí se juzga hasta el 85%.
+                val slowByWatts = currentWatts != null && medianWatts != null &&
+                    level in 20..70 && currentWatts < 0.55 * medianWatts
+                val slowByRate = currentRatePerHour != null && medianRate != null &&
+                    level <= 85 && currentRatePerHour < 0.55 * medianRate
+                val slow = slowByWatts || slowByRate
+                val hot = currentTempC >= 42.0 ||
+                    (currentTempC >= 40.0 && medianTemp != null &&
+                        currentTempC >= medianTemp + 4.0)
+                when {
+                    slow && hot -> ChargerVerdict.LENTO_Y_CALIENTE
+                    slow -> ChargerVerdict.LENTO
+                    hot -> ChargerVerdict.CALIENTE
+                    level > 70 && currentWatts != null && medianWatts != null &&
+                        currentWatts < 0.55 * medianWatts -> ChargerVerdict.FUERA_DE_ZONA
+                    else -> ChargerVerdict.NORMAL
+                }
+            }
+        }
+        return ChargerAssessment(
+            verdict = verdict,
+            comparableCharges = comparable.size,
+            medianWatts = medianWatts,
+            medianRatePerHour = medianRate,
+            medianMaxTempC = medianTemp,
+            currentRatePerHour = currentRatePerHour
+        )
+    }
+
+    fun medianDouble(values: List<Double>): Double? {
+        if (values.isEmpty()) return null
+        val s = values.sorted()
+        val mid = s.size / 2
+        return if (s.size % 2 == 1) s[mid] else (s[mid - 1] + s[mid]) / 2.0
+    }
+
+    /** Texto del resumen de la mañana: cuánto bajó, %/h y veredicto. */
+    fun morningSummaryText(
+        fromLevel: Int, toLevel: Int, minutes: Long, perHour: Double
+    ): String {
+        val dropped = (fromLevel - toLevel).coerceAtLeast(0)
+        return "Anoche tu batería bajó $dropped puntos, de $fromLevel% a $toLevel%, " +
+            "en ${fmtDuration(minutes)} (${fmt1(perHour)} %/h en reposo). " +
+            "${drainVerdict(perHour).label}."
+    }
+
+    /**
+     * El resumen llega una vez por noche: al primer desbloqueo (pantalla
+     * encendida) tras la noche o a la hora configurada, lo que pase
+     * primero. Si la noche terminó después de esa hora (despertar tarde),
+     * manda el desbloqueo.
+     */
+    fun shouldFireMorningSummary(
+        pending: Boolean, screenOn: Boolean,
+        nightEnd: Long, now: Long, configuredHour: Int
+    ): Boolean {
+        if (!pending) return false
+        if (screenOn) return true
+        if (nightEnd <= 0L || configuredHour !in 0..23) return false
+        val target = Calendar.getInstance().apply {
+            timeInMillis = nightEnd
+            set(Calendar.HOUR_OF_DAY, configuredHour)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        // Solo por hora si esa hora aún estaba por venir al terminar la
+        // noche; si ya pasó, se espera al desbloqueo.
+        return target > nightEnd && now >= target
+    }
+
+    /**
+     * Alerta de drenaje anormal: pantalla apagada, sin cargar, drenaje
+     * sostenido mayor de 1,5 %/h durante al menos 90 minutos y 3 puntos.
+     * Una vez por episodio de pantalla apagada y como mucho cada 6 horas,
+     * para no entrar en bucle noche tras noche ni despertar a cada rato.
+     */
+    fun shouldFireAbnormalDrain(
+        enabled: Boolean, charging: Boolean, screenOn: Boolean,
+        episodeStart: Long, episodeStartLevel: Int, level: Int, now: Long,
+        lastFiredEpisodeStart: Long, lastFiredAt: Long
+    ): Boolean {
+        if (!enabled || charging || screenOn || episodeStart <= 0L) return false
+        if (episodeStart == lastFiredEpisodeStart) return false
+        if (lastFiredAt > 0L && now - lastFiredAt < 6 * 3600_000L) return false
+        val minutes = (now - episodeStart) / 60000L
+        val dropped = episodeStartLevel - level
+        if (minutes < 90 || dropped < 3) return false
+        val rate = dropped / (minutes / 60.0)
+        return rate > 1.5
+    }
+
+    /**
+     * Lee wakelocks reales de la salida de `dumpsys batterystats` (y, de
+     * respaldo, de `dumpsys power`). Formatos tolerados:
+     *  - "Wake lock *alarm*: 1m 2s 345ms realtime (12 times) ..."
+     *  - "Wake lock *alarm* realtime=1h 2m 3s (12 times)"
+     *  - "PARTIAL_WAKE_LOCK 'tag' ACQ=... (uid=1000 pid=123)"
+     * Sin líneas reales devuelve lista vacía: nunca se inventa un nombre.
+     */
+    fun parseWakelocks(dump: String): List<WakelockInfo> {
+        val result = mutableListOf<WakelockInfo>()
+        var currentOwner = ""
+        for (rawLine in dump.lineSequence()) {
+            val line = rawLine.trim()
+            val uidMatch = Regex("""^UID\s+(\S+):""").find(line)
+            if (uidMatch != null) {
+                currentOwner = uidMatch.groupValues[1]
+                continue
+            }
+            val powerMatch = Regex(
+                """PARTIAL_WAKE_LOCK\s+'([^']+)'.*\(uid=(\d+)"""
+            ).find(line)
+            if (powerMatch != null) {
+                result += WakelockInfo(
+                    name = powerMatch.groupValues[1],
+                    owner = "uid ${powerMatch.groupValues[2]}",
+                    durationMs = null, count = null
+                )
+                continue
+            }
+            if (!line.contains("Wake lock", ignoreCase = true)) continue
+            val name = line.substringAfter("Wake lock", "")
+                .substringBefore(" realtime")
+                .substringBefore(":")
+                .trim()
+            if (name.isEmpty()) continue
+            val durationMs = parseDumpDurationMs(line)
+            val count = Regex("""\((\d+)\s+times\)""").find(line)
+                ?.groupValues?.get(1)?.toIntOrNull()
+            result += WakelockInfo(name, currentOwner, durationMs, count)
+        }
+        return result
+            .groupBy { it.name to it.owner }
+            .map { (_, group) ->
+                group.maxByOrNull { it.durationMs ?: -1L } ?: group.first()
+            }
+            .sortedByDescending { it.durationMs ?: -1L }
+    }
+
+    /** Duración estilo dumpsys: "1d 2h 3m 4s 567ms" o "realtime=1m 2s". */
+    fun parseDumpDurationMs(text: String): Long? {
+        val segment = text.substringAfter("realtime=", text)
+            .substringBefore(" realtime")
+            .substringBefore("(")
+        var total = 0L
+        var found = false
+        for ((value, unit) in Regex("""(\d+)\s*(d|h|m|s|ms)\b""").findAll(segment)
+            .map { it.groupValues[1].toLong() to it.groupValues[2] }) {
+            found = true
+            total += when (unit) {
+                "d" -> value * 24 * 3600_000L
+                "h" -> value * 3600_000L
+                "m" -> value * 60_000L
+                "s" -> value * 1000L
+                else -> value
+            }
+        }
+        return if (found) total else null
+    }
+
+    /** Tamaño legible para apps olvidadas (MB/GB con coma decimal). */
+    fun fmtSize(bytes: Long): String = when {
+        bytes <= 0L -> "tamaño no disponible"
+        bytes < 1024L * 1024 -> "${(bytes / 1024.0).roundToInt()} KB"
+        bytes < 1024L * 1024 * 1024 -> "${fmt1(bytes / (1024.0 * 1024))} MB"
+        else -> "${fmt1(bytes / (1024.0 * 1024 * 1024))} GB"
     }
 
     // ---- Formato (español, coma decimal) ----

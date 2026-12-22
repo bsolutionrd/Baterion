@@ -3,6 +3,8 @@ package com.baterion.app
 import com.baterion.app.data.UpdateChecker
 import com.baterion.app.domain.AppUsage
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.ChargeSessionInfo
+import com.baterion.app.domain.ChargerVerdict
 import com.baterion.app.domain.DrainVerdict
 import com.baterion.app.domain.Tips
 import com.baterion.app.domain.TipCategory
@@ -349,4 +351,204 @@ class CalcTest {
         // Sin tamaño conocido: indeterminado.
         assertEquals(-1, UpdateChecker.progressPercent(500, -1))
     }
+    @Test
+    fun predictionFromRealSessionRate() {
+        val hour = 3600_000L
+        // Desconectó al 100% hace 2 h y va al 80%: 10 %/h, quedan 8 h.
+        val pred = Calc.prediction(
+            level = 80, unplugLevel = 100, unplugTime = 0L,
+            now = 2 * hour, charging = false
+        )!!
+        assertEquals(10.0, pred.ratePerHour, 0.001)
+        assertEquals(8.0, pred.hoursLeft, 0.001)
+        assertEquals(10 * hour, pred.emptyAt)
+        // Sin datos suficientes no hay hora inventada.
+        assertNull(Calc.prediction(99, 100, 0L, 10 * 60_000L, false))
+        assertNull(Calc.prediction(98, 100, 0L, 2 * hour, true))
+        assertNull(Calc.prediction(100, 100, 0L, 2 * hour, false))
+    }
+
+    @Test
+    fun travelEstimateReachesOrNot() {
+        // 80% a 10 %/h durante 4 h: queda 40%, llega sobrado.
+        val ok = Calc.travelEstimate(80, 4.0, 10.0)!!
+        assertTrue(ok.reaches)
+        assertFalse(ok.tight)
+        assertEquals(40.0, ok.projectedLevel, 0.001)
+        assertEquals(20.0, ok.maxRatePerHour, 0.001)
+        // 30% a 10 %/h durante 4 h: no llega; máximo 7,5 %/h.
+        val no = Calc.travelEstimate(30, 4.0, 10.0)!!
+        assertFalse(no.reaches)
+        assertEquals(7.5, no.maxRatePerHour, 0.001)
+        // Justo: queda 10%.
+        assertTrue(Calc.travelEstimate(50, 4.0, 10.0)!!.tight)
+        // Sin ritmo típico no se inventa.
+        assertNull(Calc.travelEstimate(80, 4.0, null))
+        assertEquals(9.0, Calc.typicalRatePerHour(listOf(8.0, 10.0, 9.0))!!, 0.001)
+        assertNull(Calc.typicalRatePerHour(emptyList()))
+    }
+
+    @Test
+    fun monthlyHealthSeparatesFirmFromEstimated() {
+        fun at(year: Int, month: Int, day: Int): Long =
+            java.util.Calendar.getInstance().apply {
+                set(year, month - 1, day, 12, 0, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        val months = Calc.monthlyHealth(
+            listOf(
+                Triple(at(2026, 11, 5), 98.0, true),
+                Triple(at(2026, 11, 20), 97.0, true),
+                Triple(at(2026, 11, 21), 99.0, false),
+                Triple(at(2026, 12, 2), 96.5, false)
+            )
+        )
+        assertEquals(2, months.size)
+        assertEquals(97.5, months[0].firmPercent!!, 0.001)
+        assertEquals(2, months[0].firmCount)
+        assertEquals(99.0, months[0].estimatedPercent!!, 0.001)
+        assertNull(months[1].firmPercent)
+        assertEquals(96.5, months[1].estimatedPercent!!, 0.001)
+    }
+
+    private fun charge(
+        from: Int, to: Int, minutes: Long, watts: Double, temp: Double
+    ) = ChargeSessionInfo(
+        start = 0L, end = minutes * 60_000L, fromLevel = from, toLevel = to,
+        maxWatts = watts, maxTempC = temp, estCapacityMah = null
+    )
+
+    @Test
+    fun chargerVerdictAgainstOwnHistory() {
+        val history = listOf(
+            charge(20, 90, 60, 25.0, 36.0),
+            charge(30, 95, 65, 24.0, 37.0),
+            charge(10, 85, 70, 26.0, 36.5)
+        )
+        // Como siempre.
+        assertEquals(
+            ChargerVerdict.NORMAL,
+            Calc.chargerAssessment(true, 50, 22.0, 36.0, 60.0, history).verdict
+        )
+        // Mucho más lento en la zona buena (20-70%).
+        assertEquals(
+            ChargerVerdict.LENTO,
+            Calc.chargerAssessment(true, 50, 8.0, 36.0, 20.0, history).verdict
+        )
+        // Caliente de verdad.
+        assertEquals(
+            ChargerVerdict.CALIENTE,
+            Calc.chargerAssessment(true, 50, 22.0, 43.0, 60.0, history).verdict
+        )
+        // Lento y caliente.
+        assertEquals(
+            ChargerVerdict.LENTO_Y_CALIENTE,
+            Calc.chargerAssessment(true, 50, 8.0, 43.0, 20.0, history).verdict
+        )
+        // Sobre el 70% la potencia baja por protección: no acusa.
+        assertEquals(
+            ChargerVerdict.FUERA_DE_ZONA,
+            Calc.chargerAssessment(true, 85, 8.0, 36.0, null, history).verdict
+        )
+        // Sin historial no se acusa a ningún cargador.
+        assertEquals(
+            ChargerVerdict.SIN_HISTORIAL,
+            Calc.chargerAssessment(true, 50, 8.0, 43.0, 20.0, history.take(1)).verdict
+        )
+        assertEquals(
+            ChargerVerdict.NO_CARGANDO,
+            Calc.chargerAssessment(false, 50, null, 36.0, null, history).verdict
+        )
+    }
+
+    @Test
+    fun morningSummaryOncePerNight() {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, 11, 22, 5, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val nightEnd = cal.timeInMillis
+        val at7 = nightEnd + 90 * 60_000L
+        // Pantalla apagada antes de la hora elegida: espera.
+        assertFalse(Calc.shouldFireMorningSummary(true, false, nightEnd, nightEnd, 7))
+        // A la hora elegida llega aunque siga apagada.
+        assertTrue(Calc.shouldFireMorningSummary(true, false, nightEnd, at7, 7))
+        // Primer desbloqueo: llega ya.
+        assertTrue(Calc.shouldFireMorningSummary(true, true, nightEnd, nightEnd, 7))
+        // Sin pendiente no repite.
+        assertFalse(Calc.shouldFireMorningSummary(false, true, nightEnd, at7, 7))
+        val text = Calc.morningSummaryText(90, 82, 480, 1.0)
+        assertTrue(text.contains("8 puntos"))
+        assertTrue(text.contains("1,0 %/h"))
+        assertTrue(text.contains("alto", ignoreCase = true))
+    }
+
+    @Test
+    fun abnormalDrainAlertWithoutLoop() {
+        val hour = 3600_000L
+        // 2 h apagado, bajó 5 puntos: 2,5 %/h sostenido, avisa.
+        assertTrue(Calc.shouldFireAbnormalDrain(
+            enabled = true, charging = false, screenOn = false,
+            episodeStart = 0L, episodeStartLevel = 90, level = 85,
+            now = 2 * hour, lastFiredEpisodeStart = -1L, lastFiredAt = 0L
+        ))
+        // Mismo episodio ya avisado: no repite.
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            enabled = true, charging = false, screenOn = false,
+            episodeStart = 0L, episodeStartLevel = 90, level = 80,
+            now = 3 * hour, lastFiredEpisodeStart = 0L, lastFiredAt = 2 * hour
+        ))
+        // Episodio nuevo pero hace menos de 6 h del último aviso: espera.
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            enabled = true, charging = false, screenOn = false,
+            episodeStart = 3 * hour, episodeStartLevel = 80, level = 75,
+            now = 5 * hour, lastFiredEpisodeStart = 0L, lastFiredAt = 2 * hour
+        ))
+        // Drenaje normal, cargando, pantalla encendida o desactivada: no.
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            true, false, false, 0L, 90, 89, 2 * hour, -1L, 0L))
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            true, true, false, 0L, 90, 85, 2 * hour, -1L, 0L))
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            true, false, true, 0L, 90, 85, 2 * hour, -1L, 0L))
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            false, false, false, 0L, 90, 85, 2 * hour, -1L, 0L))
+        // Poco tiempo o pocos puntos: ruido, no avisa.
+        assertFalse(Calc.shouldFireAbnormalDrain(
+            true, false, false, 0L, 90, 88, 30 * 60_000L, -1L, 0L))
+    }
+
+    @Test
+    fun wakelockDumpParsingIsRealOnly() {
+        val dump = """
+            UID u0a123:
+              Wake lock *alarm*: 1m 2s 345ms realtime (12 times) wakeups=3
+              Wake lock WifiSuspend realtime=2h 3m 4s (5 times)
+            UID 1000:
+              Wake lock *job*/com.example realtime=30s (2 times)
+              PARTIAL_WAKE_LOCK 'AudioMix' ACQ=-1s (uid=1041 pid=123)
+            sin wakelocks aqui
+        """.trimIndent()
+        val locks = Calc.parseWakelocks(dump)
+        assertEquals(4, locks.size)
+        // Ordenados por duración: WifiSuspend primero.
+        assertEquals("WifiSuspend", locks[0].name)
+        assertEquals((2 * 3600 + 3 * 60 + 4) * 1000L, locks[0].durationMs)
+        assertEquals(5, locks[0].count)
+        assertEquals("u0a123", locks[0].owner)
+        assertEquals(62345L, locks[1].durationMs)
+        assertTrue(locks.any { it.name == "AudioMix" && it.durationMs == null })
+        // Sin líneas reales, lista vacía: nada inventado.
+        assertTrue(Calc.parseWakelocks("").isEmpty())
+        assertTrue(Calc.parseWakelocks("Statistics since last charge").isEmpty())
+    }
+
+    @Test
+    fun forgottenAppSizeFormatting() {
+        assertEquals("tamaño no disponible", Calc.fmtSize(0))
+        assertEquals("512 KB", Calc.fmtSize(512L * 1024))
+        assertEquals("1,5 MB", Calc.fmtSize(1536L * 1024))
+        assertEquals("2,0 GB", Calc.fmtSize(2L * 1024 * 1024 * 1024))
+    }
+
 }

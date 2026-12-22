@@ -2,6 +2,7 @@ package com.baterion.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.MonthHealth
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.BatteryRing
+import com.baterion.app.ui.components.FilterChips
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
 import com.baterion.app.ui.components.NoteText
@@ -48,7 +51,6 @@ import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 @Composable
 fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {}, onGoUso: () -> Unit = {}) {
@@ -78,25 +80,25 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     stateLabel = if (battery.charging) "Cargando" else "Descargando"
                 )
                 Spacer(Modifier.height(14.dp))
-                val rate = state.session?.drainOnPerHour
-                if (rate != null && rate > 0.0 && !battery.charging) {
-                    val hours = battery.level / rate
-                    val until = System.currentTimeMillis() +
-                        (hours * 3600_000.0).roundToLong()
+                val prediction = state.prediction
+                if (prediction != null && !battery.charging) {
                     Row {
                         Text(
-                            "Te dura hasta las ", color = p.text, fontSize = 17.sp,
+                            "¿A qué hora se me acaba? ", color = p.text, fontSize = 17.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "~${Calc.fmtTime(until)}", color = p.primary,
+                            "~${Calc.fmtTime(prediction.emptyAt)}", color = p.primary,
                             fontSize = 17.sp, fontWeight = FontWeight.Bold
                         )
                     }
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "Al ritmo de hoy (${Calc.fmt1(rate)} %/h con pantalla " +
-                            "encendida). Es una estimación: cambia según lo que hagas.",
+                        "Al ritmo real desde que desconectaste " +
+                            "(${Calc.fmt1(prediction.ratePerHour)} %/h: usaste " +
+                            "${prediction.usedPercent}% en " +
+                            "${Calc.fmtDuration(prediction.elapsedMin)}). " +
+                            "Es una estimación: cambia según lo que hagas.",
                         color = p.textSecondary, fontSize = 13.5.sp,
                         lineHeight = 19.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -120,8 +122,9 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "Usa el teléfono un rato sin conectar y Baterion " +
-                            "estimará hasta qué hora te dura la carga.",
+                        "Sin datos suficientes todavía: hacen falta al menos " +
+                            "30 minutos y 2% usados desde la desconexión para " +
+                            "estimar a qué hora se acaba, sin inventar la hora.",
                         color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
@@ -185,6 +188,113 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
             }
             Spacer(Modifier.height(14.dp))
             PrimaryButton("Medir drenaje en reposo") { onGoDrenaje() }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // Modo viaje: elige hora objetivo y Baterion estima con tu uso
+        // típico si llegas; sugiere qué apagar, sin prometer apagarlo por ti.
+        BCard {
+            Text(
+                "Modo viaje", color = p.text, fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            NoteText(
+                "Elige hasta qué hora necesitas que dure la carga. Baterion " +
+                    "estima con tu ritmo típico de uso y te sugiere qué apagar; " +
+                    "Android no deja que una app apague ajustes por ti, así que " +
+                    "cada botón te lleva al ajuste exacto."
+            )
+            Spacer(Modifier.height(12.dp))
+            var hoursAhead by remember { mutableStateOf(4) }
+            val nowMs = System.currentTimeMillis()
+            val options = listOf(2, 4, 6, 8, 12)
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            FilterChips(
+                options = options.map { h ->
+                    "Hasta las ${Calc.fmtTime(nowMs + h * 3600_000L)}"
+                },
+                selected = "Hasta las ${Calc.fmtTime(nowMs + hoursAhead * 3600_000L)}",
+                onSelect = { label ->
+                    hoursAhead = options.firstOrNull { h ->
+                        label == "Hasta las ${Calc.fmtTime(nowMs + h * 3600_000L)}"
+                    } ?: 4
+                }
+            )
+            }
+            Spacer(Modifier.height(12.dp))
+            val estimate = Calc.travelEstimate(
+                level = battery.level,
+                hoursAhead = hoursAhead.toDouble(),
+                typicalRatePerHour = state.typicalRatePerHour
+            )
+            when {
+                battery.charging -> NoteText(
+                    "Estás cargando: la estimación supone que desconectas " +
+                        "ahora con ${battery.level}%. Desconecta para verla " +
+                        "con tu ritmo real."
+                )
+                estimate == null -> NoteText(
+                    "Todavía no hay ritmo típico de uso registrado (sesiones " +
+                        "de uso pasadas o la actual), así que no se inventa " +
+                        "si llegas o no. Usa el teléfono una sesión completa " +
+                        "y vuelve."
+                )
+                estimate.reaches && !estimate.tight -> Text(
+                    "Llegas: con tu ritmo típico " +
+                        "(${Calc.fmt1(estimate.typicalRatePerHour)} %/h) " +
+                        "quedarías en ~${Calc.fmt1(estimate.projectedLevel)}% " +
+                        "a esa hora.",
+                    color = p.ok, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                estimate.reaches -> Text(
+                    "Llegas justo: quedarías en " +
+                        "~${Calc.fmt1(estimate.projectedLevel)}%. Para ir " +
+                        "seguro, gasta como mucho " +
+                        "${Calc.fmt1(estimate.maxRatePerHour)} %/h.",
+                    color = p.warning, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                else -> Text(
+                    "No llegas con tu ritmo típico " +
+                        "(${Calc.fmt1(estimate.typicalRatePerHour)} %/h): se " +
+                        "acabaría antes. Necesitas gastar como mucho " +
+                        "${Calc.fmt1(estimate.maxRatePerHour)} %/h.",
+                    color = p.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            DividerLine()
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Qué apagar para llegar", color = p.text, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Ahorro de batería") {
+                AppActions.openBatterySaverSettings(context)
+            }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Brillo y pantalla (Always On Display)") {
+                AppActions.openAlwaysOnDisplay(context)
+            }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Ubicación") {
+                AppActions.openLocationSettings(context)
+            }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Apps en segundo plano") {
+                AppActions.openBackgroundLimits(context)
+            }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Wi-Fi y Bluetooth") {
+                AppActions.openWirelessSettings(context)
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Baterion no puede apagar nada de esto por ti: Android lo " +
+                    "reserva para ti en Ajustes. Cada botón abre la pantalla " +
+                    "exacta y tú tocas."
+            )
         }
         Spacer(Modifier.height(14.dp))
 
@@ -678,30 +788,60 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         }
         Spacer(Modifier.height(14.dp))
 
-        // 9. Historial de salud
+        // 9. Historial de salud mes a mes: firmes vs estimadas.
         BCard {
-            Text("Historial de salud", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Historial de salud mes a mes", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
-            if (state.readings.size >= 2) {
-                SimpleLineChart(
-                    values = state.readings.reversed().map { it.percent.toFloat() }
-                )
-                Spacer(Modifier.height(8.dp))
-                val oldest = state.readings.last()
-                val newest = state.readings.first()
-                InfoRow(
-                    "Primera lectura",
-                    "${Calc.fmt1(oldest.percent)}% · ${Calc.fmtDateTime(oldest.time)}"
-                )
-                InfoRow(
-                    "Última lectura",
-                    "${Calc.fmt1(newest.percent)}% · ${Calc.fmtDateTime(newest.time)}"
+            if (state.monthHealth.isEmpty()) {
+                NoteText(
+                    "Todavía no hay lecturas de salud. Con la primera carga " +
+                        "completa verás aquí la evolución mes a mes."
                 )
             } else {
+                MonthlyHealthChart(state.monthHealth.takeLast(12))
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.width(14.dp).height(14.dp)
+                            .background(p.primary, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Firme (carga completa)", color = p.textSecondary, fontSize = 12.5.sp
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Box(
+                        Modifier.width(14.dp).height(14.dp)
+                            .background(p.amber.copy(alpha = 0.45f), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Estimada / inmediata", color = p.textSecondary, fontSize = 12.5.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 NoteText(
-                    "Con dos o más lecturas de carga completa verás aquí la " +
-                        "evolución de tu salud real en el tiempo."
+                    "Las firmes salen del contador al 100%; las estimadas, de " +
+                        "cargas grandes y de la lectura inmediata. Se muestran " +
+                        "separadas porque no tienen la misma precisión."
                 )
+                state.monthHealth.takeLast(6).reversed().forEach { month ->
+                    DividerLine()
+                    InfoRow(
+                        monthLabel(month),
+                        buildString {
+                            month.firmPercent?.let {
+                                append("Firme ${Calc.fmt1(it)}% (${month.firmCount})")
+                            }
+                            if (month.firmPercent != null &&
+                                month.estimatedPercent != null) append(" · ")
+                            month.estimatedPercent?.let {
+                                append("Est. ${Calc.fmt1(it)}% (${month.estimatedCount})")
+                            }
+                            if (isEmpty()) append("—")
+                        }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -830,6 +970,65 @@ private fun KvRow(label1: String, value1: String, label2: String, value2: String
             Text(label2, color = p.textSecondary, fontSize = 12.5.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(4.dp))
             Text(value2, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+
+private fun monthLabel(month: MonthHealth): String {
+    val names = listOf(
+        "Ene", "Feb", "Mar", "Abr", "May", "Jun",
+        "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"
+    )
+    return "${names.getOrElse(month.month - 1) { "?" }} ${month.year}"
+}
+
+/** Barras por mes: firme sólida naranja, estimada ámbar translúcida. */
+@Composable
+private fun MonthlyHealthChart(months: List<MonthHealth>) {
+    val p = LocalPalette.current
+    val values = months.flatMap {
+        listOfNotNull(it.firmPercent, it.estimatedPercent)
+    }
+    if (values.isEmpty()) return
+    val lo = (values.min() - 5.0).coerceIn(0.0, 95.0)
+    val hi = 100.0
+    Column {
+        androidx.compose.foundation.Canvas(
+            Modifier.fillMaxWidth().height(140.dp)
+        ) {
+            val groupW = size.width / months.size
+            val barW = (groupW * 0.32f).coerceAtMost(28.dp.toPx())
+            months.forEachIndexed { i, month ->
+                val centerX = groupW * i + groupW / 2f
+                fun bar(percent: Double?, x: Float, color: androidx.compose.ui.graphics.Color) {
+                    if (percent == null) return
+                    val frac = ((percent - lo) / (hi - lo)).toFloat().coerceIn(0.02f, 1f)
+                    val h = size.height * frac
+                    drawRoundRect(
+                        color = color,
+                        topLeft = androidx.compose.ui.geometry.Offset(x, size.height - h),
+                        size = androidx.compose.ui.geometry.Size(barW, h),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx())
+                    )
+                }
+                bar(month.firmPercent, centerX - barW - 2.dp.toPx(), p.primary)
+                bar(
+                    month.estimatedPercent, centerX + 2.dp.toPx(),
+                    p.amber.copy(alpha = 0.45f)
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth()) {
+            months.forEach { month ->
+                Text(
+                    monthLabel(month).substringBefore(" "),
+                    color = p.textSecondary, fontSize = 11.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }

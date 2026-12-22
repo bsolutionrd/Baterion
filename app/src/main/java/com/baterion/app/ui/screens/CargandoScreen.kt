@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.ChargerVerdict
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
@@ -250,6 +251,84 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                         "probar y vuelve a esta pantalla para ver la potencia."
                 )
             }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // Detector de cargador malo contra tus cargas anteriores.
+        SectionTitle("¿Cargador malo?")
+        BCard {
+            val charger = state.charger
+            when (charger?.verdict) {
+                null, ChargerVerdict.SIN_HISTORIAL -> NoteText(
+                    "Sin historial suficiente todavía: hacen falta al menos " +
+                        "2 cargas registradas de este teléfono para comparar " +
+                        "si este cargador carga más lento o calienta más que " +
+                        "los de siempre. Sin esa comparación no se acusa a " +
+                        "ningún cargador."
+                )
+                ChargerVerdict.NO_CARGANDO -> NoteText(
+                    "Conecta el cargador que quieras comprobar y Baterion lo " +
+                        "comparará con tus ${charger.comparableCharges} cargas " +
+                        "anteriores de este teléfono."
+                )
+                ChargerVerdict.NORMAL -> Text(
+                    "Carga como siempre: ni más lenta ni más caliente que " +
+                        "tus cargas anteriores.",
+                    color = p.ok, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                ChargerVerdict.LENTO -> Text(
+                    "Carga más lenta que tus cargas de siempre. Prueba otro " +
+                        "cable u otro cargador en las mismas condiciones " +
+                        "(20–70% y teléfono frío) para saber qué pieza es.",
+                    color = p.warning, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                ChargerVerdict.CALIENTE -> Text(
+                    "Calienta más que tus cargas de siempre " +
+                        "(${Calc.fmt1(battery.tempC)} °C ahora). El calor " +
+                        "envejece la batería: prueba otro cargador/cable y " +
+                        "carga en un lugar fresco.",
+                    color = p.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                ChargerVerdict.LENTO_Y_CALIENTE -> Text(
+                    "Carga más lenta y calienta más que tus cargas de " +
+                        "siempre: este cargador o cable no le sienta bien a " +
+                        "tu teléfono. Prueba otra combinación.",
+                    color = p.danger, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+                ChargerVerdict.FUERA_DE_ZONA -> NoteText(
+                    "Estás por encima del 70%: la potencia baja por " +
+                        "protección y no se puede juzgar el cargador aquí. " +
+                        "Mide entre 20% y 70% para comparar de verdad."
+                )
+            }
+            if (charger != null && charger.comparableCharges >= 2) {
+                DividerLine()
+                charger.medianWatts?.let {
+                    InfoRow("Potencia máxima típica tuya", "${Calc.fmt1(it)} W")
+                }
+                if (battery.charging) {
+                    InfoRow(
+                        "Potencia ahora",
+                        battery.watts?.let { "${Calc.fmt1(it)} W" } ?: "—"
+                    )
+                }
+                charger.medianRatePerHour?.let {
+                    InfoRow("Ritmo típico tuyo", "${Calc.fmt1(it)} %/h")
+                }
+                charger.currentRatePerHour?.let {
+                    InfoRow("Ritmo de esta carga", "${Calc.fmt1(it)} %/h")
+                }
+                charger.medianMaxTempC?.let {
+                    InfoRow("Temperatura máxima típica", "${Calc.fmt1(it)} °C")
+                }
+                InfoRow("Temperatura ahora", "${Calc.fmt1(battery.tempC)} °C")
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Android no dice qué cargador ni qué cable tienes conectado: " +
+                    "la comparación es contra tus propias cargas anteriores " +
+                    "en este teléfono, no contra una etiqueta."
+            )
         }
         Spacer(Modifier.height(14.dp))
 

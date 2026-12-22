@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.Repository
 import com.baterion.app.service.MonitorService
+import com.baterion.app.widget.BaterionWidget
 import java.util.concurrent.TimeUnit
 
 /** Registro horario de nivel: la curva del día no depende de abrir la app. */
@@ -22,6 +23,7 @@ class LevelWorker(context: Context, params: WorkerParameters) :
             val repo = Repository(applicationContext)
             repo.tick().forEach { AlertNotifier.show(applicationContext, it) }
             repo.recordSample()
+            BaterionWidget.refresh(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Result.retry()

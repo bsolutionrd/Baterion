@@ -118,6 +118,17 @@ object AppActions {
         return start(context, Intent(Settings.ACTION_DISPLAY_SETTINGS))
     }
 
+    fun openDisplaySettings(context: Context): Boolean =
+        start(context, Intent(Settings.ACTION_DISPLAY_SETTINGS))
+
+    fun openBatterySaverSettings(context: Context): Boolean =
+        start(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) ||
+            openBatterySettings(context)
+
+    fun openWirelessSettings(context: Context): Boolean =
+        start(context, Intent(Settings.ACTION_WIRELESS_SETTINGS)) ||
+            start(context, Intent(Settings.ACTION_SETTINGS))
+
     fun openLocationSettings(context: Context): Boolean =
         start(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 

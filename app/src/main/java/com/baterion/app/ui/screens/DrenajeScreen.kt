@@ -346,7 +346,12 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                 NoteText("Primero mide tu drenaje (prueba manual o un rato en reposo) para poder guardarlo.")
             }
             Spacer(Modifier.height(12.dp))
-            PrimaryButton(text = "Compartir reporte") { vm.shareReport() }
+            PrimaryButton(text = "Compartir reporte como imagen") { vm.shareReport() }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Imagen con tu drenaje, salud real y veredicto, lista para " +
+                    "compartir por donde elijas."
+            )
         }
 
         Spacer(Modifier.height(14.dp))

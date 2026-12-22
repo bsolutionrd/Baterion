@@ -2,4 +2,6 @@
 <paths>
     <!-- APK de actualización descargado dentro de la app. -->
     <cache-path name="updates" path="updates/" />
+    <!-- Reporte compartible como imagen. -->
+    <cache-path name="reports" path="reports/" />
 </paths>

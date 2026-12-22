@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
+import com.baterion.app.data.WakelockState
 import com.baterion.app.domain.Calc
 import com.baterion.app.domain.TipCategory
 import com.baterion.app.domain.Tips
@@ -68,6 +69,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             vm.loadUnused(state.unusedDays)
         }
     }
+    LaunchedEffect(Unit) { vm.loadForgotten() }
 
     Column(
         modifier = Modifier
@@ -505,61 +507,258 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(14.dp))
 
-        // 7. Wakelocks / motivos de activación: solo modo avanzado, sin inventar.
-        if (prefs.advancedOn) {
-            SectionTitle("Mantuvo el teléfono despierto")
-            BCard {
-                NoteText(
-                    "Esta sección muestra qué apps y servicios impiden que el teléfono " +
-                        "duerma (wakelocks). Android no da ese dato a apps normales: " +
-                        "hace falta el modo avanzado con una conexión Shizuku / " +
-                        "Wireless Debugging activa."
-                )
-                Spacer(Modifier.height(8.dp))
-                if (state.shizukuInstalled) {
-                    InfoRow(label = "Shizuku en el teléfono", value = "Detectado")
+        // Apps olvidadas con costo: 30+ días sin uso y tamaño que ocupan.
+        SectionTitle("Apps olvidadas con costo")
+        BCard {
+            NoteText(
+                "Apps que no abres desde hace 30 días o más y el espacio " +
+                    "que ocupan (app + datos + caché). Desinstalar las que " +
+                    "no necesitas libera espacio y quita lo que puede " +
+                    "despertarse en segundo plano."
+            )
+            when {
+                !state.usageAccess -> {
+                    Spacer(Modifier.height(8.dp))
                     NoteText(
-                        "Shizuku está instalado, pero hasta que la conexión avanzada " +
-                            "esté activa y entregue datos reales, aquí no se muestra " +
-                            "nada: preferimos una sección vacía a una lista inventada."
-                    )
-                } else {
-                    InfoRow(label = "Shizuku en el teléfono", value = "No detectado")
-                    NoteText(
-                        "Instala Shizuku y activa la conexión por Wireless Debugging " +
-                            "para ver datos reales de wakelocks. Sin eso, no hay nada " +
-                            "honesto que mostrar aquí."
+                        "Falta el Acceso de uso: sin ese permiso Android no " +
+                            "deja ver desde cuándo no abres cada app ni su " +
+                            "tamaño, y no se inventa la lista."
                     )
                 }
+                !state.forgottenLoaded -> {
+                    Spacer(Modifier.height(8.dp))
+                    NoteText("Buscando apps olvidadas…")
+                }
+                state.forgottenApps.isEmpty() -> {
+                    Spacer(Modifier.height(8.dp))
+                    NoteText(
+                        "Ninguna app lleva 30 días o más sin abrirse. Nada " +
+                            "olvidado ocupando espacio."
+                    )
+                }
+                else -> {
+                    val totalBytes = state.forgottenApps.sumOf { it.sizeBytes }
+                    Spacer(Modifier.height(8.dp))
+                    InfoRow(
+                        "Apps olvidadas",
+                        "${state.forgottenApps.size} · ${Calc.fmtSize(totalBytes)} en total"
+                    )
+                    state.forgottenApps.forEach { app ->
+                        DividerLine()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(p.primarySoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = app.label.trim().firstOrNull()
+                                        ?.uppercase() ?: "?",
+                                    color = p.primary,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = app.label,
+                                    color = p.text,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (app.lastUsed > 0L) {
+                                        "Último uso: ${Calc.fmtDateTime(app.lastUsed)}"
+                                    } else {
+                                        "Sin uso registrado en 30 días"
+                                    } + if (app.systemApp) " · del sistema" else "",
+                                    color = p.textSecondary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Text(
+                                text = Calc.fmtSize(app.sizeBytes),
+                                color = p.text,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (!app.systemApp) {
+                            SecondaryButton(text = "Desinstalar") {
+                                AppActions.uninstallApp(
+                                    context, app.packageName, app.systemApp
+                                )
+                            }
+                        } else {
+                            NoteText(
+                                "App del sistema: no se puede desinstalar."
+                            )
+                        }
+                    }
+                }
             }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // 7. Wakelocks reales con Shizuku (sin root), o estado honesto.
+        SectionTitle("Mantuvo el teléfono despierto")
+        BCard {
+            NoteText(
+                "Qué apps y servicios impiden que el teléfono duerma " +
+                    "(wakelocks) es un dato real de Android, pero no se lo " +
+                    "da a apps normales. Con Shizuku activo y autorizado, " +
+                    "Baterion lo lee de verdad (dumpsys, sin root). Sin " +
+                    "Shizuku no hay lista: cualquier nombre sería inventado."
+            )
+            Spacer(Modifier.height(8.dp))
+            if (!prefs.advancedOn) {
+                NoteText(
+                    "Activa el modo avanzado opcional en Ajustes de " +
+                        "Baterion y autoriza a Baterion en Shizuku para ver " +
+                        "los wakelocks reales aquí."
+                )
+            } else {
+                when {
+                    state.wakelocksLoading -> NoteText(
+                        "Leyendo wakelocks reales con Shizuku…"
+                    )
+                    state.wakelocks.isNotEmpty() -> {
+                        Text(
+                            "Wakelocks reales (desde la última carga)",
+                            color = p.primary, fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        state.wakelocks.take(20).forEach { lock ->
+                            DividerLine()
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = lock.name,
+                                        color = p.text, fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = buildString {
+                                            if (lock.owner.isNotEmpty()) {
+                                                append(lock.owner)
+                                            }
+                                            lock.count?.let {
+                                                if (isNotEmpty()) append(" · ")
+                                                append("$it veces")
+                                            }
+                                            if (isEmpty()) append("wakelock activo")
+                                        },
+                                        color = p.textSecondary, fontSize = 13.sp
+                                    )
+                                }
+                                lock.durationMs?.let { ms ->
+                                    Text(
+                                        text = Calc.fmtDuration(ms / 60000L),
+                                        color = p.text, fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        NoteText(
+                            "Leído con Shizuku de las estadísticas reales " +
+                                "del sistema. Un wakelock largo de una app " +
+                                "que no usas es un sospechoso de drenaje en " +
+                                "reposo."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SecondaryButton(text = "Volver a leer") {
+                            vm.refreshWakelocks()
+                        }
+                    }
+                    state.wakelockState == WakelockState.NO_INSTALADO -> {
+                        InfoRow(label = "Shizuku en el teléfono", value = "No detectado")
+                        NoteText(
+                            "Instala Shizuku y actívalo por Wireless " +
+                                "Debugging para ver datos reales de " +
+                                "wakelocks. Sin eso, no hay nada honesto " +
+                                "que mostrar aquí."
+                        )
+                    }
+                    state.wakelockState == WakelockState.NO_ACTIVO -> {
+                        InfoRow(label = "Shizuku en el teléfono", value = "Instalado, sin activar")
+                        NoteText(
+                            "Shizuku está instalado pero no está activo. " +
+                                "Ábrelo y actívalo por Wireless Debugging; " +
+                                "después vuelve y toca «Leer wakelocks»."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        PrimaryButton(text = "Leer wakelocks reales") {
+                            vm.refreshWakelocks()
+                        }
+                    }
+                    state.wakelockState == WakelockState.SIN_AUTORIZAR -> {
+                        InfoRow(label = "Shizuku en el teléfono", value = "Activo, sin autorizar")
+                        NoteText(
+                            "Falta autorizar a Baterion dentro de Shizuku. " +
+                                "Al tocar el botón, Shizuku te pedirá " +
+                                "permiso; sin tu autorización no se lee nada."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        PrimaryButton(text = "Autorizar en Shizuku") {
+                            vm.requestShizukuAuthorization()
+                        }
+                    }
+                    state.wakelockState == WakelockState.SIN_DATOS -> {
+                        NoteText(
+                            "Shizuku respondió, pero el sistema no devolvió " +
+                                "wakelocks en esta lectura (puede pasar tras " +
+                                "reiniciar o recién cargado). No se inventa " +
+                                "ninguna lista."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SecondaryButton(text = "Volver a leer") {
+                            vm.refreshWakelocks()
+                        }
+                    }
+                    state.wakelockState == WakelockState.ERROR -> {
+                        NoteText(
+                            "No se pudo leer con Shizuku esta vez. Revisa " +
+                                "que siga activo y autorizado, y vuelve a " +
+                                "intentarlo."
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        SecondaryButton(text = "Volver a leer") {
+                            vm.refreshWakelocks()
+                        }
+                    }
+                    else -> {
+                        PrimaryButton(text = "Leer wakelocks reales con Shizuku") {
+                            vm.refreshWakelocks()
+                        }
+                    }
+                }
+            }
+        }
+        if (prefs.advancedOn) {
             Spacer(Modifier.height(14.dp))
             SectionTitle("Motivos de activación del sistema")
             BCard {
                 NoteText(
-                    "Los motivos por los que el sistema despierta el teléfono " +
-                        "(alarmas, trabajos programados, sensores) también requieren " +
-                        "la conexión avanzada activa. Sin datos reales del sistema, " +
-                        "esta sección se queda vacía a propósito."
-                )
-            }
-        } else {
-            SectionTitle("Mantuvo el teléfono despierto")
-            BCard {
-                NoteText(
-                    "Qué apps mantienen despierto el teléfono (wakelocks) y los " +
-                        "motivos de activación del sistema no son datos que Android " +
-                        "entregue a apps normales. Por eso aquí no ves una lista: " +
-                        "cualquier nombre sería inventado."
-                )
-                Spacer(Modifier.height(8.dp))
-                NoteText(
-                    "Si quieres verlos de verdad, activa el modo avanzado opcional " +
-                        "de Baterion: usa Shizuku / Wireless Debugging, sin root. Es " +
-                        "opcional y el resto de la app funciona sin él."
+                    "Los motivos por los que el sistema despierta el " +
+                        "teléfono (alarmas, trabajos programados, sensores) " +
+                        "se reflejan en los wakelocks de arriba cuando " +
+                        "Shizuku entrega datos reales. Sin esa lectura, esta " +
+                        "sección se queda vacía a propósito."
                 )
             }
         }
-
         Spacer(Modifier.height(14.dp))
 
         // 8. Prueba de capacidad por descarga completa.

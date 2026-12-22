@@ -42,18 +42,24 @@ fotografías del teléfono.*
 - Salud real en % y mAh: contador de carga al 100% comparado con la capacidad
   original de tu batería, con nivel de confianza de la medición.
 - Comparación con el porcentaje que muestra Ajustes de Samsung.
-- Anillo de nivel (verde hasta el 21%, rojo del 20% al 1%) y estimación de
-  hasta qué hora te dura la carga.
+- Anillo de nivel (verde hasta el 21%, rojo del 20% al 1%) y «¿a qué hora
+  se me acaba?» con el ritmo real desde la desconexión (sin datos
+  suficientes, lo dice en vez de inventar la hora).
+- Modo viaje: eliges la hora objetivo, estima con tu uso típico si llegas
+  y sugiere qué apagar, abriendo el ajuste exacto.
 - Puntuación de cuidado con su desglose (cargar al 100%, tiempo al 100%,
-  calor…), historial de salud, última carga completa y consejos de cuidado.
+  calor…), historial de salud mes a mes (lecturas firmes de carga completa
+  separadas de las estimadas/inmediatas), última carga completa y consejos.
 
 ### Cargando
 
 - Potencia en vatios en vivo: lo que la batería está recibiendo ahora mismo.
 - Tiempo restante para llegar al 100% a este ritmo y gráfica de corriente.
 - Datos eléctricos: corriente, voltaje, carga actual en mAh y temperatura.
-- Prueba de cargador y cable para descubrir qué pieza es la lenta, e historial
-  de cargas con la capacidad estimada en cada una.
+- Prueba de cargador y cable para descubrir qué pieza es la lenta, detector
+  de cargador malo comparado con tus cargas anteriores de este teléfono
+  (lento o caliente; sin historial, lo dice) e historial de cargas con la
+  capacidad estimada en cada una.
 
 ### Drenaje ⭐
 
@@ -68,27 +74,40 @@ teléfono:
   Bluetooth, caché de One UI Home y reinicio automático.
 - Medición **antes/después** guardada, para comprobar que la corrección
   funcionó, y reporte compartible.
-- Consumo nocturno automático con resumen al despertar.
+- Consumo nocturno automático con resumen de la mañana (una vez por noche,
+  al primer desbloqueo o a la hora que elijas: cuánto bajó, %/h y veredicto).
+- Alerta de drenaje anormal: pantalla apagada y más de 1,5 %/h sostenido,
+  con la app sospechosa según su tiempo en segundo plano (estimación
+  etiquetada), una vez por episodio y desactivable.
+- Reporte compartible como imagen con el logo de Baterion: drenaje, salud
+  real y veredicto.
 
 ### Uso
 
 - Desde que desconectaste: batería usada, curva de nivel y tiempo de pantalla.
 - Ritmos de consumo con pantalla encendida y apagada, en %/hora.
 - Qué gastó tu batería por app y sistema (estimación, ver «Honestidad»).
+- Apps olvidadas con costo: 30+ días sin uso, tamaño que ocupan y
+  desinstalar directo (las del sistema, sin botón).
+- Wakelocks reales con Shizuku (sin root) si está activo y autorizado; si
+  no, explicación honesta y sección vacía, nunca nombres inventados.
 - Tiempo de pantalla por carga completa, apps sin uso, prueba de capacidad por
   descarga completa y prueba de autonomía.
 
 ### Ajustes
 
-- Temas: blanco, gris oscuro frío y negro AMOLED, con superficies sólidas.
+- Temas: blanco, gris oscuro frío, negro AMOLED neutro y Liquid Glass
+  (cristal esmerilado con blur), radio único de 8 y Roboto Flex.
 - Monitor de batería con notificación permanente y registro horario de nivel.
-- Alertas de carga completa y de temperatura.
-- Modo avanzado opcional, widget para la pantalla de inicio e información
-  completa de batería y teléfono.
+- Alertas de carga completa y de temperatura; resumen de la mañana con hora
+  configurable y alerta de drenaje anormal, ambas desactivables.
+- Modo avanzado opcional (wakelocks reales con Shizuku), widget completo en
+  cristal (nivel, drenaje de anoche y salud real) e información completa de
+  batería y teléfono.
 
 ## Cómo empezar
 
-1. **Descarga el APK** de la versión 2.0.0 desde la sección
+1. **Descarga el APK** de la última versión desde la sección
    [Releases](https://github.com/bsolutionrd/Baterion/releases) de este
    repositorio (también desde la [web oficial](https://baterion.perezsystems.com)).
 2. **Instálalo.** Como viene de fuera de Google Play, Android puede pedirte
@@ -114,11 +133,12 @@ teléfono:
 - Ninguna app puede arreglar un fallo de firmware de Samsung ni poner apps en
   suspensión profunda de un toque. Baterion mide, te lleva al ajuste exacto y
   comprueba si el drenaje bajó; el cambio lo haces tú en Ajustes.
-- **Sin internet, sin cuentas y sin anuncios**: la app no declara el permiso
-  `INTERNET`. Tus datos no salen del teléfono.
-- El **modo avanzado es opcional**: solo con él (permiso único vía Wireless
-  Debugging o Shizuku) aparecen los wakelocks y el consumo real por app. Sin
-  activarlo, la app lo dice claramente y no inventa datos.
+- **Sin cuentas y sin anuncios**: el permiso `INTERNET` solo se usa para
+  comprobar si hay una versión nueva en la web oficial y descargar la
+  actualización que aceptes. Tus datos no salen del teléfono.
+- El **modo avanzado es opcional**: con Shizuku activo y autorizado se leen
+  los wakelocks reales de `dumpsys`, sin root. Sin Shizuku, la app lo dice
+  claramente y no inventa datos.
 
 ## Compilar desde el código
 

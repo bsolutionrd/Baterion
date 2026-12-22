@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Cristal esmerilado: translúcido con borde luminoso, radio 8 del diseño.
+     RemoteViews no desenfoca el fondo; la translucidez es el cristal. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <solid android:color="#161D27" />
+    <gradient
+        android:startColor="#CC242E3C"
+        android:endColor="#B311161F"
+        android:angle="270" />
     <corners android:radius="8dp" />
-    <stroke android:width="1dp" android:color="#27313F" />
+    <stroke android:width="1dp" android:color="#57A0BEE1" />
 </shape>

@@ -22,8 +22,8 @@ android {
         applicationId = "com.baterion.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 210
-        versionName = "2.0.10"
+        versionCode = 300
+        versionName = "2.1.0"
     }
 
     signingConfigs {
@@ -65,6 +65,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // Interfaz del servicio de wakelocks que Shizuku corre como shell.
+        aidl = true
     }
     packaging {
         resources {
@@ -90,5 +92,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("dev.chrisbanes.haze:haze:1.3.1")
+    // Wakelocks reales opcionales vía Shizuku (sin root).
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
 }
