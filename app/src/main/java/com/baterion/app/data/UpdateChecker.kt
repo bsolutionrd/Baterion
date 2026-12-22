@@ -23,9 +23,9 @@ enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
  * (https://baterion.perezsystems.com/update.json) al abrir la app,
- * periódicamente mientras está en uso, desde el monitor cada ~5 minutos
- * (2.1.4: para avisar con una notificación fuera de la app casi de
- * inmediato, sin depender de que Android ejecute WorkManager a tiempo;
+ * periódicamente mientras está en uso, desde el monitor en cada tick, cada ~1 minuto
+ * (2.1.5: lo más inmediato posible sin servidor push, para avisar con
+ * una notificación fuera de la app en cuanto se detecta, sin depender de que Android ejecute WorkManager a tiempo;
  * este queda como respaldo cada ~15 minutos) y cuando el usuario pulsa «Buscar
  * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
@@ -33,8 +33,9 @@ enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
 object UpdateChecker {
     const val MANIFEST_URL = "https://baterion.perezsystems.com/update.json"
 
-    /** Intervalo de comprobación del monitor (2.1.4): 5 minutos. */
-    const val MONITOR_CHECK_INTERVAL_MS = 5 * 60_000L
+    /** Intervalo de comprobación del monitor (2.1.5): cada tick, ~1 minuto.
+     *  Sin servidor push es el máximo real de inmediatez. */
+    const val MONITOR_CHECK_INTERVAL_MS = 60_000L
     /** Reintento tras fallo/sin conexión/primer plano: 1 minuto. */
     const val MONITOR_RETRY_MS = 60_000L
 
@@ -161,7 +162,7 @@ object UpdateChecker {
 
     /**
      * Decisión de la comprobación del monitor (2.1.2). El monitor ya corre
-     * cada minuto con su notificación permanente; cada ~5 minutos lee
+     * cada minuto con su notificación permanente; en cada tick lee
      * update.json y, si hay versión nueva y la app no está en primer plano,
      * notifica una vez por versión. Dentro de la app manda el banner
      * (DONE: no notificar ni consumir; el monitor reprograma a los pocos

@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Comprobación de actualizaciones en segundo plano cada ~15 minutos
  * (mínimo de WorkManager), solo con conexión, como respaldo del monitor
- * (2.1.4), que comprueba cada ~5 minutos sin depender de que
+ * (2.1.4), que comprueba cada ~1 minuto sin depender de que
  * Android/One UI ejecute WorkManager a
  * tiempo. Si hay una versión nueva y el usuario está fuera de la app, le
  * llega una notificación de «actualización disponible», una sola vez por

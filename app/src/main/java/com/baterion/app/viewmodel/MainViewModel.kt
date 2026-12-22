@@ -138,14 +138,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         refresh()
         // Aviso automático dentro de la app: comprobación al abrir y luego
-        // cada 5 minutos mientras la app esté en primer plano, sin depender
+        // cada minuto mientras la app esté en primer plano, sin depender
         // de deslizar. Fuera de la app avisa UpdateWorker con notificación.
         checkUpdate(manual = false)
         viewModelScope.launch {
             while (isActive) {
                 delay(60_000L)
                 if (BaterionApp.isForeground &&
-                    System.currentTimeMillis() - lastUpdateCheckAt >= 5 * 60_000L
+                    System.currentTimeMillis() - lastUpdateCheckAt >= 60_000L
                 ) {
                     checkUpdate(manual = false)
                 }

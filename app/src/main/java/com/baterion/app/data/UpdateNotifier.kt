@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Comprobación de actualización con notificación fuera de la app,
- * compartida por el monitor (cada ~5 minutos, 2.1.4) y por
+ * compartida por el monitor (cada ~1 minuto, 2.1.5) y por
  * UpdateWorker (respaldo cada ~15 minutos). Serializada con un mutex para
  * que monitor y worker no notifiquen la misma versión dos veces.
  *

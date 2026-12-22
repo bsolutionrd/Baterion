@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Monitor de batería: registra cargas, tiempo de pantalla desde la desconexión
  * y consumo en reposo, con notificación permanente visible. Todo local,
- * salvo la comprobación de actualización cada ~5 minutos (2.1.4): lee
+ * salvo la comprobación de actualización cada ~1 minuto (2.1.5): lee
  * update.json en la web oficial y, si hay versión nueva y la app no está
  * en primer plano, publica la notificación de actualización una vez por
  * versión, sin depender de que Android ejecute WorkManager a tiempo
@@ -87,7 +87,7 @@ class MonitorService : Service() {
 
     /**
      * Comprobación de actualización desde el monitor (2.1.4), cada
-     * ~5 minutos y solo con conexión. Fuera de la app notifica una vez
+     * ~1 minuto (cada tick) y solo con conexión. Fuera de la app notifica una vez
      * por versión; dentro manda el banner y se reprograma a los pocos
      * minutos para avisar al salir si no se actualizó. Si no se pudo
      * comprobar o publicar, reintenta en pocos minutos en vez de

@@ -321,10 +321,10 @@ class CalcTest {
 
     @Test
     fun updateImmediacyAndDiagnostic() {
-        // Regresión 2.1.4: verificación completa del aviso. El monitor
-        // comprueba cada 5 minutos y reintenta al minuto; el manifiesto
+        // Regresión 2.1.5: inmediatez máxima sin push. El monitor
+        // comprueba en cada tick (~1 minuto) y reintenta al minuto; el manifiesto
         // se pide sin caché y el diagnóstico dice hora/resultado.
-        assertEquals(5 * 60_000L, UpdateChecker.MONITOR_CHECK_INTERVAL_MS)
+        assertEquals(60_000L, UpdateChecker.MONITOR_CHECK_INTERVAL_MS)
         assertEquals(60_000L, UpdateChecker.MONITOR_RETRY_MS)
         assertEquals(
             "https://baterion.perezsystems.com/update.json?t=12345",

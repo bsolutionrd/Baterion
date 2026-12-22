@@ -604,8 +604,8 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             Spacer(Modifier.height(8.dp))
             NoteText(
                 "Baterion comprueba si hay una versión nueva al abrir la app, " +
-                    "cada unos 5 minutos mientras la usas y desde el " +
-                    "monitor cada unos 5 minutos para avisarte fuera de " +
+                    "cada minuto mientras la usas y desde el " +
+                    "monitor cada minuto para avisarte fuera de " +
                     "la app (con una comprobación de respaldo cada unos " +
                     "15 minutos) y al salir " +
                     "si viste el aviso y no actualizaste, leyendo un archivo " +
