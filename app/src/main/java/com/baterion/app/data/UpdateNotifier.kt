@@ -10,8 +10,8 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Comprobación de actualización con notificación fuera de la app,
- * compartida por el monitor (cada ~30 minutos, 2.1.2) y por
- * UpdateWorker (respaldo cada ~2 horas). Serializada con un mutex para
+ * compartida por el monitor (cada ~5 minutos, 2.1.4) y por
+ * UpdateWorker (respaldo cada ~15 minutos). Serializada con un mutex para
  * que monitor y worker no notifiquen la misma versión dos veces.
  *
  * Devuelve NOTIFY si la notificación se publicó (y la versión quedó
@@ -34,12 +34,20 @@ object UpdateNotifier {
             // Dentro de la app manda el banner; el aviso al salir (2.1.1)
             // y la siguiente comprobación del monitor cubren la salida.
             if (BaterionApp.isForeground) return@withLock UpdateCheckDecision.RETRY
-            if (!hasConnection(ctx)) return@withLock UpdateCheckDecision.RETRY
-            val info = UpdateChecker.fetch()
             val installedCode = runCatching {
                 ctx.packageManager.getPackageInfo(ctx.packageName, 0)
                     .longVersionCode.toInt()
             }.getOrDefault(0)
+            if (!hasConnection(ctx)) {
+                recordCheck(store, "sin conexión")
+                return@withLock UpdateCheckDecision.RETRY
+            }
+            val info = UpdateChecker.fetch()
+            // Diagnóstico honesto para Ajustes: hora y resultado de cada
+            // comprobación real, la haga el monitor o el worker.
+            recordCheck(
+                store, UpdateChecker.checkResultText(info, installedCode)
+            )
             val session = store.session.first()
             val decision = UpdateChecker.decideMonitorCheck(
                 info = info,
@@ -66,6 +74,17 @@ object UpdateNotifier {
                 else -> decision
             }
         }
+
+    private suspend fun recordCheck(store: PrefsStore, result: String) {
+        runCatching {
+            store.updateSession {
+                it.copy(
+                    lastUpdateCheckAt = System.currentTimeMillis(),
+                    lastUpdateCheckResult = result
+                )
+            }
+        }
+    }
 
     /** ¿Hay una red con capacidad de internet? Solo para no gastar
      *  intentos sin conexión; la única conexión sigue siendo update.json. */

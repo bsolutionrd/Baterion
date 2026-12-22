@@ -33,7 +33,8 @@ object AlertNotifier {
     const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
     private const val CHANNEL_ALERTS = "baterion_alertas_reloj"
     private const val CHANNEL_SUMMARY = "baterion_resumen_sin_badge"
-    private const val CHANNEL_UPDATES = "baterion_actualizaciones_sin_badge"
+    private const val CHANNEL_UPDATES = "baterion_actualizaciones_v2"
+    private const val OLD_CHANNEL_UPDATES = "baterion_actualizaciones_sin_badge"
     const val EXTRA_OPEN_UPDATE = "com.baterion.app.OPEN_UPDATE"
     private const val ID_UPDATE = 4001
     private const val OLD_CHANNEL_MONITOR = "baterion_monitor"
@@ -46,6 +47,7 @@ object AlertNotifier {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         // Canales viejos: con badge, o con importancia normal (la importancia
         // de un canal ya creado no se puede subir; por eso canal nuevo).
+        nm.deleteNotificationChannel(OLD_CHANNEL_UPDATES)
         nm.deleteNotificationChannel(OLD_CHANNEL_MONITOR)
         nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS)
         nm.deleteNotificationChannel(OLD_CHANNEL_ALERTS_SIN_BADGE)
@@ -86,21 +88,37 @@ object AlertNotifier {
                 setShowBadge(false)
             }
         )
+        // Canal nuevo en 2.1.4 con importancia alta, sonido y vibración:
+        // el anterior era IMPORTANCE_DEFAULT sin sonido propio y, si el
+        // usuario o One UI lo bajaban a LOW/MIN, la notificación se
+        // publicaba silenciosa/oculta y la versión quedaba marcada como
+        // avisada sin que él la viera. La importancia de un canal ya
+        // creado no se puede subir: por eso canal nuevo.
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_UPDATES, "Actualizaciones de Baterion",
-                NotificationManager.IMPORTANCE_DEFAULT
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = "Aviso cuando hay una versión nueva de Baterion"
                 setShowBadge(false)
+                enableVibration(true)
+                vibrationPattern = VIBRATION
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
             }
         )
     }
 
     /**
      * Notificación de «actualización disponible» cuando el usuario está
-     * fuera de la app. Normal, sin badge y sin molestar en el reloj
-     * (localOnly). Al tocarla se abre Baterion en el aviso de
+     * fuera de la app. Importancia alta con sonido y vibración, sin badge
+     * y puenteada al reloj como las demás alertas (2.1.4; antes era
+     * localOnly y silenciosa). Al tocarla se abre Baterion en el aviso de
      * actualización, desde donde se actualiza dentro de la propia app.
      */
     /** Devuelve true solo si la notificación se pudo publicar (permiso
@@ -116,8 +134,10 @@ object AlertNotifier {
             ) != PackageManager.PERMISSION_GRANTED
         ) return false
         val channel = nm.getNotificationChannel(CHANNEL_UPDATES)
+        // Por debajo de DEFAULT la notificación sería silenciosa u oculta:
+        // no publicar ni marcar la versión como avisada (2.1.4).
         if (channel != null &&
-            channel.importance == NotificationManager.IMPORTANCE_NONE
+            channel.importance < NotificationManager.IMPORTANCE_DEFAULT
         ) return false
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -146,9 +166,17 @@ object AlertNotifier {
             .setShowWhen(true)
             .setBadgeIconType(NotificationCompat.BADGE_ICON_NONE)
             .setNumber(0)
-            .setLocalOnly(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setLocalOnly(false)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND)
+            .setVibrate(VIBRATION)
+            .extend(
+                NotificationCompat.WearableExtender()
+                    .setHintShowBackgroundOnly(false)
+                    .setBridgeTag("baterion_actualizaciones")
+            )
             .build()
         nm.notify(ID_UPDATE, notification)
         return true

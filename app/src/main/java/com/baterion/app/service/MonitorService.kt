@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 /**
  * Monitor de batería: registra cargas, tiempo de pantalla desde la desconexión
  * y consumo en reposo, con notificación permanente visible. Todo local,
- * salvo la comprobación de actualización cada ~30 minutos (2.1.2): lee
+ * salvo la comprobación de actualización cada ~5 minutos (2.1.4): lee
  * update.json en la web oficial y, si hay versión nueva y la app no está
  * en primer plano, publica la notificación de actualización una vez por
  * versión, sin depender de que Android ejecute WorkManager a tiempo
@@ -63,9 +63,11 @@ class MonitorService : Service() {
                             stopSelf()
                             break
                         }
+                        // Actualización primero: un tick lento o con fallo
+                        // no debe retrasar el aviso (2.1.4).
+                        maybeCheckUpdate(prefs.updateNotifyOn)
                         val alerts = repo.tick()
                         alerts.forEach { AlertNotifier.show(this@MonitorService, it) }
-                        maybeCheckUpdate(prefs.updateNotifyOn)
                         if (tickCount % 5 == 0) { repo.recordSample(); BaterionWidget.refresh(this@MonitorService) }
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
@@ -84,8 +86,8 @@ class MonitorService : Service() {
     }
 
     /**
-     * Comprobación de actualización desde el monitor (2.1.2), cada
-     * ~30 minutos y solo con conexión. Fuera de la app notifica una vez
+     * Comprobación de actualización desde el monitor (2.1.4), cada
+     * ~5 minutos y solo con conexión. Fuera de la app notifica una vez
      * por versión; dentro manda el banner y se reprograma a los pocos
      * minutos para avisar al salir si no se actualizó. Si no se pudo
      * comprobar o publicar, reintenta en pocos minutos en vez de
@@ -171,8 +173,10 @@ class MonitorService : Service() {
 
     companion object {
         private const val NOTIF_ID = 1001
-        private const val UPDATE_CHECK_INTERVAL_MS = 30 * 60_000L
-        private const val UPDATE_RETRY_MS = 5 * 60_000L
+        private const val UPDATE_CHECK_INTERVAL_MS =
+            com.baterion.app.data.UpdateChecker.MONITOR_CHECK_INTERVAL_MS
+        private const val UPDATE_RETRY_MS =
+            com.baterion.app.data.UpdateChecker.MONITOR_RETRY_MS
 
         fun start(context: Context) {
             val intent = Intent(context, MonitorService::class.java)
@@ -186,11 +190,14 @@ class MonitorService : Service() {
 
         fun startIfEnabled(context: Context) {
             val scope = CoroutineScope(Dispatchers.IO)
-            scope.launch {
-                val prefs = Repository(context).prefsStore.prefs.first()
-                if (prefs.monitorOn) {
-                    try { start(context) } catch (e: Exception) { /* sin permiso aún */ }
-                }
+            scope.launch { startIfEnabledNow(context) }
+        }
+
+        /** Versión suspendida para BootReceiver con goAsync (2.1.4). */
+        suspend fun startIfEnabledNow(context: Context) {
+            val prefs = Repository(context).prefsStore.prefs.first()
+            if (prefs.monitorOn) {
+                try { start(context) } catch (e: Exception) { /* sin permiso aún */ }
             }
         }
     }

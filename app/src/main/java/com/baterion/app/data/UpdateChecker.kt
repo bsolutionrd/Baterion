@@ -23,23 +23,50 @@ enum class UpdateCheckDecision { NOTIFY, RETRY, DONE }
  * Comprobador de actualizaciones: la única conexión de red de Baterion.
  * Lee un manifiesto simple en la web oficial
  * (https://baterion.perezsystems.com/update.json) al abrir la app,
- * periódicamente mientras está en uso, desde el monitor cada ~30 minutos
- * (para avisar con una notificación fuera de la app, sin depender de que
- * Android ejecute WorkManager a tiempo; este queda como respaldo cada
- * ~2 horas) y cuando el usuario pulsa «Buscar
+ * periódicamente mientras está en uso, desde el monitor cada ~5 minutos
+ * (2.1.4: para avisar con una notificación fuera de la app casi de
+ * inmediato, sin depender de que Android ejecute WorkManager a tiempo;
+ * este queda como respaldo cada ~15 minutos) y cuando el usuario pulsa «Buscar
  * actualización». No envía ningún dato del
  * teléfono: solo descarga ese archivo. Sin cuentas ni rastreo.
  */
 object UpdateChecker {
     const val MANIFEST_URL = "https://baterion.perezsystems.com/update.json"
 
+    /** Intervalo de comprobación del monitor (2.1.4): 5 minutos. */
+    const val MONITOR_CHECK_INTERVAL_MS = 5 * 60_000L
+    /** Reintento tras fallo/sin conexión/primer plano: 1 minuto. */
+    const val MONITOR_RETRY_MS = 60_000L
+
+    /**
+     * URL del manifiesto sin caché (2.1.4): parámetro de tiempo para que
+     * ningún intermediario (Cloudflare, proxy del operador) sirva un
+     * update.json viejo. Verificado 21 dic: Cloudflare responde
+     * cf-cache-status DYNAMIC sin Cache-Control, pero la app tampoco
+     * pedía sin caché; ahora ambas cosas quedan cerradas.
+     */
+    fun manifestUrl(nowMs: Long): String = "$MANIFEST_URL?t=$nowMs"
+
+    /** Texto de diagnóstico de la última comprobación (Ajustes). */
+    fun checkResultText(info: UpdateInfo?, installedVersionCode: Int): String =
+        when {
+            info == null -> "sin conexión o manifiesto ilegible"
+            isNewer(info, installedVersionCode) ->
+                "versión ${info.versionName} disponible"
+            else -> "sin actualización (última: ${info.versionName})"
+        }
+
     /** Devuelve la info del manifiesto o null si no se pudo leer/parsear. */
     fun fetch(): UpdateInfo? = try {
-        val conn = URL(MANIFEST_URL).openConnection() as HttpURLConnection
+        val conn = URL(manifestUrl(System.currentTimeMillis()))
+            .openConnection() as HttpURLConnection
         conn.connectTimeout = 6000
         conn.readTimeout = 6000
         conn.requestMethod = "GET"
+        conn.useCaches = false
         conn.setRequestProperty("Accept", "application/json")
+        conn.setRequestProperty("Cache-Control", "no-cache")
+        conn.setRequestProperty("Pragma", "no-cache")
         if (conn.responseCode != HttpURLConnection.HTTP_OK) {
             conn.disconnect(); null
         } else {
@@ -134,7 +161,7 @@ object UpdateChecker {
 
     /**
      * Decisión de la comprobación del monitor (2.1.2). El monitor ya corre
-     * cada minuto con su notificación permanente; cada ~30 minutos lee
+     * cada minuto con su notificación permanente; cada ~5 minutos lee
      * update.json y, si hay versión nueva y la app no está en primer plano,
      * notifica una vez por versión. Dentro de la app manda el banner
      * (DONE: no notificar ni consumir; el monitor reprograma a los pocos

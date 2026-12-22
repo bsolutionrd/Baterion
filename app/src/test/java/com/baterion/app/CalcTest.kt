@@ -320,6 +320,43 @@ class CalcTest {
     }
 
     @Test
+    fun updateImmediacyAndDiagnostic() {
+        // Regresión 2.1.4: verificación completa del aviso. El monitor
+        // comprueba cada 5 minutos y reintenta al minuto; el manifiesto
+        // se pide sin caché y el diagnóstico dice hora/resultado.
+        assertEquals(5 * 60_000L, UpdateChecker.MONITOR_CHECK_INTERVAL_MS)
+        assertEquals(60_000L, UpdateChecker.MONITOR_RETRY_MS)
+        assertEquals(
+            "https://baterion.perezsystems.com/update.json?t=12345",
+            UpdateChecker.manifestUrl(12345L)
+        )
+        fun info(code: Int, name: String) = UpdateChecker.parse(
+            "{\"versionCode\": $code, \"versionName\": \"$name\", " +
+                "\"url\": \"https://baterion.perezsystems.com/descargar.php\"}"
+        )!!
+        assertEquals(
+            "versión 2.1.4 disponible",
+            UpdateChecker.checkResultText(info(304, "2.1.4"), 303)
+        )
+        assertEquals(
+            "sin actualización (última: 2.1.4)",
+            UpdateChecker.checkResultText(info(304, "2.1.4"), 304)
+        )
+        assertEquals(
+            "sin conexión o manifiesto ilegible",
+            UpdateChecker.checkResultText(null, 303)
+        )
+        // Fuera de la app con la nueva versión: notifica; la misma ya
+        // avisada no se repite y una posterior sí.
+        val d = UpdateChecker::decideMonitorCheck
+        val notify = com.baterion.app.data.UpdateCheckDecision.NOTIFY
+        val done = com.baterion.app.data.UpdateCheckDecision.DONE
+        assertEquals(notify, d(info(304, "2.1.4"), 303, 303, true, false, true))
+        assertEquals(done, d(info(304, "2.1.4"), 303, 304, true, false, true))
+        assertEquals(notify, d(info(305, "2.1.5"), 304, 304, true, false, true))
+    }
+
+    @Test
     fun manifestDeclaresUninstallPermissionAndQueries() {
         // Regresión 2.0.3: sin REQUEST_DELETE_PACKAGES el desinstalador del
         // sistema se cierra en silencio (Android 9+) y el botón Desinstalar

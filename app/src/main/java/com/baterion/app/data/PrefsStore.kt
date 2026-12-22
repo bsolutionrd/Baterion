@@ -49,7 +49,11 @@ data class SessionState(
     val drainAlertEpisodeStart: Long = 0L,
     val drainAlertFiredAt: Long = 0L,
     /** Última versión ya avisada (banner o notificación): no repetir. */
-    val lastNotifiedUpdateCode: Int = 0
+    val lastNotifiedUpdateCode: Int = 0,
+    /** Diagnóstico (2.1.4): cuándo fue la última comprobación real de
+     *  update.json y qué salió, visible en Ajustes → Actualizaciones. */
+    val lastUpdateCheckAt: Long = 0L,
+    val lastUpdateCheckResult: String = ""
 )
 
 class PrefsStore(private val context: Context) {
@@ -172,6 +176,8 @@ class PrefsStore(private val context: Context) {
             p[S_DRAIN_ALERT_EPISODE] = n.drainAlertEpisodeStart
             p[S_DRAIN_ALERT_AT] = n.drainAlertFiredAt
             p[S_LAST_NOTIFIED_UPDATE] = n.lastNotifiedUpdateCode
+            p[S_LAST_UPDATE_CHECK_AT] = n.lastUpdateCheckAt
+            p[S_LAST_UPDATE_CHECK_RESULT] = n.lastUpdateCheckResult
         }
     }
 
@@ -204,7 +210,9 @@ class PrefsStore(private val context: Context) {
         morningNightEnd = p[S_MORNING_END] ?: 0L,
         drainAlertEpisodeStart = p[S_DRAIN_ALERT_EPISODE] ?: 0L,
         drainAlertFiredAt = p[S_DRAIN_ALERT_AT] ?: 0L,
-        lastNotifiedUpdateCode = p[S_LAST_NOTIFIED_UPDATE] ?: 0
+        lastNotifiedUpdateCode = p[S_LAST_NOTIFIED_UPDATE] ?: 0,
+        lastUpdateCheckAt = p[S_LAST_UPDATE_CHECK_AT] ?: 0L,
+        lastUpdateCheckResult = p[S_LAST_UPDATE_CHECK_RESULT] ?: ""
     )
 
     private companion object {
@@ -261,5 +269,7 @@ class PrefsStore(private val context: Context) {
         val S_DRAIN_ALERT_EPISODE = longPreferencesKey("s_drain_alert_episode")
         val S_DRAIN_ALERT_AT = longPreferencesKey("s_drain_alert_at")
         val S_LAST_NOTIFIED_UPDATE = intPreferencesKey("s_last_notified_update")
+        val S_LAST_UPDATE_CHECK_AT = longPreferencesKey("s_last_update_check_at")
+        val S_LAST_UPDATE_CHECK_RESULT = stringPreferencesKey("s_last_update_check_result")
     }
 }

@@ -102,7 +102,10 @@ data class UiState(
     val updateDownloadError: String? = null,
     val needsInstallPermission: Boolean = false,
     val downloadedApkPath: String? = null,
-    val installedVersionName: String = ""
+    val installedVersionName: String = "",
+    /** Diagnóstico de la última comprobación (2.1.4), para Ajustes. */
+    val lastUpdateCheckAt: Long = 0L,
+    val lastUpdateCheckResult: String = ""
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -135,14 +138,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         refresh()
         // Aviso automático dentro de la app: comprobación al abrir y luego
-        // cada 30 minutos mientras la app esté en primer plano, sin depender
+        // cada 5 minutos mientras la app esté en primer plano, sin depender
         // de deslizar. Fuera de la app avisa UpdateWorker con notificación.
         checkUpdate(manual = false)
         viewModelScope.launch {
             while (isActive) {
                 delay(60_000L)
                 if (BaterionApp.isForeground &&
-                    System.currentTimeMillis() - lastUpdateCheckAt >= 30 * 60_000L
+                    System.currentTimeMillis() - lastUpdateCheckAt >= 5 * 60_000L
                 ) {
                     checkUpdate(manual = false)
                 }
@@ -175,6 +178,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             val info = UpdateChecker.fetch()
+            // Diagnóstico para Ajustes (2.1.4), igual que monitor/worker.
+            runCatching {
+                repo.prefsStore.updateSession {
+                    it.copy(
+                        lastUpdateCheckAt = System.currentTimeMillis(),
+                        lastUpdateCheckResult =
+                            UpdateChecker.checkResultText(info, installedCode)
+                    )
+                }
+            }
             // Ver el banner NO marca la versión como avisada (2.0.10):
             // antes eso suprimía la notificación aunque el usuario no lo
             // hubiera visto o lo descartara sin actualizar. Solo el
@@ -600,6 +613,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { st ->
             st.copy(
                 prefs = prefs,
+                lastUpdateCheckAt = s.lastUpdateCheckAt,
+                lastUpdateCheckResult = s.lastUpdateCheckResult,
                 prediction = prediction,
                 typicalRatePerHour = typicalRate,
                 monthHealth = monthHealth,

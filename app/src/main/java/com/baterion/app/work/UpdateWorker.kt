@@ -17,9 +17,10 @@ import com.baterion.app.data.UpdateNotifier
 import java.util.concurrent.TimeUnit
 
 /**
- * Comprobación de actualizaciones en segundo plano cada ~2 horas, solo con
- * conexión, como respaldo del monitor (2.1.2), que comprueba cada
- * ~30 minutos sin depender de que Android/One UI ejecute WorkManager a
+ * Comprobación de actualizaciones en segundo plano cada ~15 minutos
+ * (mínimo de WorkManager), solo con conexión, como respaldo del monitor
+ * (2.1.4), que comprueba cada ~5 minutos sin depender de que
+ * Android/One UI ejecute WorkManager a
  * tiempo. Si hay una versión nueva y el usuario está fuera de la app, le
  * llega una notificación de «actualización disponible», una sola vez por
  * versión. La única conexión es leer update.json en la web oficial; no se
@@ -52,15 +53,15 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
         private const val SOON_NAME = "baterion-update-check-soon"
         private const val EXIT_NAME = "baterion-update-check-exit"
 
-        fun schedule(context: Context) {
+        fun schedule(context: Context, soon: Boolean = false) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             val periodic = PeriodicWorkRequestBuilder<UpdateWorker>(
-                2, TimeUnit.HOURS, 30, TimeUnit.MINUTES
+                15, TimeUnit.MINUTES, 5, TimeUnit.MINUTES
             ).setConstraints(constraints)
                 .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES
+                    BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES
                 )
                 .build()
             // UPDATE, no KEEP: al instalar una versión nueva de Baterion la
@@ -69,20 +70,22 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodic
             )
-            // Comprobación cercana tras abrir/actualizar/reiniciar: si el
-            // usuario sigue dentro de la app, el worker reintenta al salir.
-            val soon = OneTimeWorkRequestBuilder<UpdateWorker>()
+            // Comprobación cercana tras actualizar/reiniciar (no en cada
+            // arranque del proceso: BaterionApp.onCreate llamaba schedule()
+            // siempre y el REPLACE reiniciaba el retardo una y otra vez).
+            if (!soon) return
+            val soonWork = OneTimeWorkRequestBuilder<UpdateWorker>()
                 .setConstraints(constraints)
-                .setInitialDelay(5, TimeUnit.MINUTES)
+                .setInitialDelay(1, TimeUnit.MINUTES)
                 .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES
+                    BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES
                 )
                 .build()
             // REPLACE, no KEEP: con KEEP, una comprobación cercana vieja
             // (p. ej. en backoff de una versión anterior) impedía programar
-            // la nueva tras abrir/actualizar/reiniciar y el aviso no salía.
+            // la nueva tras actualizar/reiniciar y el aviso no salía.
             WorkManager.getInstance(context).enqueueUniqueWork(
-                SOON_NAME, ExistingWorkPolicy.REPLACE, soon
+                SOON_NAME, ExistingWorkPolicy.REPLACE, soonWork
             )
         }
 
@@ -101,9 +104,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) :
                 .build()
             val exit = OneTimeWorkRequestBuilder<UpdateWorker>()
                 .setConstraints(constraints)
-                .setInitialDelay(1, TimeUnit.MINUTES)
                 .setBackoffCriteria(
-                    BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES
+                    BackoffPolicy.LINEAR, 5, TimeUnit.MINUTES
                 )
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(

@@ -13,6 +13,7 @@ import com.baterion.app.data.Repository
 import com.baterion.app.service.MonitorService
 import com.baterion.app.widget.BaterionWidget
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 
 /** Registro horario de nivel: la curva del día no depende de abrir la app. */
 class LevelWorker(context: Context, params: WorkerParameters) :
@@ -45,9 +46,25 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
-            LevelWorker.schedule(context)
-            UpdateWorker.schedule(context)
-            MonitorService.startIfEnabled(context)
+            // goAsync (2.1.4): startIfEnabled lee preferencias en una
+            // corrutina; sin goAsync el proceso podía morir al volver de
+            // onReceive y el monitor no rearrancaba tras actualizar la
+            // app o reiniciar, dejando solo el worker diferible.
+            val pending = goAsync()
+            val appContext = context.applicationContext
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+                .launch {
+                    try {
+                        LevelWorker.schedule(appContext)
+                        UpdateWorker.schedule(appContext, soon = true)
+                        MonitorService.startIfEnabledNow(appContext)
+                    } catch (e: Exception) {
+                        // Sin permiso de servicio aún: al abrir la app se
+                        // arranca; el worker queda como respaldo.
+                    } finally {
+                        pending.finish()
+                    }
+                }
         }
     }
 }

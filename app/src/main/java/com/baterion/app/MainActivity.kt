@@ -123,6 +123,13 @@ class MainActivity : ComponentActivity() {
         BaterionApp.isForeground = true
     }
 
+    override fun onStop() {
+        // Red de seguridad (2.1.4): la bandera de primer plano nunca debe
+        // quedarse pegada en true bloqueando la notificación fuera.
+        BaterionApp.isForeground = false
+        super.onStop()
+    }
+
     override fun onPause() {
         BaterionApp.isForeground = false
         // Si vio el aviso dentro y sale sin actualizar ni «Ahora no»,

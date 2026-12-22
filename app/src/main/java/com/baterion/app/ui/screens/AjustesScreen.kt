@@ -589,12 +589,25 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 Spacer(Modifier.height(8.dp))
                 NoteText(msg)
             }
+            // Diagnóstico honesto (2.1.4): él mismo puede verificar que
+            // Baterion comprueba y cuándo fue la última vez.
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                if (state.lastUpdateCheckAt > 0L)
+                    "Última comprobación: " +
+                        java.text.SimpleDateFormat(
+                            "d MMM, h:mm a", java.util.Locale("es")
+                        ).format(java.util.Date(state.lastUpdateCheckAt)) +
+                        " · " + state.lastUpdateCheckResult + "."
+                else "Última comprobación: todavía ninguna en esta versión."
+            )
             Spacer(Modifier.height(8.dp))
             NoteText(
                 "Baterion comprueba si hay una versión nueva al abrir la app, " +
-                    "periódicamente mientras la usas, desde el monitor cada " +
-                    "unos 30 minutos para avisarte fuera de la app (con una " +
-                    "comprobación de respaldo cada unas 2 horas) y al salir " +
+                    "cada unos 5 minutos mientras la usas y desde el " +
+                    "monitor cada unos 5 minutos para avisarte fuera de " +
+                    "la app (con una comprobación de respaldo cada unos " +
+                    "15 minutos) y al salir " +
                     "si viste el aviso y no actualizaste, leyendo un archivo " +
                     "pequeño en la web " +
                     "oficial (baterion.perezsystems.com) y, si aceptas " +
