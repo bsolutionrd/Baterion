@@ -649,6 +649,61 @@ class CalcTest {
 
 
     @Test
+    fun sessionReconciliationAfterNightCharge() {
+        // Enchufado aunque Samsung pare de cargar en el límite: manda el
+        // enchufe, la sesión de uso no arranca hasta desconectar de verdad.
+        assertEquals(Calc.SessionTransition.PLUGGED_IN,
+            Calc.sessionTransition(false, true, 40, 41))
+        assertEquals(Calc.SessionTransition.NONE,
+            Calc.sessionTransition(true, true, 99, 100))
+        assertEquals(Calc.SessionTransition.UNPLUGGED,
+            Calc.sessionTransition(true, false, 100, 100))
+        // Carga nocturna completa con el monitor muerto: guardado con
+        // batería al 35% y al despertar con batería al 96%: ciclo perdido.
+        assertEquals(Calc.SessionTransition.MISSED_CHARGE_CYCLE,
+            Calc.sessionTransition(false, false, 35, 96))
+        // Desconexión con el monitor muerto: guardado enchufado, ahora no.
+        assertEquals(Calc.SessionTransition.UNPLUGGED,
+            Calc.sessionTransition(true, false, 80, 78))
+        // Sesión normal: bajando o ruido del medidor de 1-2 puntos, sin cambios.
+        assertEquals(Calc.SessionTransition.NONE,
+            Calc.sessionTransition(false, false, 60, 58))
+        assertEquals(Calc.SessionTransition.NONE,
+            Calc.sessionTransition(false, false, 60, 62))
+        assertEquals(Calc.SessionTransition.NONE,
+            Calc.sessionTransition(false, false, -1, 60))
+    }
+
+    @Test
+    fun damagedSessionRepairFromSamples() {
+        val hour = 3600_000L
+        val t0 = 1_700_000_000_000L
+        // Caso del usuario: «desconectado» a las 22:32 al 100%, meseta al
+        // 100% toda la noche enchufado y caída a 60% por la mañana.
+        val plateau = (1..10).map { t0 + it * hour to 100 } +
+            listOf(t0 + 11 * hour to 92, t0 + 12 * hour to 75)
+        assertEquals((t0 + 10 * hour) to 100,
+            Calc.sessionRepairStart(plateau, t0, 100, 60))
+        // Subida dentro de la sesión: carga no vista, inicio en el pico.
+        val rise = listOf(
+            t0 + hour to 50, t0 + 2 * hour to 45,
+            t0 + 5 * hour to 90, t0 + 6 * hour to 95,
+            t0 + 8 * hour to 80
+        )
+        assertEquals((t0 + 6 * hour) to 95,
+            Calc.sessionRepairStart(rise, t0, 55, 70))
+        // Sesión sana bajando: no se toca.
+        val healthy = (1..6).map { t0 + it * hour to (100 - it * 3) }
+        assertEquals(null, Calc.sessionRepairStart(healthy, t0, 100, 82))
+        // Meseta corta (uso normal al 100% un rato): no se toca.
+        val shortPlateau = listOf(t0 + hour to 100, t0 + 2 * hour to 99,
+            t0 + 3 * hour to 90)
+        assertEquals(null, Calc.sessionRepairStart(shortPlateau, t0, 100, 85))
+        // Sin muestras: nada inventado.
+        assertEquals(null, Calc.sessionRepairStart(emptyList(), t0, 100, 60))
+    }
+
+    @Test
     fun uninstallRefreshAndHonestMessage() {
         // Solo se afirma si el paquete ya no existe; cancelada = silencio.
         assertEquals("OKX desinstalada.", Calc.uninstallOutcomeMessage("OKX", false))

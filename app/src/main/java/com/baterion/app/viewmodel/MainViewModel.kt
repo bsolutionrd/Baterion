@@ -324,7 +324,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
                 set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
             }.timeInMillis
-            val since = if (!snap.charging && sessionCache.unplugTime > midnight)
+            val since = if (!snap.pluggedIn && sessionCache.unplugTime > midnight)
                 sessionCache.unplugTime else midnight
             val rawApps = if (access) UsageReader.readApps(ctx, since) else emptyList()
             val usedPct = (sessionCache.unplugLevel - snap.level).coerceAtLeast(1).toDouble()
@@ -511,7 +511,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
 
         // Sesión actual y tasas encendida/apagada desde las muestras de nivel.
-        val session = if (s.unplugTime > 0 && !snap.charging) {
+        val session = if (s.unplugTime > 0 && !snap.pluggedIn) {
             val points = samplesCache.filter { it.time >= s.unplugTime }
             var dropOn = 0.0; var dropOff = 0.0; var hoursOn = 0.0; var hoursOff = 0.0
             for (i in 1 until points.size) {
@@ -564,7 +564,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     .forEach { add(LevelPoint(it.time, it.level, it.screenOn, it.charging)) }
                 val now = System.currentTimeMillis()
                 if (last().time < now) {
-                    add(LevelPoint(now, snap.level, _state.value.screenOnNow, snap.charging))
+                    add(LevelPoint(now, snap.level, _state.value.screenOnNow, snap.pluggedIn))
                 }
             }
         } else emptyList()
@@ -573,7 +573,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val prediction = Calc.prediction(
             level = snap.level, unplugLevel = s.unplugLevel,
             unplugTime = s.unplugTime, now = System.currentTimeMillis(),
-            charging = snap.charging
+            charging = snap.pluggedIn
         )
         val typicalRate = Calc.typicalRatePerHour(uses.map { it.perHour })
             ?: prediction?.ratePerHour
@@ -597,7 +597,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val monthHealth = Calc.monthlyHealth(healthPoints)
 
         // Detector de cargador malo contra las cargas anteriores.
-        val currentChargeRate = if (snap.charging && s.chargeStartTime > 0L) {
+        val currentChargeRate = if (snap.pluggedIn && s.chargeStartTime > 0L) {
             val mins = (System.currentTimeMillis() - s.chargeStartTime) / 60000L
             val gained = snap.level - s.chargeStartLevel
             if (mins >= 15 && gained >= 1) gained / (mins / 60.0) else null

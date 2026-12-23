@@ -65,6 +65,8 @@ interface BaterionDao {
     @Insert suspend fun insertSample(s: LevelSample)
     @Query("SELECT * FROM level_samples WHERE time >= :since ORDER BY time ASC")
     fun samplesSince(since: Long): Flow<List<LevelSample>>
+    @Query("SELECT * FROM level_samples WHERE time >= :since ORDER BY time ASC")
+    suspend fun samplesSinceOnce(since: Long): List<LevelSample>
     @Query("DELETE FROM level_samples WHERE time < :before")
     suspend fun pruneSamples(before: Long)
 

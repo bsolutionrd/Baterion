@@ -281,7 +281,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         } else {
             BCard {
                 NoteText(
-                    if (state.battery.charging) {
+                    if (state.battery.pluggedIn) {
                         "El teléfono está cargando. Cuando lo desconectes, aquí verás " +
                             "el tiempo de pantalla, la gráfica de descarga y el consumo " +
                             "por hora de esa sesión."
@@ -848,10 +848,10 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                 when {
                     !prefs.monitorOn ->
                         "Activa el monitor antes de empezar: sin él no hay suma de corriente."
-                    state.battery.charging && state.battery.level >= 100 ->
+                    state.battery.pluggedIn && state.battery.level >= 100 ->
                         "Estás al 100%: desconecta el cargador y empieza a usar el " +
                             "teléfono con normalidad."
-                    state.battery.charging ->
+                    state.battery.pluggedIn ->
                         "Estás cargando. Espera a llegar al 100% y desconecta para empezar."
                     state.battery.level <= 15 ->
                         "Estás cerca del 10%: si venías desde el 100% con el monitor " +

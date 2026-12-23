@@ -6,6 +6,10 @@ import com.baterion.app.ui.theme.ThemeMode
 data class BatterySnapshot(
     val level: Int = 0,
     val charging: Boolean = false,
+    /** Enchufado a una fuente (EXTRA_PLUGGED != 0), aunque Samsung haya
+     *  parado de cargar al llegar al límite o al 100%: para las sesiones
+     *  manda el enchufe, no el estado de carga (2.1.6). */
+    val pluggedIn: Boolean = false,
     val plugged: String = "Con batería",
     val status: String = "Descargando",
     val health: String = "Buena",

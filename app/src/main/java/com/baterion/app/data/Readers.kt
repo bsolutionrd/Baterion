@@ -58,6 +58,7 @@ object BatteryReader {
             level = level,
             charging = statusCode == BatteryManager.BATTERY_STATUS_CHARGING ||
                 statusCode == BatteryManager.BATTERY_STATUS_FULL,
+            pluggedIn = pluggedCode != 0,
             plugged = when (pluggedCode) {
                 BatteryManager.BATTERY_PLUGGED_AC -> "Cargador de pared"
                 BatteryManager.BATTERY_PLUGGED_USB -> "USB"

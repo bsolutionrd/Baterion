@@ -44,7 +44,7 @@ class Repository(context: Context) {
     suspend fun recordSample(now: Long = System.currentTimeMillis()) {
         val snap = BatteryReader.read(appContext)
         dao.insertSample(
-            LevelSample(now, snap.level, BatteryReader.isScreenOn(appContext), snap.charging)
+            LevelSample(now, snap.level, BatteryReader.isScreenOn(appContext), snap.pluggedIn)
         )
         dao.pruneSamples(now - 30L * 24 * 3600_000L)
     }
@@ -72,8 +72,8 @@ class Repository(context: Context) {
         if (s.lastTickTime == 0L) {
             s = s.copy(
                 unplugTime = now, unplugLevel = snap.level,
-                lastTickTime = now, lastLevel = snap.level, charging = snap.charging,
-                chargeStartTime = if (snap.charging) now else 0L,
+                lastTickTime = now, lastLevel = snap.level, charging = snap.pluggedIn,
+                chargeStartTime = if (snap.pluggedIn) now else 0L,
                 chargeStartLevel = snap.level
             )
             prefsStore.updateSession { s }
@@ -84,7 +84,7 @@ class Repository(context: Context) {
         val elapsedSec = ((now - s.lastTickTime) / 1000L).coerceIn(0, 6 * 3600L)
         var screenOnSec = s.screenOnSec
         var screenOffSec = s.screenOffSec
-        if (!snap.charging) {
+        if (!snap.pluggedIn) {
             if (screenOn) screenOnSec += elapsedSec else screenOffSec += elapsedSec
         }
         // Pantalla encendida desde los eventos reales del sistema, si hay
@@ -92,8 +92,8 @@ class Repository(context: Context) {
         // Android retrasando el tick, reinicios) y da la misma cifra en la
         // notificación, Salud y Uso, porque todas leen esta sesión. Sin
         // acceso se queda el muestreo de arriba, como hasta ahora.
-        val closingUseSession = snap.charging && !s.charging
-        if ((!snap.charging || closingUseSession) && s.unplugTime > 0L) {
+        val closingUseSession = snap.pluggedIn && !s.charging
+        if ((!snap.pluggedIn || closingUseSession) && s.unplugTime > 0L) {
             UsageReader.screenOnSeconds(appContext, s.unplugTime, now, screenOn)?.let { exact ->
                 screenOnSec = exact
                 screenOffSec = ((now - s.unplugTime) / 1000L - exact).coerceAtLeast(0L)
@@ -101,7 +101,7 @@ class Repository(context: Context) {
         }
 
         // Ciclos contados por la app: 100% cargado en total = 1 ciclo.
-        if (snap.charging && snap.level > s.lastLevel && s.lastLevel >= 0) {
+        if (snap.pluggedIn && snap.level > s.lastLevel && s.lastLevel >= 0) {
             val gained = (snap.level - s.lastLevel) / 100.0
             prefsStore.update { p ->
                 p.copy(
@@ -114,7 +114,7 @@ class Repository(context: Context) {
         // Tiempo al 100% conectado, por día (formato "yyyy-MM-dd=segundos;...").
         var at100Start = s.timeAt100Start
         var at100Days = s.timeAt100ByDay
-        if (snap.charging && snap.level >= 100) {
+        if (snap.pluggedIn && snap.level >= 100) {
             if (at100Start == 0L) at100Start = now
         } else if (at100Start != 0L) {
             val secs = (now - at100Start) / 1000L
@@ -126,7 +126,7 @@ class Repository(context: Context) {
         // carga al 100% (Samsung muestra 100% antes de saturar y el contador
         // sigue subiendo) y se inserta al desconectar.
         var fullPeak = s.fullCounterPeakMah
-        if (snap.charging && snap.level >= 100) {
+        if (snap.pluggedIn && snap.level >= 100) {
             snap.chargeCounterMah?.let { mah -> if (mah > fullPeak) fullPeak = mah }
         }
 
@@ -140,9 +140,13 @@ class Repository(context: Context) {
         var chargeCounterStart = s.chargeCounterStartMah
         var alertLevel = s.chargeAlertFiredAt
 
-        if (snap.charging && !s.charging) {
+        val transition = Calc.sessionTransition(
+            savedPluggedIn = s.charging, nowPluggedIn = snap.pluggedIn,
+            lastLevel = s.lastLevel, level = snap.level
+        )
+        if (transition == Calc.SessionTransition.PLUGGED_IN) {
             // Empieza a cargar: cerrar sesión de uso si hubo una real.
-            if (unplugTime > 0 && now - unplugTime > 10 * 60000L) {
+            if (unplugTime > 0 && now - unplugTime > 10 * 60000L && snap.level <= unplugLevel) {
                 val used = unplugLevel - snap.level
                 val totalMin = (now - unplugTime) / 60000L
                 val screenMin = screenOnSec / 60
@@ -167,7 +171,7 @@ class Repository(context: Context) {
             fullPeak = if (snap.level >= 100) (snap.chargeCounterMah ?: 0) else 0
             screenOnSec = 0; screenOffSec = 0
         }
-        if (!snap.charging && s.charging) {
+        if (transition == Calc.SessionTransition.UNPLUGGED) {
             // Al desconectar se inserta la lectura firme del pico al 100%.
             if (fullPeak > 500) {
                 dao.insertReading(FullReadingEnt(time = now, mah = fullPeak))
@@ -196,7 +200,38 @@ class Repository(context: Context) {
             screenOnSec = 0; screenOffSec = 0
             chargeStart = 0L
         }
-        if (snap.charging) {
+        if (transition == Calc.SessionTransition.MISSED_CHARGE_CYCLE) {
+            // Carga completa con el monitor muerto: el nivel subió sin que
+            // viéramos el enchufe. La sesión de uso arranca en la detección
+            // con el nivel real; no se inventa historial de esa carga ni
+            // una hora de desconexión que no conocemos.
+            unplugTime = now
+            unplugLevel = snap.level
+            screenOnSec = 0; screenOffSec = 0
+            chargeStart = 0L
+            fullPeak = 0
+        }
+        if (transition == Calc.SessionTransition.NONE && !snap.pluggedIn &&
+            unplugTime > 0L
+        ) {
+            // Reparar una sesión ya dañada por el conteo viejo (enchufado
+            // manteniendo el tope contado como desconectado, o carga no
+            // vista) desde las muestras reales guardadas.
+            val samples = dao.samplesSinceOnce(unplugTime)
+                .map { it.time to it.level }
+            Calc.sessionRepairStart(samples, unplugTime, unplugLevel, snap.level)
+                ?.let { (start, level) ->
+                    unplugTime = start
+                    unplugLevel = level
+                    val exact = UsageReader.screenOnSeconds(
+                        appContext, start, now, screenOn
+                    )
+                    screenOnSec = exact ?: 0L
+                    screenOffSec = ((now - start) / 1000L - screenOnSec)
+                        .coerceAtLeast(0L)
+                }
+        }
+        if (snap.pluggedIn) {
             snap.watts?.let { if (it > chargeMaxW) chargeMaxW = it }
             if (snap.tempC > chargeMaxTemp) chargeMaxTemp = snap.tempC
         }
@@ -210,16 +245,19 @@ class Repository(context: Context) {
         var morningNightEnd = s.morningNightEnd
         var drainAlertEpisode = s.drainAlertEpisodeStart
         var drainAlertAt = s.drainAlertFiredAt
+        if (transition == Calc.SessionTransition.MISSED_CHARGE_CYCLE) {
+            nightStart = 0L
+        }
         val trackEpisode = prefs.nightDetectOn || prefs.morningSummaryOn ||
             prefs.abnormalDrainAlertOn
-        if (trackEpisode && !snap.charging && !screenOn) {
+        if (trackEpisode && !snap.pluggedIn && !screenOn) {
             if (nightStart == 0L) { nightStart = now; nightLevel = snap.level }
         } else if (nightStart != 0L) {
             val nightMin = (now - nightStart) / 60000L
             val hour = Calendar.getInstance().apply { timeInMillis = nightStart }
                 .get(Calendar.HOUR_OF_DAY)
             val isNight = hour >= 21 || hour < 6
-            if (nightMin >= 180 && isNight && !snap.charging) {
+            if (nightMin >= 180 && isNight && !snap.pluggedIn) {
                 val rate = Calc.perHour(nightLevel, snap.level, nightMin) ?: 0.0
                 if (prefs.nightDetectOn) {
                     dao.insertNight(
@@ -255,7 +293,7 @@ class Repository(context: Context) {
         // No es urgente (no despierta de noche); espera en la notificación
         // y en el reloj, con la app sospechosa etiquetada como estimación.
         if (Calc.shouldFireAbnormalDrain(
-                enabled = prefs.abnormalDrainAlertOn, charging = snap.charging,
+                enabled = prefs.abnormalDrainAlertOn, charging = snap.pluggedIn,
                 screenOn = screenOn, episodeStart = nightStart,
                 episodeStartLevel = nightLevel, level = snap.level, now = now,
                 lastFiredEpisodeStart = drainAlertEpisode, lastFiredAt = drainAlertAt
@@ -285,7 +323,7 @@ class Repository(context: Context) {
         // Alertas de carga y temperatura (una vez por carga / por episodio).
         var alertTemp = s.tempAlertFired
         if (Calc.shouldFireChargeLimit(
-                enabled = prefs.chargeAlertOn, charging = snap.charging,
+                enabled = prefs.chargeAlertOn, charging = snap.pluggedIn,
                 level = snap.level, limitPct = prefs.chargeAlertPct,
                 firedAtPct = alertLevel
             )
@@ -298,7 +336,7 @@ class Repository(context: Context) {
             )
             alertLevel = prefs.chargeAlertPct
         }
-        if (!snap.charging) alertLevel = -1
+        if (!snap.pluggedIn) alertLevel = -1
         if (prefs.tempAlertOn && snap.tempC >= prefs.tempAlertC && !alertTemp) {
             alerts += AlertEvent(
                 ID_TEMP,
@@ -313,7 +351,7 @@ class Repository(context: Context) {
             s.copy(
                 unplugTime = unplugTime, unplugLevel = unplugLevel,
                 screenOnSec = screenOnSec, screenOffSec = screenOffSec,
-                lastTickTime = now, lastLevel = snap.level, charging = snap.charging,
+                lastTickTime = now, lastLevel = snap.level, charging = snap.pluggedIn,
                 chargeStartTime = chargeStart, chargeStartLevel = chargeStartLevel,
                 chargeMaxWatts = chargeMaxW, chargeMaxTempC = chargeMaxTemp,
                 chargeCounterStartMah = chargeCounterStart,

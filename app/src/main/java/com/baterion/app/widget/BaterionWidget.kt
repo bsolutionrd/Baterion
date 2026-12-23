@@ -54,7 +54,7 @@ class BaterionWidget : AppWidgetProvider() {
                         snap.level, prefs.capacityMah
                     )?.let { Calc.healthPercent(it, prefs.capacityMah) }
 
-                val detail = if (snap.charging) {
+                val detail = if (snap.pluggedIn) {
                     "${snap.status} · ${snap.plugged} · ${Calc.fmt1(snap.tempC)} °C"
                 } else {
                     val used = (s.unplugLevel - snap.level).coerceAtLeast(0)

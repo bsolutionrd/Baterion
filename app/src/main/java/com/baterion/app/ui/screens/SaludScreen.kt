@@ -77,11 +77,15 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
             ) {
                 BatteryRing(
                     level = battery.level, size = 196.dp,
-                    stateLabel = if (battery.charging) "Cargando" else "Descargando"
+                    stateLabel = when {
+                        battery.charging -> "Cargando"
+                        battery.pluggedIn -> "Conectado"
+                        else -> "Descargando"
+                    }
                 )
                 Spacer(Modifier.height(14.dp))
                 val prediction = state.prediction
-                if (prediction != null && !battery.charging) {
+                if (prediction != null && !battery.pluggedIn) {
                     Row {
                         Text(
                             "¿A qué hora se me acaba? ", color = p.text, fontSize = 17.sp,
@@ -103,9 +107,10 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                         lineHeight = 19.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
-                } else if (battery.charging) {
+                } else if (battery.pluggedIn) {
                     Text(
-                        "Cargando ahora", color = p.text, fontSize = 17.sp,
+                        if (battery.charging) "Cargando ahora" else "Conectado ahora",
+                        color = p.text, fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
@@ -229,7 +234,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                 typicalRatePerHour = state.typicalRatePerHour
             )
             when {
-                battery.charging -> NoteText(
+                battery.pluggedIn -> NoteText(
                     "Estás cargando: la estimación supone que desconectas " +
                         "ahora con ${battery.level}%. Desconecta para verla " +
                         "con tu ritmo real."

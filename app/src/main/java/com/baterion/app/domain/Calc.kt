@@ -135,6 +135,72 @@ object Calc {
         )
     }
 
+    /** Qué pasó con la sesión entre el estado guardado y la lectura actual. */
+    enum class SessionTransition { NONE, PLUGGED_IN, UNPLUGGED, MISSED_CHARGE_CYCLE }
+
+    /**
+     * Reconciliación de sesiones (2.1.6). Manda el ENCHUFE (EXTRA_PLUGGED),
+     * no el estado de carga: Samsung pasa a «sin cargar» al llegar al
+     * límite de protección o al 100% aunque siga enchufado, y contar eso
+     * como desconexión dejaba la sesión de uso corriendo toda la noche.
+     * Si el monitor estuvo muerto durante una carga completa (guardado
+     * «con batería» y ahora también, pero el nivel subió ≥5 puntos sobre
+     * el último registrado, imposible descargando), hubo un ciclo de
+     * carga perdido: la sesión de uso se reinicia en la detección, sin
+     * inventar la hora exacta de desconexión.
+     */
+    fun sessionTransition(
+        savedPluggedIn: Boolean, nowPluggedIn: Boolean,
+        lastLevel: Int, level: Int
+    ): SessionTransition = when {
+        nowPluggedIn && !savedPluggedIn -> SessionTransition.PLUGGED_IN
+        !nowPluggedIn && savedPluggedIn -> SessionTransition.UNPLUGGED
+        !nowPluggedIn && !savedPluggedIn && lastLevel >= 0 &&
+            level - lastLevel >= 5 -> SessionTransition.MISSED_CHARGE_CYCLE
+        else -> SessionTransition.NONE
+    }
+
+    /**
+     * Reparación de una sesión de uso ya dañada (2.1.6), desde las muestras
+     * de nivel guardadas (hora, nivel). Devuelve el nuevo inicio
+     * (hora, nivel) o null si la sesión parece sana:
+     * - el nivel subió ≥5 puntos dentro de la sesión (hubo una carga que
+     *   no se vio): el inicio pasa a la última muestra en el pico;
+     * - el nivel se mantuvo en el nivel de desconexión ≥3 h sin bajar más
+     *   de 1 punto y luego cayó ≥5 (estaba enchufado manteniendo el tope,
+     *   p. ej. al 100% toda la noche, y la app lo contó como desconectado):
+     *   el inicio pasa a la última muestra en el tope.
+     * Es una aproximación honesta desde muestras reales, no una hora exacta.
+     */
+    fun sessionRepairStart(
+        samples: List<Pair<Long, Int>>, unplugTime: Long,
+        unplugLevel: Int, nowLevel: Int
+    ): Pair<Long, Int>? {
+        val inSession = samples.filter { it.first > unplugTime }
+        if (inSession.isEmpty()) return null
+        // Subida dentro de la sesión: carga no vista.
+        var trough = unplugLevel
+        var peakTime = 0L
+        var peakLevel = 0
+        for ((time, level) in inSession) {
+            if (level < trough) trough = level
+            if (level - trough >= 5 && level >= peakLevel) {
+                peakLevel = level; peakTime = time
+            }
+        }
+        if (peakTime > 0L && nowLevel <= peakLevel) return peakTime to peakLevel
+        // Meseta en el tope: enchufado manteniendo el nivel.
+        val plateau = inSession.takeWhile { it.second >= unplugLevel - 1 }
+        val lastPlateau = plateau.lastOrNull { it.second >= unplugLevel }
+        if (lastPlateau != null &&
+            lastPlateau.first - unplugTime >= 3L * 3600_000L &&
+            nowLevel <= unplugLevel - 5
+        ) {
+            return lastPlateau.first to unplugLevel
+        }
+        return null
+    }
+
     /**
      * Alerta de límite de carga: una vez por sesión de carga al llegar al
      * porcentaje elegido. Si el usuario sube el límite por encima del ya

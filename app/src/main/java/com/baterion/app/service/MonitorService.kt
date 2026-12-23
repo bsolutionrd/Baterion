@@ -72,7 +72,7 @@ class MonitorService : Service() {
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
                         val s = repo.prefsStore.session.first()
-                        val (title, text) = notificationText(snap.level, snap.charging, s)
+                        val (title, text) = notificationText(snap.level, snap.pluggedIn, snap.charging, s)
                         val nm = getSystemService(NotificationManager::class.java)
                         nm.notify(NOTIF_ID, notification(title, text, prefs.hideNotification))
                     } catch (e: Exception) {
@@ -121,13 +121,13 @@ class MonitorService : Service() {
     }
 
     private fun notificationText(
-        level: Int, charging: Boolean,
+        level: Int, pluggedIn: Boolean, charging: Boolean,
         s: com.baterion.app.data.SessionState
     ): Pair<String, String> {
-        if (charging) {
+        if (pluggedIn) {
             val mins = if (s.chargeStartTime > 0)
                 (System.currentTimeMillis() - s.chargeStartTime) / 60000L else 0
-            return "Cargando · $level%" to
+            return (if (charging) "Cargando · $level%" else "Conectado · $level%") to
                 "Desde ${s.chargeStartLevel}% hace ${Calc.fmtDuration(mins)}"
         }
         val sinceMin = if (s.unplugTime > 0)
