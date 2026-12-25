@@ -53,7 +53,12 @@ data class SessionState(
     /** Diagnóstico (2.1.4): cuándo fue la última comprobación real de
      *  update.json y qué salió, visible en Ajustes → Actualizaciones. */
     val lastUpdateCheckAt: Long = 0L,
-    val lastUpdateCheckResult: String = ""
+    val lastUpdateCheckResult: String = "",
+    /** Aviso de calor al cargar ya disparado en esta carga. */
+    val heatAlertFired: Boolean = false,
+    /** Apps nuevas ya avisadas por drenaje (paquetes separados por coma). */
+    val newAppAlertedPkgs: String = "",
+    val lastNewAppCheckAt: Long = 0L
 )
 
 class PrefsStore(private val context: Context) {
@@ -83,7 +88,15 @@ class PrefsStore(private val context: Context) {
             cyclesCounted = p[K_CYCLES] ?: 0.0,
             cyclesSince = p[K_CYCLES_SINCE] ?: 0L,
             language = p[K_LANGUAGE] ?: "Idioma del teléfono",
-            setupDone = p[K_SETUP] ?: false
+            setupDone = p[K_SETUP] ?: false,
+            pocketModeOn = p[K_POCKET] ?: false,
+            heatChargeAlertOn = p[K_HEAT_CHARGE] ?: true,
+            chargeLimitOn = p[K_LIMIT_ON] ?: false,
+            chargeLimitPct = (p[K_LIMIT_PCT] ?: 85).coerceIn(40, 100),
+            rechargeLevelPct = (p[K_RECHARGE_PCT] ?: 85).coerceIn(40, 100),
+            rechargeApplyAfterMax = p[K_RECHARGE_APPLY] ?: true,
+            passThroughOn = p[K_PASS_ON] ?: false,
+            passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100)
         )
     }
 
@@ -113,7 +126,15 @@ class PrefsStore(private val context: Context) {
                 cyclesCounted = p[K_CYCLES] ?: 0.0,
                 cyclesSince = p[K_CYCLES_SINCE] ?: 0L,
                 language = p[K_LANGUAGE] ?: "Idioma del teléfono",
-                setupDone = p[K_SETUP] ?: false
+                setupDone = p[K_SETUP] ?: false,
+                pocketModeOn = p[K_POCKET] ?: false,
+                heatChargeAlertOn = p[K_HEAT_CHARGE] ?: true,
+                chargeLimitOn = p[K_LIMIT_ON] ?: false,
+                chargeLimitPct = (p[K_LIMIT_PCT] ?: 85).coerceIn(40, 100),
+                rechargeLevelPct = (p[K_RECHARGE_PCT] ?: 85).coerceIn(40, 100),
+                rechargeApplyAfterMax = p[K_RECHARGE_APPLY] ?: true,
+                passThroughOn = p[K_PASS_ON] ?: false,
+                passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100)
             )
             val n = transform(current)
             p[K_THEME] = n.themeMode.name
@@ -139,6 +160,14 @@ class PrefsStore(private val context: Context) {
             p[K_CYCLES_SINCE] = n.cyclesSince
             p[K_LANGUAGE] = n.language
             p[K_SETUP] = n.setupDone
+            p[K_POCKET] = n.pocketModeOn
+            p[K_HEAT_CHARGE] = n.heatChargeAlertOn
+            p[K_LIMIT_ON] = n.chargeLimitOn
+            p[K_LIMIT_PCT] = n.chargeLimitPct.coerceIn(40, 100)
+            p[K_RECHARGE_PCT] = n.rechargeLevelPct.coerceIn(40, 100)
+            p[K_RECHARGE_APPLY] = n.rechargeApplyAfterMax
+            p[K_PASS_ON] = n.passThroughOn
+            p[K_PASS_PCT] = n.passThroughPct.coerceIn(20, 100)
         }
     }
 
@@ -178,6 +207,9 @@ class PrefsStore(private val context: Context) {
             p[S_LAST_NOTIFIED_UPDATE] = n.lastNotifiedUpdateCode
             p[S_LAST_UPDATE_CHECK_AT] = n.lastUpdateCheckAt
             p[S_LAST_UPDATE_CHECK_RESULT] = n.lastUpdateCheckResult
+            p[S_HEAT_FIRED] = n.heatAlertFired
+            p[S_NEW_APP_ALERTED] = n.newAppAlertedPkgs
+            p[S_NEW_APP_CHECK] = n.lastNewAppCheckAt
         }
     }
 
@@ -212,7 +244,10 @@ class PrefsStore(private val context: Context) {
         drainAlertFiredAt = p[S_DRAIN_ALERT_AT] ?: 0L,
         lastNotifiedUpdateCode = p[S_LAST_NOTIFIED_UPDATE] ?: 0,
         lastUpdateCheckAt = p[S_LAST_UPDATE_CHECK_AT] ?: 0L,
-        lastUpdateCheckResult = p[S_LAST_UPDATE_CHECK_RESULT] ?: ""
+        lastUpdateCheckResult = p[S_LAST_UPDATE_CHECK_RESULT] ?: "",
+        heatAlertFired = p[S_HEAT_FIRED] ?: false,
+        newAppAlertedPkgs = p[S_NEW_APP_ALERTED] ?: "",
+        lastNewAppCheckAt = p[S_NEW_APP_CHECK] ?: 0L
     )
 
     private companion object {
@@ -239,6 +274,14 @@ class PrefsStore(private val context: Context) {
         val K_CYCLES_SINCE = longPreferencesKey("cycles_since")
         val K_LANGUAGE = stringPreferencesKey("language")
         val K_SETUP = booleanPreferencesKey("setup_done")
+        val K_POCKET = booleanPreferencesKey("pocket_mode_on")
+        val K_HEAT_CHARGE = booleanPreferencesKey("heat_charge_alert_on")
+        val K_LIMIT_ON = booleanPreferencesKey("charge_limit_on")
+        val K_LIMIT_PCT = intPreferencesKey("charge_limit_pct")
+        val K_RECHARGE_PCT = intPreferencesKey("recharge_level_pct")
+        val K_RECHARGE_APPLY = booleanPreferencesKey("recharge_apply_after_max")
+        val K_PASS_ON = booleanPreferencesKey("pass_through_on")
+        val K_PASS_PCT = intPreferencesKey("pass_through_pct")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
@@ -271,5 +314,8 @@ class PrefsStore(private val context: Context) {
         val S_LAST_NOTIFIED_UPDATE = intPreferencesKey("s_last_notified_update")
         val S_LAST_UPDATE_CHECK_AT = longPreferencesKey("s_last_update_check_at")
         val S_LAST_UPDATE_CHECK_RESULT = stringPreferencesKey("s_last_update_check_result")
+        val S_HEAT_FIRED = booleanPreferencesKey("s_heat_alert_fired")
+        val S_NEW_APP_ALERTED = stringPreferencesKey("s_new_app_alerted")
+        val S_NEW_APP_CHECK = longPreferencesKey("s_new_app_check_at")
     }
 }

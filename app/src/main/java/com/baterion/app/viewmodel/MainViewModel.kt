@@ -5,6 +5,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.baterion.app.data.AppActions
 import com.baterion.app.data.BatteryReader
+import com.baterion.app.data.ChargeLimit
+import com.baterion.app.data.ChargeLimitState
 import com.baterion.app.data.Repository
 import com.baterion.app.data.SessionState
 import com.baterion.app.data.UpdateChecker
@@ -105,7 +107,13 @@ data class UiState(
     val installedVersionName: String = "",
     /** Diagnóstico de la última comprobación (2.1.4), para Ajustes. */
     val lastUpdateCheckAt: Long = 0L,
-    val lastUpdateCheckResult: String = ""
+    val lastUpdateCheckResult: String = "",
+    /** Sospechosa de la última noche (estimación por tiempo de uso). */
+    val nightSuspect: AppUsage? = null,
+    val chargeLimitState: ChargeLimitState = ChargeLimitState(),
+    val chargeLimitMessage: String? = null,
+    val chargeLimitBusy: Boolean = false,
+    val cyclesOutlook: Calc.CyclesOutlook? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -329,12 +337,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val rawApps = if (access) UsageReader.readApps(ctx, since) else emptyList()
             val usedPct = (sessionCache.unplugLevel - snap.level).coerceAtLeast(1).toDouble()
             val apps = Calc.estimateApps(rawApps, usedPct, prefsCache.capacityMah)
+            val lastNight = nightsCache.firstOrNull()
+            val suspect = if (access && lastNight != null) {
+                Calc.nightSuspect(UsageReader.readApps(ctx, lastNight.start))
+            } else null
             _state.update { st ->
                 st.copy(
                     battery = snap,
                     usageAccess = access,
                     apps = apps,
                     screenOnNow = screenOn,
+                    nightSuspect = suspect,
+                    chargeLimitState = ChargeLimit.read(ctx),
                     phone = BatteryReader.phoneInfo(ctx),
                     designCapacityMah = BatteryReader.designCapacityMah(ctx),
                     shizukuInstalled = UsageReader.shizukuInstalled(ctx),
@@ -631,6 +645,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 levelSeries = series,
                 sessionSeries = sessionSeries,
                 timeAt100Week = week,
+                cyclesOutlook = Calc.cyclesOutlook(
+                    health.realPercent, prefs.cyclesCounted,
+                    prefs.cyclesSince, System.currentTimeMillis()
+                ),
                 drainTest = DrainTestState(
                     running = s.drainTestStart > 0,
                     startTime = s.drainTestStart,
@@ -680,6 +698,106 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         editPrefs { it.copy(abnormalDrainAlertOn = on) }
     fun setAdvanced(on: Boolean) = editPrefs { it.copy(advancedOn = on) }
     fun setUpdateNotify(on: Boolean) = editPrefs { it.copy(updateNotifyOn = on) }
+    fun setPocketMode(on: Boolean) = editPrefs { it.copy(pocketModeOn = on) }
+    fun setHeatChargeAlert(on: Boolean) = editPrefs { it.copy(heatChargeAlertOn = on) }
+    fun setChargeLimitPrefs(
+        on: Boolean, limitPct: Int, rechargePct: Int, applyRecharge: Boolean,
+        passOn: Boolean, passPct: Int
+    ) = editPrefs {
+        val (limit, recharge, pass) =
+            Calc.validChargeThresholds(limitPct, rechargePct, passPct)
+        it.copy(
+            chargeLimitOn = on, chargeLimitPct = limit,
+            rechargeLevelPct = recharge, rechargeApplyAfterMax = applyRecharge,
+            passThroughOn = passOn, passThroughPct = pass,
+            // La alerta de límite suena en el límite elegido.
+            chargeAlertPct = if (on) limit else it.chargeAlertPct
+        )
+    }
+
+    /** Aplica el límite en el limitador de Samsung (vía Shizuku si falta
+     *  el permiso) y deja el resultado honesto en pantalla. */
+    fun applyChargeLimit() {
+        if (_state.value.chargeLimitBusy) return
+        _state.update { it.copy(chargeLimitBusy = true, chargeLimitMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val p = prefsCache
+            val msg = if (p.chargeLimitOn) {
+                ChargeLimit.apply(ctx, p.chargeLimitPct, p.rechargeLevelPct, p.rechargeApplyAfterMax)
+            } else {
+                ChargeLimit.disable(ctx)
+            }
+            var passMsg = ""
+            if (p.passThroughOn) {
+                val snap = BatteryReader.read(ctx)
+                val want = Calc.passThroughShouldEnable(
+                    true, snap.pluggedIn, snap.level, p.passThroughPct
+                )
+                if (ChargeLimit.hasPermission(ctx) || ChargeLimit.grantViaShizuku(ctx)) {
+                    val ok = ChargeLimit.putPassThrough(ctx, want)
+                    passMsg = if (ok) {
+                        if (want) " Modo de paso activo ahora (omitir batería)."
+                        else " Modo de paso listo: se activa al llegar a ${p.passThroughPct}% enchufado."
+                    } else " El modo de paso no se pudo confirmar en este modelo."
+                } else {
+                    passMsg = " El modo de paso necesita Shizuku autorizado."
+                }
+            }
+            _state.update {
+                it.copy(
+                    chargeLimitBusy = false,
+                    chargeLimitMessage = msg + passMsg,
+                    chargeLimitState = ChargeLimit.read(ctx)
+                )
+            }
+        }
+    }
+
+    fun disableChargeLimit() {
+        editPrefs { it.copy(chargeLimitOn = false, passThroughOn = false) }
+        if (_state.value.chargeLimitBusy) return
+        _state.update { it.copy(chargeLimitBusy = true, chargeLimitMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val msg = ChargeLimit.disable(ctx)
+            _state.update {
+                it.copy(
+                    chargeLimitBusy = false, chargeLimitMessage = msg,
+                    chargeLimitState = ChargeLimit.read(ctx)
+                )
+            }
+        }
+    }
+
+    /** Reporte mensual compartible en texto (2.2.0). */
+    fun shareMonthlyReport() {
+        val ctx = getApplication<Application>()
+        val st = _state.value
+        val monthAgo = System.currentTimeMillis() - 30L * 24 * 3600_000L
+        val nights = st.nightReports.filter { it.start >= monthAgo }
+        val avgNight = nights.map { it.perHour }.takeIf { it.isNotEmpty() }?.average()
+        val text = buildString {
+            appendLine("Reporte mensual Baterion")
+            appendLine("Salud real: ${st.health.realPercent?.let { Calc.fmt1(it) + "%" } ?: "sin datos"}")
+            appendLine(
+                "Drenaje nocturno promedio: " +
+                    (avgNight?.let { Calc.fmt1(it) + " %/h en ${nights.size} noches" }
+                        ?: "sin noches registradas este mes")
+            )
+            st.cyclesOutlook?.let {
+                appendLine("Ciclos contados: ${Calc.fmt1(it.cyclesCounted)}")
+            }
+            if (st.apps.isNotEmpty()) {
+                appendLine("Apps que más gastaron (estimación por tiempo de uso):")
+                st.apps.take(5).forEach {
+                    appendLine("· ${it.label}: ${Calc.fmt1(it.estPercent)}% estimado")
+                }
+            }
+            appendLine("Medido con Baterion · baterion.perezsystems.com")
+        }
+        AppActions.shareText(ctx, "Reporte mensual Baterion", text)
+    }
 
     /** «Ahora no» en el banner: no notificar esta versión fuera de la app.
      *  Una versión distinta posterior sí volverá a avisar. */

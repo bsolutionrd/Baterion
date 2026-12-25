@@ -34,6 +34,7 @@ import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SectionTitle
+import com.baterion.app.ui.components.WeekBars
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -446,6 +447,51 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                         "esta noche y mañana verás aquí el primer resumen."
                 )
             } else {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Historial de drenaje por noche (%/h)",
+                    color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                WeekBars(
+                    state.nightReports.take(14).reversed().map { report ->
+                        Calc.fmtDay(report.start).takeLast(2) to report.perHour.toFloat()
+                    }
+                )
+                NoteText(
+                    "Cada barra es una noche registrada: si tus ajustes " +
+                        "funcionan, las barras bajan noche a noche. Lo " +
+                        "normal en reposo es 0,3–0,5 %/h."
+                )
+                state.nightReports.firstOrNull()?.let { last ->
+                    DividerLine()
+                    Text(
+                        "¿Por qué bajó tanto anoche?",
+                        color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    val suspect = state.nightSuspect
+                    if (suspect != null) {
+                        InfoRow(
+                            "Sospechosa: ${suspect.label}",
+                            "${Calc.fmtDuration(suspect.bgMinutes)} en segundo plano"
+                        )
+                        NoteText(
+                            "Es la app con más tiempo en segundo plano desde " +
+                                "que empezó la noche (${last.fromLevel}% → " +
+                                "${last.toLevel}%, ${Calc.fmt1(last.perHour)} %/h). " +
+                                "Estimación basada en tiempo de uso, no " +
+                                "consumo exacto: Android no expone el gasto " +
+                                "real por app."
+                        )
+                    } else {
+                        NoteText(
+                            "Sin Acceso de uso no se puede señalar una app " +
+                                "sospechosa de anoche (${last.fromLevel}% → " +
+                                "${last.toLevel}%, ${Calc.fmt1(last.perHour)} %/h)."
+                        )
+                    }
+                }
                 state.nightReports.forEach { report ->
                     DividerLine()
                     val nightVerdict = Calc.drainVerdict(report.perHour)

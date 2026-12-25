@@ -46,6 +46,26 @@ class WakelockUserService() : IWakelockService.Stub() {
         System.exit(0)
     }
 
+    override fun runWhitelisted(command: String?): String {
+        val cmd = command?.trim() ?: return "ERROR"
+        val allowed = listOf(
+            Regex("^pm grant com\\.baterion\\.app android\\.permission\\.WRITE_SECURE_SETTINGS$"),
+            Regex("^settings put global (protect_battery|battery_protection_threshold|battery_protection_recharge_level) [0-9]{1,3}$"),
+            Regex("^settings put system pass_through [01]$"),
+            Regex("^settings get (global|system) (protect_battery|battery_protection_threshold|battery_protection_recharge_level|pass_through)$")
+        )
+        if (allowed.none { it.matches(cmd) }) return "ERROR:no permitido"
+        return try {
+            val process = ProcessBuilder("sh", "-c", cmd)
+                .redirectErrorStream(true).start()
+            val out = process.inputStream.bufferedReader().readText().trim()
+            val code = process.waitFor()
+            if (code == 0) out.ifEmpty { "OK" } else "ERROR:$code $out"
+        } catch (e: Exception) {
+            "ERROR:${e.message}"
+        }
+    }
+
     override fun wakelockDump(): String {
         val out = StringBuilder()
         out.append(runFiltered(arrayOf("dumpsys", "batterystats", "--charged")))
@@ -119,6 +139,39 @@ object WakelockReader {
         }
     }
 
+    /** Ejecuta un comando de la lista blanca vía Shizuku (2.2.0). */
+    suspend fun shell(context: Context, command: String): String {
+        if (state(context) != WakelockState.LISTO) return "ERROR:sin shizuku"
+        return withTimeoutOrNull(15_000L) { bindAndRun(context, command) }
+            ?: "ERROR:tiempo agotado"
+    }
+
+    private suspend fun bindAndRun(context: Context, command: String): String =
+        suspendCancellableCoroutine { cont ->
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(context.packageName, WakelockUserService::class.java.name)
+            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(2)
+            val connection = object : ServiceConnection {
+                override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                    val out = try {
+                        if (binder != null && binder.pingBinder()) {
+                            IWakelockService.Stub.asInterface(binder).runWhitelisted(command)
+                        } else "ERROR"
+                    } catch (e: Exception) { "ERROR:${e.message}" }
+                    try { Shizuku.unbindUserService(args, this, true) } catch (e: Exception) {}
+                    if (cont.isActive) cont.resume(out)
+                }
+                override fun onServiceDisconnected(name: ComponentName?) {
+                    if (cont.isActive) cont.resume("ERROR")
+                }
+            }
+            cont.invokeOnCancellation {
+                try { Shizuku.unbindUserService(args, connection, true) } catch (e: Exception) {}
+            }
+            try { Shizuku.bindUserService(args, connection) }
+            catch (e: Exception) { if (cont.isActive) cont.resume("ERROR") }
+        }
+
     /** Lee los wakelocks reales; nunca inventa si algo falta. */
     suspend fun read(context: Context): WakelockResult {
         val initial = state(context)
@@ -141,7 +194,7 @@ object WakelockReader {
                 .daemon(false)
                 .processNameSuffix("wakelocks")
                 .debuggable(false)
-                .version(1)
+                .version(2)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val dump = try {

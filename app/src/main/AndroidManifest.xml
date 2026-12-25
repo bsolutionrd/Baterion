@@ -26,6 +26,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- Limitar carga a tu gusto / modo de paso (2.2.0): escribir el
+         limitador integrado de Samsung. Android no lo concede a apps
+         normales: se concede una vez vía Shizuku (modo avanzado). -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Wakelocks reales opcionales vía Shizuku (sin root): solo si el
          usuario instala Shizuku, lo activa y autoriza a Baterion. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />

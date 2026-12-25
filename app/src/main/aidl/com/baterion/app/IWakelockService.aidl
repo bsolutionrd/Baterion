@@ -7,4 +7,8 @@ package com.baterion.app;
 interface IWakelockService {
     void destroy() = 16777114;
     String wakelockDump() = 1;
+    // Comando de una lista blanca cerrada (2.2.0): conceder a Baterion
+    // WRITE_SECURE_SETTINGS y escribir/leer las claves de protección de
+    // batería de Samsung y el modo de paso. Nada más se ejecuta.
+    String runWhitelisted(String command) = 2;
 }

@@ -851,6 +851,64 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         }
         Spacer(Modifier.height(14.dp))
 
+        // Ciclos reales, comparación, reloj y reporte mensual (2.2.0).
+        BCard {
+            Text("Ciclos y vida útil", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            val outlook = state.cyclesOutlook
+            if (outlook == null) {
+                NoteText(
+                    "Todavía no hay ciclos contados ni salud suficiente " +
+                        "para estimar. Cada 100% cargado en total cuenta " +
+                        "como 1 ciclo."
+                )
+            } else {
+                InfoRow("Ciclos contados por Baterion", Calc.fmt1(outlook.cyclesCounted))
+                outlook.cyclesPerDay?.let {
+                    InfoRow("Ritmo observado", "${Calc.fmt2(it)} ciclos/día")
+                }
+                InfoRow(
+                    "Bajaría del 80% de salud",
+                    outlook.below80At?.let { Calc.fmtDay(it) }
+                        ?: "sin ritmo suficiente aún"
+                )
+                NoteText(
+                    "Estimación según tu desgaste observado por ciclo y " +
+                        "tu ritmo de carga. Cambia si cambian tus hábitos; " +
+                        "no es una fecha garantizada."
+                )
+            }
+            DividerLine()
+            Text("Comparar con teléfonos iguales", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            val nightRate = state.nightReports.firstOrNull()?.perHour
+                ?: state.session?.drainOffPerHour
+            InfoRow(
+                "Tu drenaje en reposo",
+                nightRate?.let { "${Calc.fmt1(it)} %/h" } ?: "sin medición"
+            )
+            InfoRow("Rango normal conocido", "0,3–0,5 %/h")
+            InfoRow("Drenaje alto", "1,5 %/h o más")
+            NoteText(
+                "Comparación contra rangos normales conocidos. La " +
+                    "comparación real con otros teléfonos iguales " +
+                    "requiere una comunidad/servidor que aún no está " +
+                    "activo: no se muestran promedios inventados."
+            )
+            DividerLine()
+            Text("Reloj", color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            NoteText(
+                "Android no deja leer la batería de tu reloj desde el " +
+                    "teléfono sin una app compañera instalada en el reloj. " +
+                    "Las alertas de Baterion sí llegan al reloj; el nivel " +
+                    "del reloj no se muestra porque sería inventado."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Compartir reporte mensual") { vm.shareMonthlyReport() }
+        }
+        Spacer(Modifier.height(14.dp))
+
         // 10. Capacidad original
         BCard {
             Text("Capacidad original", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)

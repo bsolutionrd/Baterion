@@ -24,7 +24,11 @@ import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
 import com.baterion.app.ui.components.NoteText
+import com.baterion.app.ui.components.PrimaryButton
 import com.baterion.app.ui.components.ProgressBar
+import com.baterion.app.ui.components.SecondaryButton
+import com.baterion.app.ui.components.SliderRow
+import com.baterion.app.ui.components.ToggleRow
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.SimpleLineChart
@@ -152,11 +156,173 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                 )
             }
 
+            if (battery.pluggedIn) {
+                val target = if (state.prefs.chargeLimitOn)
+                    state.prefs.chargeLimitPct else 100
+                val eta = Calc.chargeEtaMinutes(
+                    level = battery.level, targetPct = target,
+                    currentRatePerHour = state.charger?.currentRatePerHour,
+                    watts = battery.watts, voltageV = battery.voltageV,
+                    capacityMah = state.prefs.capacityMah,
+                    typicalRatePerHour = state.charger?.medianRatePerHour
+                )
+                DividerLine()
+                InfoRow(
+                    "Tiempo estimado hasta el $target%",
+                    eta?.let { Calc.fmtDuration(it) } ?: "sin datos aún"
+                )
+                NoteText(
+                    "Según la potencia de este cargador ahora y tu " +
+                        "historial de cargas en este teléfono. Estimación: " +
+                        "la potencia baja cerca del objetivo."
+                )
+            }
             Spacer(Modifier.height(8.dp))
             NoteText(
                 "Es una estimación a ritmo constante: en la práctica cambia " +
                     "según el uso, el brillo, la señal y la temperatura. Al " +
                     "cargar, la potencia baja después del 50% y cerca del 100%."
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+
+        // Limitar carga a tu gusto + modo de paso (2.2.0).
+        SectionTitle("Limitar carga a tu gusto")
+        BCard {
+            val prefs = state.prefs
+            val sys = state.chargeLimitState
+            NoteText(
+                "Usa el limitador integrado de Samsung: tú eliges dónde " +
+                    "para de cargar, no solo 80/85/90/95%. Necesita el modo " +
+                    "avanzado Shizuku una vez para conceder el permiso; " +
+                    "sin eso, Baterion solo puede avisarte al llegar."
+            )
+            Spacer(Modifier.height(8.dp))
+            InfoRow(
+                "Protección de Samsung ahora",
+                when (sys.protectBattery) {
+                    null -> "No detectada en este teléfono"
+                    0 -> "Apagada"
+                    1 -> "Máxima" + (sys.threshold?.let { " · $it%" } ?: "")
+                    else -> "Modo ${sys.protectBattery}" +
+                        (sys.threshold?.let { " · $it%" } ?: "")
+                }
+            )
+            InfoRow(
+                "Permiso para escribir el límite",
+                if (sys.hasPermission) "Concedido" else "Sin conceder (vía Shizuku)"
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Limitar carga",
+                detail = "Activa el limitador de Samsung con tu porcentaje.",
+                checked = prefs.chargeLimitOn,
+                onChange = { on ->
+                    vm.setChargeLimitPrefs(
+                        on, prefs.chargeLimitPct, prefs.rechargeLevelPct,
+                        prefs.rechargeApplyAfterMax, prefs.passThroughOn,
+                        prefs.passThroughPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Carga máxima",
+                detail = "Activa el limitador integrado al alcanzar este umbral.",
+                value = prefs.chargeLimitPct.toFloat(),
+                range = 40f..100f,
+                valueLabel = "${prefs.chargeLimitPct}%",
+                onChange = {
+                    vm.setChargeLimitPrefs(
+                        prefs.chargeLimitOn, it.roundToInt(), prefs.rechargeLevelPct,
+                        prefs.rechargeApplyAfterMax, prefs.passThroughOn,
+                        prefs.passThroughPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Nivel de recarga",
+                detail = "Esperar a que baje de este nivel para reanudar la carga.",
+                value = prefs.rechargeLevelPct.toFloat(),
+                range = 40f..100f,
+                valueLabel = "${prefs.rechargeLevelPct}%",
+                onChange = {
+                    vm.setChargeLimitPrefs(
+                        prefs.chargeLimitOn, prefs.chargeLimitPct, it.roundToInt(),
+                        prefs.rechargeApplyAfterMax, prefs.passThroughOn,
+                        prefs.passThroughPct
+                    )
+                }
+            )
+            ToggleRow(
+                title = "Aplicar umbral de recarga tras alcanzar el máximo",
+                detail = null,
+                checked = prefs.rechargeApplyAfterMax,
+                onChange = { on ->
+                    vm.setChargeLimitPrefs(
+                        prefs.chargeLimitOn, prefs.chargeLimitPct,
+                        prefs.rechargeLevelPct, on, prefs.passThroughOn,
+                        prefs.passThroughPct
+                    )
+                }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Modo de paso (omitir batería)",
+                detail = "Evita la batería cuando esté conectado a una " +
+                    "fuente programable (25 W o superior) y la carga no " +
+                    "sea inferior al umbral: el teléfono se alimenta del " +
+                    "cargador. Solo en modelos que lo soportan.",
+                checked = prefs.passThroughOn,
+                onChange = { on ->
+                    vm.setChargeLimitPrefs(
+                        prefs.chargeLimitOn, prefs.chargeLimitPct,
+                        prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax,
+                        on, prefs.passThroughPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Umbral del modo de paso",
+                detail = "Se activa al llegar a este nivel enchufado.",
+                value = prefs.passThroughPct.toFloat(),
+                range = 20f..100f,
+                valueLabel = "${prefs.passThroughPct}%",
+                onChange = {
+                    vm.setChargeLimitPrefs(
+                        prefs.chargeLimitOn, prefs.chargeLimitPct,
+                        prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax,
+                        prefs.passThroughOn, it.roundToInt()
+                    )
+                }
+            )
+            InfoRow(
+                "Modo de paso ahora",
+                when (sys.passThrough) {
+                    1 -> "Activo"
+                    0 -> "Inactivo"
+                    else -> "Sin dato en este teléfono"
+                }
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton(
+                if (state.chargeLimitBusy) "Aplicando…" else "Aplicar límite",
+                enabled = !state.chargeLimitBusy
+            ) { vm.applyChargeLimit() }
+            Spacer(Modifier.height(8.dp))
+            SecondaryButton("Desactivar límite y volver a Samsung normal") {
+                vm.disableChargeLimit()
+            }
+            state.chargeLimitMessage?.let {
+                Spacer(Modifier.height(10.dp))
+                NoteText(it)
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Si Shizuku no está activo o no autorizaste a Baterion, " +
+                    "actívalo en Ajustes → Modo avanzado y vuelve aquí. " +
+                    "La alerta de límite te avisará al llegar al " +
+                    "porcentaje elegido."
             )
         }
         Spacer(Modifier.height(14.dp))

@@ -656,4 +656,95 @@ object Calc {
     /** Quita de una lista el paquete desinstalado, al instante. */
     fun <T> withoutPackage(list: List<T>, pkg: String, packageOf: (T) -> String): List<T> =
         list.filter { packageOf(it) != pkg }
+
+    // ---- 2.2.0: límite de carga, calor, bolsillo, ciclos, ETA ----
+
+    /** Umbrales válidos del limitador: carga máxima y recarga 40–100
+     *  (la recarga nunca por encima del máximo) y modo de paso 20–100. */
+    fun validChargeThresholds(limitPct: Int, rechargePct: Int, passPct: Int): Triple<Int, Int, Int> {
+        val limit = limitPct.coerceIn(40, 100)
+        val recharge = rechargePct.coerceIn(40, limit)
+        val pass = passPct.coerceIn(20, 100)
+        return Triple(limit, recharge, pass)
+    }
+
+    /** Modo de paso: solo enchufado y al llegar al umbral elegido. */
+    fun passThroughShouldEnable(enabled: Boolean, pluggedIn: Boolean, level: Int, thresholdPct: Int): Boolean =
+        enabled && pluggedIn && level >= thresholdPct.coerceIn(20, 100)
+
+    /** Aviso de calor al cargar: >40 °C, una vez por carga. */
+    fun shouldFireHeatCharge(enabled: Boolean, pluggedIn: Boolean, tempC: Double, alreadyFired: Boolean): Boolean =
+        enabled && pluggedIn && tempC > 40.0 && !alreadyFired
+
+    /** Modo bolsillo: pantalla encendida y proximidad tapada sostenido
+     *  60 s, sin repetir en 30 min. */
+    fun pocketShouldAlert(
+        enabled: Boolean, screenOn: Boolean, proximityNear: Boolean,
+        nearSince: Long, now: Long, lastFiredAt: Long
+    ): Boolean = enabled && screenOn && proximityNear && nearSince > 0L &&
+        now - nearSince >= 60_000L && now - lastFiredAt >= 30L * 60_000L
+
+    /** App nueva drenando: instalada hace ≤3 días y mucho tiempo en
+     *  segundo plano para lo poco que lleva (estimación por tiempo). */
+    fun newAppDraining(installedAt: Long, now: Long, bgMinutes: Long): Boolean {
+        if (installedAt <= 0L || installedAt > now) return false
+        val ageHours = (now - installedAt) / 3600000.0
+        return ageHours <= 72.0 && bgMinutes >= 120L
+    }
+
+    /** Tiempo estimado para llegar al objetivo al conectar: ritmo real
+     *  de esta carga si existe; si no, vatios actuales contra capacidad;
+     *  si no, ritmo típico del historial. Null = sin datos, no inventar. */
+    fun chargeEtaMinutes(
+        level: Int, targetPct: Int, currentRatePerHour: Double?,
+        watts: Double?, voltageV: Double, capacityMah: Int,
+        typicalRatePerHour: Double?
+    ): Long? {
+        val missing = targetPct - level
+        if (missing <= 0) return 0L
+        val rate = when {
+            currentRatePerHour != null && currentRatePerHour > 1.0 -> currentRatePerHour
+            watts != null && watts > 0.5 && voltageV > 0 && capacityMah > 0 ->
+                // mAh/h que entran ≈ W/V·1000, con eficiencia prudente 85%.
+                (watts / voltageV * 1000.0 * 0.85) / capacityMah * 100.0
+            typicalRatePerHour != null && typicalRatePerHour > 1.0 -> typicalRatePerHour
+            else -> return null
+        }
+        if (rate <= 0) return null
+        return kotlin.math.round(missing / rate * 60.0).toLong().coerceAtLeast(1L)
+    }
+
+    data class CyclesOutlook(
+        val cyclesCounted: Double,
+        val healthNow: Double,
+        /** Fecha estimada (epoch ms) de bajar del 80%; null sin ritmo. */
+        val below80At: Long?,
+        val cyclesPerDay: Double?
+    )
+
+    /** Ciclos reales contados y fecha estimada de bajar del 80% según el
+     *  desgaste observado por ciclo y los ciclos por día. Estimación:
+     *  sin ciclos o sin desgaste medible no se inventa fecha. */
+    fun cyclesOutlook(
+        healthPercent: Double?, cyclesCounted: Double,
+        cyclesSince: Long, now: Long
+    ): CyclesOutlook? {
+        if (healthPercent == null || cyclesCounted <= 0.0) return null
+        val days = if (cyclesSince > 0L) (now - cyclesSince) / 86400000.0 else 0.0
+        val perDay = if (days >= 7.0) cyclesCounted / days else null
+        val wearPerCycle = (100.0 - healthPercent) / cyclesCounted
+        val below80At = when {
+            healthPercent <= 80.0 -> now
+            perDay == null || perDay <= 0 || wearPerCycle <= 0 -> null
+            else -> {
+                val cyclesLeft = (healthPercent - 80.0) / wearPerCycle
+                now + (cyclesLeft / perDay * 86400000.0).toLong()
+            }
+        }
+        return CyclesOutlook(cyclesCounted, healthPercent, below80At, perDay)
+    }
+
+    /** Sospechosa de la noche: mayor tiempo en segundo plano. */
+    fun nightSuspect(apps: List<AppUsage>): AppUsage? =
+        apps.filter { it.bgMinutes > 0 }.maxByOrNull { it.bgMinutes }
 }

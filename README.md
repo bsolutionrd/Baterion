@@ -137,8 +137,18 @@ teléfono:
   comprobar si hay una versión nueva en la web oficial y descargar la
   actualización que aceptes. Tus datos no salen del teléfono.
 - El **modo avanzado es opcional**: con Shizuku activo y autorizado se leen
-  los wakelocks reales de `dumpsys`, sin root. Sin Shizuku, la app lo dice
-  claramente y no inventa datos.
+  los wakelocks reales de `dumpsys`, sin root, y se puede **limitar la carga
+  a tu gusto** (40–100%) y usar el **modo de paso (omitir batería)**
+  escribiendo el limitador integrado de Samsung, con lectura de vuelta para
+  confirmar. Sin Shizuku, la app lo dice claramente, solo avisa al llegar al
+  límite y no inventa datos.
+- Historial de drenaje por noche, sospechosa de anoche (estimación por
+  tiempo de uso), alerta de app nueva drenando, tiempo estimado hasta tu
+  límite según tu cargador, modo bolsillo, aviso de calor al cargar,
+  ciclos con fecha estimada de bajar del 80% y reporte mensual
+  compartible. La comparación con teléfonos iguales es contra rangos
+  normales conocidos: no hay servidor ni promedios inventados, y el nivel
+  del reloj no se muestra porque Android no lo deja leer sin app compañera.
 
 ## Compilar desde el código
 

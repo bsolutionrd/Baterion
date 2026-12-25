@@ -322,19 +322,24 @@ class Repository(context: Context) {
 
         // Alertas de carga y temperatura (una vez por carga / por episodio).
         var alertTemp = s.tempAlertFired
+        // Con el límite a tu gusto activo, la alerta suena al llegar a
+        // ese límite elegido; si no, al porcentaje de la alerta de siempre.
+        val effectiveLimitPct = if (prefs.chargeLimitOn) prefs.chargeLimitPct
+            else prefs.chargeAlertPct
         if (Calc.shouldFireChargeLimit(
-                enabled = prefs.chargeAlertOn, charging = snap.pluggedIn,
-                level = snap.level, limitPct = prefs.chargeAlertPct,
+                enabled = prefs.chargeAlertOn || prefs.chargeLimitOn,
+                charging = snap.pluggedIn,
+                level = snap.level, limitPct = effectiveLimitPct,
                 firedAtPct = alertLevel
             )
         ) {
             alerts += AlertEvent(
                 ID_CHARGE_LIMIT,
-                "Batería al ${prefs.chargeAlertPct}%",
-                "Ya puedes desconectarlo. Parar en el ${prefs.chargeAlertPct}% " +
+                "Batería al $effectiveLimitPct%",
+                "Ya puedes desconectarlo. Parar en el $effectiveLimitPct% " +
                     "es mejor para la batería."
             )
-            alertLevel = prefs.chargeAlertPct
+            alertLevel = effectiveLimitPct
         }
         if (!snap.pluggedIn) alertLevel = -1
         if (prefs.tempAlertOn && snap.tempC >= prefs.tempAlertC && !alertTemp) {
@@ -346,6 +351,70 @@ class Repository(context: Context) {
             alertTemp = true
         }
         if (snap.tempC < prefs.tempAlertC - 2) alertTemp = false
+
+        // Aviso de calor al cargar (>40 °C), una vez por carga (2.2.0).
+        var heatFired = s.heatAlertFired
+        if (Calc.shouldFireHeatCharge(
+                prefs.heatChargeAlertOn, snap.pluggedIn, snap.tempC, heatFired
+            )
+        ) {
+            alerts += AlertEvent(
+                ID_HEAT_CHARGE,
+                "Cargando caliente: ${Calc.fmt1(snap.tempC)} °C",
+                "Pasó de 40 °C cargando. Quita el cover, aléjalo del sol " +
+                    "o prueba otro cargador/cable: el calor envejece la batería."
+            )
+            heatFired = true
+        }
+        if (!snap.pluggedIn) heatFired = false
+
+        // Modo de paso (omitir batería): al llegar al umbral enchufado se
+        // activa pass_through; por debajo o al desenchufar se apaga. Solo
+        // si el permiso ya está concedido; sin él no se promete nada.
+        if (prefs.passThroughOn || ChargeLimit.read(appContext).passThrough == 1) {
+            val want = Calc.passThroughShouldEnable(
+                prefs.passThroughOn, snap.pluggedIn, snap.level, prefs.passThroughPct
+            )
+            val current = ChargeLimit.read(appContext).passThrough
+            if (ChargeLimit.hasPermission(appContext) &&
+                ((want && current != 1) || (!want && current == 1))
+            ) {
+                ChargeLimit.putPassThrough(appContext, want)
+            }
+        }
+
+        // Alerta de app nueva drenando: instalada hace ≤3 días con mucho
+        // tiempo en segundo plano. Revisión como mucho cada 6 h y aviso
+        // una sola vez por app.
+        var newAppAlerted = s.newAppAlertedPkgs
+        var lastNewAppCheck = s.lastNewAppCheckAt
+        if (now - lastNewAppCheck >= 6L * 3600_000L &&
+            UsageReader.hasAccess(appContext)
+        ) {
+            lastNewAppCheck = now
+            val alerted = newAppAlerted.split(",").filter { it.isNotEmpty() }.toMutableSet()
+            val pm = appContext.packageManager
+            val recent = UsageReader.readApps(appContext, now - 3L * 24 * 3600_000L)
+            for (app in recent) {
+                if (app.packageName in alerted || app.systemApp) continue
+                val installedAt = try {
+                    pm.getPackageInfo(app.packageName, 0).firstInstallTime
+                } catch (e: Exception) { 0L }
+                if (Calc.newAppDraining(installedAt, now, app.bgMinutes)) {
+                    alerts += AlertEvent(
+                        ID_NEW_APP,
+                        "App nueva gastando en segundo plano: ${app.label}",
+                        "La instalaste hace poco y ya acumula " +
+                            "${Calc.fmtDuration(app.bgMinutes)} en segundo plano " +
+                            "(estimación basada en tiempo de uso). Si no la " +
+                            "necesitas activa, suspéndela o desinstálala desde Uso.",
+                        urgent = false
+                    )
+                    alerted += app.packageName
+                }
+            }
+            newAppAlerted = alerted.joinToString(",")
+        }
 
         prefsStore.updateSession {
             s.copy(
@@ -363,7 +432,10 @@ class Repository(context: Context) {
                 morningSummaryPending = morningPending,
                 morningNightEnd = morningNightEnd,
                 drainAlertEpisodeStart = drainAlertEpisode,
-                drainAlertFiredAt = drainAlertAt
+                drainAlertFiredAt = drainAlertAt,
+                heatAlertFired = heatFired,
+                newAppAlertedPkgs = newAppAlerted,
+                lastNewAppCheckAt = lastNewAppCheck
             )
         }
         return alerts
@@ -383,6 +455,9 @@ class Repository(context: Context) {
         const val ID_TEMP = 2002
         const val ID_MORNING = 2003
         const val ID_ABNORMAL_DRAIN = 2004
+        const val ID_HEAT_CHARGE = 2005
+        const val ID_NEW_APP = 2006
+        const val ID_POCKET = 2007
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

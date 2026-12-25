@@ -8,7 +8,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.baterion.app.BaterionApp
 import com.baterion.app.MainActivity
@@ -42,6 +47,13 @@ class MonitorService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + Job())
     private var loop: Job? = null
 
+    // Modo bolsillo (2.2.0): sensor de proximidad solo si el interruptor
+    // está encendido; es de bajo consumo y se desregistra al apagarlo.
+    private var pocketListener: SensorEventListener? = null
+    @Volatile private var pocketNearSince: Long = 0L
+    @Volatile private var pocketLastFiredAt: Long = 0L
+    @Volatile private var pocketEnabled: Boolean = false
+
     /** Próxima comprobación de actualización del monitor (2.1.2).
      *  0 = en el primer tick tras arrancar el monitor. */
     @Volatile
@@ -59,6 +71,8 @@ class MonitorService : Service() {
                 while (isActive) {
                     try {
                         val prefs = repo.prefsStore.prefs.first()
+                        pocketEnabled = prefs.pocketModeOn
+                        syncPocketSensor(prefs.pocketModeOn)
                         if (!prefs.monitorOn) {
                             stopSelf()
                             break
@@ -115,8 +129,52 @@ class MonitorService : Service() {
         }
     }
 
+    private fun syncPocketSensor(enabled: Boolean) {
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        if (!enabled) {
+            pocketListener?.let { sm.unregisterListener(it) }
+            pocketListener = null
+            pocketNearSince = 0L
+            return
+        }
+        if (pocketListener != null) return
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                val value = event?.values?.firstOrNull() ?: return
+                val near = value < sensor.maximumRange
+                val now = System.currentTimeMillis()
+                if (!near) { pocketNearSince = 0L; return }
+                if (pocketNearSince == 0L) pocketNearSince = now
+                val pm = getSystemService(PowerManager::class.java)
+                val screenOn = pm?.isInteractive == true
+                if (Calc.pocketShouldAlert(
+                        pocketEnabled, screenOn, true,
+                        pocketNearSince, now, pocketLastFiredAt
+                    )
+                ) {
+                    pocketLastFiredAt = now
+                    AlertNotifier.show(
+                        this@MonitorService,
+                        com.baterion.app.data.AlertEvent(
+                            Repository.ID_POCKET,
+                            "Pantalla encendida en el bolsillo",
+                            "Lleva más de un minuto encendida y tapada: eso " +
+                                "drena sin que lo notes. Bloquea el teléfono " +
+                                "antes de guardarlo."
+                        )
+                    )
+                }
+            }
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        pocketListener = listener
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+    }
+
     override fun onDestroy() {
         loop?.cancel()
+        syncPocketSensor(false)
         super.onDestroy()
     }
 

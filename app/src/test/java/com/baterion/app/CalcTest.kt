@@ -374,6 +374,7 @@ class CalcTest {
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"))
         // Alerta de límite con vibración en teléfono y reloj (2.0.5).
         assertTrue(manifest.contains("android.permission.VIBRATE"))
+        assertTrue(manifest.contains("android.permission.WRITE_SECURE_SETTINGS"))
         // Comprobación del monitor solo con conexión (2.1.2).
         assertTrue(manifest.contains(
             "android.permission.ACCESS_NETWORK_STATE"))
@@ -713,5 +714,56 @@ class CalcTest {
         assertEquals(listOf("com.binance" to 2),
             Calc.withoutPackage(list, "com.okx") { it.first })
         assertEquals(list, Calc.withoutPackage(list, "com.otra") { it.first })
+    }
+
+    @Test
+    fun chargeLimitThresholdsAndPassThrough() {
+        assertEquals(Triple(85, 80, 85), Calc.validChargeThresholds(85, 80, 85))
+        // Recarga nunca por encima del máximo; rangos 40-100 y 20-100.
+        assertEquals(Triple(70, 70, 20), Calc.validChargeThresholds(70, 90, 5))
+        assertEquals(Triple(40, 40, 100), Calc.validChargeThresholds(10, 10, 200))
+        assertTrue(Calc.passThroughShouldEnable(true, true, 85, 85))
+        assertTrue(!Calc.passThroughShouldEnable(true, true, 84, 85))
+        assertTrue(!Calc.passThroughShouldEnable(true, false, 90, 85))
+        assertTrue(!Calc.passThroughShouldEnable(false, true, 90, 85))
+    }
+
+    @Test
+    fun heatPocketNewAppAndEta() {
+        assertTrue(Calc.shouldFireHeatCharge(true, true, 40.1, false))
+        assertTrue(!Calc.shouldFireHeatCharge(true, true, 40.0, false))
+        assertTrue(!Calc.shouldFireHeatCharge(true, true, 42.0, true))
+        assertTrue(!Calc.shouldFireHeatCharge(true, false, 42.0, false))
+        val now = 1_000_000_000L
+        assertTrue(Calc.pocketShouldAlert(true, true, true, now - 61_000, now, 0))
+        assertTrue(!Calc.pocketShouldAlert(true, true, true, now - 30_000, now, 0))
+        assertTrue(!Calc.pocketShouldAlert(true, false, true, now - 61_000, now, 0))
+        assertTrue(!Calc.pocketShouldAlert(true, true, true, now - 61_000, now, now - 60_000))
+        assertTrue(Calc.newAppDraining(now - 24L * 3600_000, now, 180))
+        assertTrue(!Calc.newAppDraining(now - 24L * 3600_000, now, 60))
+        assertTrue(!Calc.newAppDraining(now - 10L * 24 * 3600_000, now, 600))
+        // ETA: 40 puntos a 80 %/h = 30 min; ya en objetivo = 0; sin datos = null.
+        assertEquals(30L, Calc.chargeEtaMinutes(45, 85, 80.0, null, 0.0, 4900, null))
+        assertEquals(0L, Calc.chargeEtaMinutes(85, 85, 80.0, null, 0.0, 4900, null))
+        assertEquals(null, Calc.chargeEtaMinutes(45, 85, null, null, 0.0, 4900, null))
+        assertTrue((Calc.chargeEtaMinutes(45, 85, null, 25.0, 9.0, 4900, null) ?: 0) > 0)
+    }
+
+    @Test
+    fun cyclesOutlookAndNightSuspect() {
+        val now = 1_800_000_000_000L
+        val since = now - 100L * 24 * 3600_000
+        val o = Calc.cyclesOutlook(95.0, 100.0, since, now)!!
+        // 1 ciclo/día, desgaste 0,05/ciclo: 15 puntos = 300 ciclos = 300 días.
+        assertEquals(now + 300L * 24 * 3600_000, o.below80At)
+        assertEquals(null, Calc.cyclesOutlook(null, 100.0, since, now))
+        assertEquals(null, Calc.cyclesOutlook(95.0, 0.0, since, now))
+        assertEquals(null, Calc.cyclesOutlook(100.0, 10.0, since, now)?.below80At)
+        val apps = listOf(
+            com.baterion.app.domain.AppUsage("a", "A", 10, 30, 0, false, 0.0, 0),
+            com.baterion.app.domain.AppUsage("b", "B", 5, 90, 0, false, 0.0, 0)
+        )
+        assertEquals("B", Calc.nightSuspect(apps)?.label)
+        assertEquals(null, Calc.nightSuspect(emptyList()))
     }
 }

@@ -55,7 +55,19 @@ data class Prefs(
     val cyclesCounted: Double = 0.0,
     val cyclesSince: Long = 0L,
     val language: String = "Idioma del teléfono",
-    val setupDone: Boolean = false
+    val setupDone: Boolean = false,
+    /** Modo bolsillo: aviso si la pantalla sigue encendida tapada. */
+    val pocketModeOn: Boolean = false,
+    /** Aviso de calor al cargar por encima de 40 °C, una vez por carga. */
+    val heatChargeAlertOn: Boolean = true,
+    /** Limitar carga a tu gusto (limitador de Samsung vía Shizuku). */
+    val chargeLimitOn: Boolean = false,
+    val chargeLimitPct: Int = 85,
+    val rechargeLevelPct: Int = 85,
+    val rechargeApplyAfterMax: Boolean = true,
+    /** Modo de paso (omitir batería) y su umbral. */
+    val passThroughOn: Boolean = false,
+    val passThroughPct: Int = 85
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

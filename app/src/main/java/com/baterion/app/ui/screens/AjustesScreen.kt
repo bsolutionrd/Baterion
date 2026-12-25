@@ -261,7 +261,9 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     "consumo por app ni los wakelocks (qué mantiene el teléfono " +
                     "despierto con la pantalla apagada). Esos datos requieren un " +
                     "permiso único que se concede una sola vez, vía Wireless " +
-                    "Debugging (depuración inalámbrica) o con la app Shizuku."
+                    "Debugging (depuración inalámbrica) o con la app Shizuku. " +
+                    "También sirve para limitar la carga a tu gusto y el " +
+                    "modo de paso en la pestaña Cargando."
             )
             Spacer(Modifier.height(8.dp))
             NoteText(
@@ -406,6 +408,22 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 range = 35f..50f,
                 valueLabel = "${prefs.tempAlertC} °C",
                 onChange = { vm.setTempAlert(prefs.tempAlertOn, it.roundToInt()) }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Aviso de calor al cargar",
+                detail = "Si cargando pasa de 40 °C, te avisa una vez por " +
+                    "carga: quita el cover o prueba otro cargador/cable.",
+                checked = prefs.heatChargeAlertOn,
+                onChange = { vm.setHeatChargeAlert(it) }
+            )
+            ToggleRow(
+                title = "Modo bolsillo",
+                detail = "Si la pantalla sigue encendida y tapada más de " +
+                    "un minuto (bolsillo o bolso), te avisa. Usa el sensor " +
+                    "de proximidad, de bajo consumo, solo con el monitor activo.",
+                checked = prefs.pocketModeOn,
+                onChange = { vm.setPocketMode(it) }
             )
         }
 
