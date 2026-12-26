@@ -1046,7 +1046,7 @@ object Profiles250 {
             hzCap = parts[1].toIntOrNull() ?: d.hzCap,
             brightnessPct = parts[2].toIntOrNull() ?: d.brightnessPct,
             chargeLimitPct = parts[3].toIntOrNull() ?: d.chargeLimitPct,
-            rechargePct = parts[4].toIntOrNull() ?: d.rechargeLimitPct,
+            rechargePct = parts[4].toIntOrNull() ?: d.rechargePct,
             syncOff = decodeBool(parts[5]) ?: d.syncOff,
             hdPlus = decodeBool(parts[6]) ?: d.hdPlus,
             hdPlusLabel = decodeField(parts[7]).ifBlank { d.hdPlusLabel }

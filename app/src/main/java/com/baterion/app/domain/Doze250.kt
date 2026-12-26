@@ -560,7 +560,7 @@ object Doze250 {
             }
         }
         val minMaintenanceMs =
-            if (config.maintenanceMode == MaintenanceMode.SIN_MAINTENIMIENTO) {
+            if (config.maintenanceMode == MaintenanceMode.SIN_MANTENIMIENTO) {
                 1_000L
             } else {
                 30_000L
