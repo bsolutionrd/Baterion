@@ -339,7 +339,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             )
             if (state.effectiveLimitPct != null && Calc.chargeLimitNeedsReapply(
                     true, sys.protectBattery, sys.threshold,
-                    sys.rechargeLevel, state.effectiveLimitPct,
+                    sys.rechargeLevel, state.effectiveLimitPct ?: prefs.chargeLimitPct,
                     prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
                 )
             ) {

@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
  * y la app lo explica en Cargando; nunca finge estar activo.
  */
 class ChargeLimitTile : TileService() {
-    override fun onStartListening() = refresh()
+    override fun onStartListening() { refresh() }
     override fun onClick() {
         val ctx = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
@@ -79,7 +79,7 @@ class ChargeLimitTile : TileService() {
 
     companion object {
         fun requestUpdate(context: Context) {
-            requestListeningState(
+            TileService.requestListeningState(
                 context, ComponentName(context, ChargeLimitTile::class.java)
             )
         }
@@ -87,7 +87,7 @@ class ChargeLimitTile : TileService() {
 }
 
 class PassThroughTile : TileService() {
-    override fun onStartListening() = refresh()
+    override fun onStartListening() { refresh() }
     override fun onClick() {
         val ctx = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
@@ -139,7 +139,7 @@ class PassThroughTile : TileService() {
 
     companion object {
         fun requestUpdate(context: Context) {
-            requestListeningState(
+            TileService.requestListeningState(
                 context, ComponentName(context, PassThroughTile::class.java)
             )
         }
