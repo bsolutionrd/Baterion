@@ -86,7 +86,10 @@ class MonitorService : Service() {
                         tickCount++
                         val snap = BatteryReader.read(this@MonitorService)
                         val s = repo.prefsStore.session.first()
-                        val (title, text) = notificationText(snap.level, snap.pluggedIn, snap.charging, s)
+                        val healthPct = repo.healthPercentForNotification()
+                        val (title, text) = notificationText(
+                            snap.level, snap.pluggedIn, snap.charging, s, healthPct
+                        )
                         val nm = getSystemService(NotificationManager::class.java)
                         nm.notify(NOTIF_ID, notification(title, text, prefs.hideNotification))
                     } catch (e: Exception) {
@@ -180,13 +183,16 @@ class MonitorService : Service() {
 
     private fun notificationText(
         level: Int, pluggedIn: Boolean, charging: Boolean,
-        s: com.baterion.app.data.SessionState
+        s: com.baterion.app.data.SessionState,
+        healthPct: Double? = null
     ): Pair<String, String> {
+        // 2.4.0: salud real en la notificación del monitor.
+        val healthSuffix = healthPct?.let { " · Salud ${Calc.fmt1(it)}%" } ?: ""
         if (pluggedIn) {
             val mins = if (s.chargeStartTime > 0)
                 (System.currentTimeMillis() - s.chargeStartTime) / 60000L else 0
             return (if (charging) "Cargando · $level%" else "Conectado · $level%") to
-                "Desde ${s.chargeStartLevel}% hace ${Calc.fmtDuration(mins)}"
+                "Desde ${s.chargeStartLevel}% hace ${Calc.fmtDuration(mins)}$healthSuffix"
         }
         val sinceMin = if (s.unplugTime > 0)
             (System.currentTimeMillis() - s.unplugTime) / 60000L else 0
@@ -194,7 +200,7 @@ class MonitorService : Service() {
         val title = "Con batería · ${Calc.fmtDuration(sinceMin)}" +
             if (s.unplugTime > 0) " desde las ${Calc.fmtTime(s.unplugTime)}" else ""
         val text = "Pantalla encendida ${Calc.fmtDuration(s.screenOnSec / 60)} · " +
-            "$used% usado desde que se desconectó"
+            "$used% usado desde que se desconectó$healthSuffix"
         return title to text
     }
 

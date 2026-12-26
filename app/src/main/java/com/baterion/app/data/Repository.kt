@@ -86,7 +86,7 @@ class Repository(context: Context) {
                 snap.level, prefs.fullByTargetPct, rate
             ).state
         } else null
-        return Calc.effectiveLimitPct(
+        val base = Calc.effectiveLimitPct(
             limitOn = prefs.chargeLimitOn, baseLimitPct = prefs.chargeLimitPct,
             scheduleOn = prefs.limitScheduleOn, hour = hour,
             nightLimitPct = prefs.nightLimitPct, dayLimitPct = prefs.dayLimitPct,
@@ -98,6 +98,38 @@ class Repository(context: Context) {
             fullByOn = prefs.fullByOn, fullByState = fullByState,
             fullByTargetPct = prefs.fullByTargetPct
         )
+        // 2.4.0 precedencia: viaje (roaming) > Wi-Fi conocido > cine >
+        // carga lenta nocturna (tope 80%) > horario/cargador/hora objetivo.
+        if (prefs.travelProfileOn && Context240.isRoaming(appContext)) return 100
+        if (prefs.wifiLimitOn) {
+            val ssid = Context240.currentSsid(appContext)
+            if (ssid != null && prefs.homeSsid.isNotBlank() &&
+                ssid.equals(prefs.homeSsid.trim(), ignoreCase = true)
+            ) return prefs.homeLimitPct
+            if (ssid != null && prefs.workSsid.isNotBlank() &&
+                ssid.equals(prefs.workSsid.trim(), ignoreCase = true)
+            ) return prefs.workLimitPct
+        }
+        if (prefs.cinemaModeOn && snap.pluggedIn &&
+            Context240.isVideoForeground(appContext)
+        ) return prefs.cinemaLimitPct
+        if (prefs.slowNightOn && base != null &&
+            Calc.isNightHour(hour, prefs.nightStartHour, prefs.nightEndHour)
+        ) return minOf(base, 80)
+        return base
+    }
+
+    /** Salud real para la notificación del monitor (2.4.0): lecturas
+     *  firmes si existen; si no, estimación instantánea corregida. */
+    suspend fun healthPercentForNotification(): Double? {
+        val prefs = prefsStore.prefs.first()
+        val snap = BatteryReader.read(appContext)
+        return Calc.median(dao.readingsOnce().take(7).map { it.mah })
+            ?.let { Calc.healthPercent(it, prefs.capacityMah) }
+            ?: Calc.instantCapacityMah(
+                snap.chargeCounterMah ?: snap.energyCounterMah,
+                snap.level, prefs.capacityMah
+            )?.let { Calc.healthPercent(it, prefs.capacityMah) }
     }
 
     suspend fun ensureChargeLimit(now: Long = System.currentTimeMillis()) {
@@ -557,12 +589,19 @@ class Repository(context: Context) {
         // Modo de paso (omitir batería): al llegar al umbral enchufado se
         // activa pass_through; por debajo o al desenchufar se apaga. Solo
         // si el permiso ya está concedido; sin él no se promete nada.
-        if (prefs.passThroughOn || heatPaused ||
+        // 2.4.0 modo juego/cine: enchufado con app de juego o video en
+        // primer plano, modo de paso automático (categoría de la app).
+        val gameCinemaPass = snap.pluggedIn && !heatPaused && (
+            (prefs.gameModeOn && Context240.isGameForeground(appContext)) ||
+                (prefs.cinemaModeOn && Context240.isVideoForeground(appContext))
+            )
+        if (prefs.passThroughOn || heatPaused || gameCinemaPass ||
             ChargeLimit.read(appContext).passThrough == 1
         ) {
-            val want = heatPaused || Calc.passThroughShouldEnable(
-                prefs.passThroughOn, snap.pluggedIn, snap.level, prefs.passThroughPct
-            )
+            val want = heatPaused || gameCinemaPass ||
+                Calc.passThroughShouldEnable(
+                    prefs.passThroughOn, snap.pluggedIn, snap.level, prefs.passThroughPct
+                )
             val current = ChargeLimit.read(appContext).passThrough
             if (ChargeLimit.hasPermission(appContext) &&
                 ((want && current != 1) || (!want && current == 1))
@@ -604,6 +643,156 @@ class Repository(context: Context) {
             newAppAlerted = alerted.joinToString(",")
         }
 
+
+        // ---- 2.4.0 ----
+        // Historial de temperatura por día: "yyyy-MM-dd=maxTemp;..." (14 días).
+        var tempByDay = s.tempByDay
+        run {
+            val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(now)
+            val map = tempByDay.split(";").mapNotNull { part ->
+                val kv = part.split("=")
+                if (kv.size == 2) kv[0] to (kv[1].toDoubleOrNull() ?: 0.0) else null
+            }.toMap().toMutableMap()
+            map[day] = maxOf(map[day] ?: 0.0, snap.tempC)
+            val keys = map.keys.sorted().takeLast(14)
+            tempByDay = keys.joinToString(";") { "$it=${map[it]}" }
+        }
+        // Datos móviles vs Wi-Fi: minutos y puntos bajados por transporte
+        // sin enchufar. "wifiMin,wifiDrop,datosMin,datosDrop".
+        var netStats = s.netStats
+        if (!snap.pluggedIn && elapsedSec > 0) {
+            val parts = netStats.split(",").mapNotNull { it.toDoubleOrNull() }
+            var wifiMin = parts.getOrNull(0) ?: 0.0
+            var wifiDrop = parts.getOrNull(1) ?: 0.0
+            var datosMin = parts.getOrNull(2) ?: 0.0
+            var datosDrop = parts.getOrNull(3) ?: 0.0
+            val drop = (s.lastLevel - snap.level).coerceAtLeast(0).toDouble()
+            when (Context240.transport(appContext)) {
+                "wifi" -> { wifiMin += elapsedSec / 60.0; wifiDrop += drop }
+                "datos" -> { datosMin += elapsedSec / 60.0; datosDrop += drop }
+            }
+            netStats = "$wifiMin,$wifiDrop,$datosMin,$datosDrop"
+        }
+        // Aviso batería baja inteligente por ritmo de la sesión.
+        var smartLowAt = s.smartLowFiredAt
+        if (prefs.smartLowAlertOn && !snap.pluggedIn && unplugTime > 0) {
+            val elapsedH = (now - unplugTime) / 3600000.0
+            val used = (unplugLevel - snap.level).coerceAtLeast(0)
+            val rate = if (elapsedH >= 0.5 && used >= 2) used / elapsedH else null
+            if (rate != null && rate > 0) {
+                val hoursLeft = snap.level / rate
+                if (hoursLeft <= 2.0 && now - smartLowAt > 6L * 3600_000L) {
+                    alerts += AlertEvent(
+                        ID_SMART_LOW,
+                        "Te quedan ~${Calc.fmt1(hoursLeft)} horas de batería",
+                        "Al ritmo de hoy (${Calc.fmt1(rate)} %/h) el ${snap.level}% " +
+                            "no llega lejos. Carga o baja el consumo.",
+                        urgent = false
+                    )
+                    smartLowAt = now
+                }
+            }
+        }
+        // Recordatorio mensual de calibración guiada.
+        var calibrationAlertedAt = s.calibrationAlertedAt
+        val lastCalib = maxOf(s.lastCalibrationAt, dao.readingsOnce().firstOrNull()?.time ?: 0L)
+        if (prefs.calibrationReminderOn && lastCalib > 0 &&
+            now - lastCalib >= 30L * 24 * 3600_000L &&
+            now - calibrationAlertedAt >= 7L * 24 * 3600_000L
+        ) {
+            alerts += AlertEvent(
+                ID_CALIBRATION, "Calibración mensual de salud",
+                "Hace un mes de tu última carga completa medida. Carga hoy " +
+                    "al 100% y déjalo un rato enchufado: Baterion medirá tu " +
+                    "salud real firme.",
+                urgent = false
+            )
+            calibrationAlertedAt = now
+        }
+        // Caída rápida de salud: aviso de revisión, sin diagnosticar.
+        var healthDropAt = s.healthDropAlertedAt
+        run {
+            val readings = dao.readingsOnce()
+            val recent = readings.firstOrNull()
+            val monthAgo = readings.firstOrNull { it.time <= now - 20L * 24 * 3600_000L }
+            if (recent != null && monthAgo != null &&
+                now - healthDropAt >= 30L * 24 * 3600_000L
+            ) {
+                val dropPct = (monthAgo.mah - recent.mah) * 100.0 / prefs.capacityMah
+                if (dropPct >= 3.0) {
+                    alerts += AlertEvent(
+                        ID_HEALTH_DROP, "Tu salud bajó rápido",
+                        "Cayó ${Calc.fmt1(dropPct)} puntos en cerca de un mes. " +
+                            "No es un diagnóstico: si notas hinchazón, calor raro " +
+                            "o apagones, llévalo a revisión.",
+                        urgent = false
+                    )
+                    healthDropAt = now
+                }
+            }
+        }
+        // Cargador degradado: vatios máximos recientes vs históricos.
+        var chargerDegAt = s.chargerDegradedAlertedAt
+        run {
+            val charges = dao.chargeSessionsOnce().filter { it.maxWatts > 1 }
+            if (charges.size >= 6 && now - chargerDegAt >= 14L * 24 * 3600_000L) {
+                val recentW = Calc.medianDouble(charges.take(3).map { it.maxWatts })
+                val oldW = Calc.medianDouble(charges.drop(3).take(6).map { it.maxWatts })
+                if (recentW != null && oldW != null && oldW > 5 && recentW < oldW * 0.75) {
+                    alerts += AlertEvent(
+                        ID_CHARGER_DEGRADED, "Tu cargador da menos que antes",
+                        "Antes llegaba a ~${Calc.fmt1(oldW)} W y en las últimas " +
+                            "cargas a ~${Calc.fmt1(recentW)} W. Puede ser el " +
+                            "cargador, el cable o el puerto.",
+                        urgent = false
+                    )
+                    chargerDegAt = now
+                }
+            }
+        }
+        // Puerto sucio: cortes muy cortos repetidos (distinto de cable malo).
+        var dirtyPortAt = s.dirtyPortAlertedAt
+        run {
+            val times = plugEvents.split(",").mapNotNull { it.toLongOrNull() }
+                .filter { it >= now - 30L * 60_000L }.sorted()
+            val shortGaps = times.zipWithNext().count { (a, b) -> b - a in 1..120_000L }
+            if (shortGaps >= 3 && now - dirtyPortAt >= 7L * 24 * 3600_000L) {
+                alerts += AlertEvent(
+                    ID_DIRTY_PORT, "Posible puerto sucio",
+                    "La carga se cortó y volvió en segundos varias veces. " +
+                        "Revisa pelusa o suciedad en el puerto con cuidado, " +
+                        "sin objetos metálicos.",
+                    urgent = false
+                )
+                dirtyPortAt = now
+            }
+        }
+        // Comunidad anónima opt-in: como mucho una vez por semana y solo
+        // si el usuario la activó. Sin identificadores.
+        var communityAt = s.communityLastAt
+        if (prefs.communityOn && now - communityAt >= 7L * 24 * 3600_000L) {
+            val night = dao.nightReportsOnce().firstOrNull()
+            if (night != null) {
+                communityAt = now
+                Community.submitAndFetch(
+                    android.os.Build.MODEL ?: "Android", night.perHour,
+                    healthPercentForNotification()
+                )
+            }
+        }
+        // Historial de versiones instalado (para Ajustes).
+        var versionHistory = s.versionHistory
+        run {
+            val vn = try {
+                appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+                    .versionName ?: ""
+            } catch (e: Exception) { "" }
+            if (vn.isNotBlank() && !versionHistory.split(";").contains(vn)) {
+                versionHistory = (versionHistory.split(";").filter { it.isNotBlank() } + vn)
+                    .takeLast(30).joinToString(";")
+            }
+        }
+
         prefsStore.updateSession {
             s.copy(
                 unplugTime = unplugTime, unplugLevel = unplugLevel,
@@ -631,7 +820,16 @@ class Repository(context: Context) {
                 weeklySummaryLastAt = weeklyLast,
                 limitHistory = limitHistory,
                 limitSavedCyclesEst = limitSaved,
-                limitSavedCounted = limitSavedCounted
+                limitSavedCounted = limitSavedCounted,
+                tempByDay = tempByDay,
+                netStats = netStats,
+                calibrationAlertedAt = calibrationAlertedAt,
+                smartLowFiredAt = smartLowAt,
+                healthDropAlertedAt = healthDropAt,
+                chargerDegradedAlertedAt = chargerDegAt,
+                dirtyPortAlertedAt = dirtyPortAt,
+                communityLastAt = communityAt,
+                versionHistory = versionHistory
             )
         }
         return alerts
@@ -657,6 +855,11 @@ class Repository(context: Context) {
         const val ID_HEAT_PAUSE = 2008
         const val ID_CABLE = 2009
         const val ID_WEEKLY = 2010
+        const val ID_SMART_LOW = 2011
+        const val ID_CALIBRATION = 2012
+        const val ID_HEALTH_DROP = 2013
+        const val ID_CHARGER_DEGRADED = 2014
+        const val ID_DIRTY_PORT = 2015
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

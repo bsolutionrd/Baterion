@@ -86,6 +86,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(AlertNotifier.EXTRA_OPEN_UPDATE, false) == true) {
             openUpdateSignal.intValue++
         }
+        handleShortcut(intent)
         setContent { BaterionRoot(openUpdateSignal.intValue) }
     }
 
@@ -115,6 +117,48 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(AlertNotifier.EXTRA_OPEN_UPDATE, false)) {
             openUpdateSignal.intValue++
+        }
+        handleShortcut(intent)
+    }
+
+    /** Atajos (2.4.0) y Rutinas: extras action=limit_on/pass_on/voice_night. */
+    private fun handleShortcut(intent: Intent?) {
+        val action = intent?.getStringExtra("action") ?: return
+        val repo = com.baterion.app.data.Repository(this)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            when (action) {
+                "limit_on" -> {
+                    repo.prefsStore.update { it.copy(chargeLimitOn = true) }
+                    repo.ensureChargeLimit()
+                }
+                "pass_on" -> {
+                    repo.prefsStore.update { it.copy(passThroughOn = true) }
+                    if (com.baterion.app.data.ChargeLimit.hasPermission(this@MainActivity)) {
+                        com.baterion.app.data.ChargeLimit.putPassThrough(this@MainActivity, true)
+                    }
+                }
+                "voice_night" -> {
+                    val night = repo.nightReports().first().firstOrNull()
+                    val text = if (night == null) {
+                        "Todavía no hay una noche medida en Baterion."
+                    } else {
+                        "Anoche bajó de ${night.fromLevel} a ${night.toLevel} por ciento, " +
+                            "${com.baterion.app.domain.Calc.fmt1(night.perHour)} por ciento por hora."
+                    }
+                    runOnUiThread { speak(text) }
+                }
+            }
+        }
+    }
+
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private fun speak(text: String) {
+        tts?.shutdown()
+        tts = android.speech.tts.TextToSpeech(this) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                tts?.language = java.util.Locale("es")
+                tts?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "baterion")
+            }
         }
     }
 

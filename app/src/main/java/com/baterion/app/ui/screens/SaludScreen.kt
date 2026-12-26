@@ -990,6 +990,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
             )
         }
 
+        Salud240(state, vm)
         Spacer(Modifier.height(96.dp))
     }
 }

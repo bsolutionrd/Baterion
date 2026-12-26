@@ -5,11 +5,17 @@
     <!-- Acceso de uso: lo concede el usuario en Ajustes. -->
     <!-- INTERNET solo para comprobar si hay una versión nueva en la web
          oficial (update.json), dentro y fuera de la app, y descargar la
-         actualización que el usuario acepte. No se envía ningún dato del
-         teléfono: sin cuentas ni rastreo. Todo lo demás sigue local. -->
+         actualización que el usuario acepte y, solo si el usuario activa la
+         comunidad anónima (apagada por defecto), enviar modelo + drenaje
+         nocturno + salud sin identificadores. Sin cuentas ni rastreo. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Solo para saber si hay conexión antes de comprobar update.json. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Límite por Wi-Fi conocido (2.4.0): leer el nombre de la red.
+         En Android 10+ el SSID exige permiso de ubicación; solo se pide
+         si el usuario activa esa función y no se guarda ubicación. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Actualizar dentro de la app: descargar el APK nuevo e instalarlo encima. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Desinstalar desde Uso: desde Android 9 el desinstalador del sistema
@@ -80,6 +86,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <provider
@@ -133,6 +142,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_charge_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BaterionDrainWidget"
+            android:exported="true"
+            android:label="Baterion drenaje">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_drain_info" />
         </receiver>
 
         <!-- Tiles en ajustes rápidos (2.3.0): límite y modo de paso. -->

@@ -850,6 +850,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
+        Cargando240(state, vm)
         Spacer(Modifier.height(96.dp))
     }
 }

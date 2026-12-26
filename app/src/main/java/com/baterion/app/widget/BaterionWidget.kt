@@ -38,6 +38,7 @@ class BaterionWidget : AppWidgetProvider() {
             )
             if (ids.isNotEmpty()) update(context, manager, ids)
             BaterionChargeWidget.refresh(context)
+            BaterionDrainWidget.refresh(context)
         }
 
         private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {

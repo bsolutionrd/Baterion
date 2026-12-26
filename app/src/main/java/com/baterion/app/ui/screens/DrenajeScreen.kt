@@ -518,6 +518,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
+        Drenaje240(state, vm)
         Spacer(Modifier.height(96.dp))
     }
 }

@@ -679,8 +679,10 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     "pequeño en la web " +
                     "oficial (baterion.perezsystems.com) y, si aceptas " +
                     "actualizar, descarga el APK nuevo dentro de la propia app. " +
-                    "Es su única conexión a internet: no envía ningún dato de " +
-                    "tu teléfono, sin cuentas ni rastreo. Todo lo demás se " +
+                    "Internet solo para eso y, si activas la comunidad " +
+                    "anónima (apagada por defecto), enviar modelo + drenaje " +
+                    "nocturno + salud sin identificadores. Sin cuentas ni " +
+                    "rastreo. Todo lo demás se " +
                     "mide y se guarda solo en tu teléfono."
             )
         }
@@ -709,6 +711,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 color = p.textSecondary, fontSize = 13.sp
             )
         }
+        Ajustes240(state, vm)
         Spacer(Modifier.height(96.dp))
     }
 }

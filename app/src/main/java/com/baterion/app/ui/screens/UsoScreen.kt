@@ -955,6 +955,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(14.dp))
 
+        Uso240(state, vm)
         Spacer(Modifier.height(96.dp))
     }
 }

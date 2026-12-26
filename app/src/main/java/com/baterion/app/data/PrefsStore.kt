@@ -73,7 +73,18 @@ data class SessionState(
     /** Ciclos no cargados por parar en el límite (estimación). */
     val limitSavedCyclesEst: Double = 0.0,
     /** Ya se contó el ahorro de esta sesión de carga. */
-    val limitSavedCounted: Boolean = false
+    val limitSavedCounted: Boolean = false,
+    // ---- 2.4.0 ----
+    val tempByDay: String = "",
+    val netStats: String = "",
+    val lastCalibrationAt: Long = 0L,
+    val calibrationAlertedAt: Long = 0L,
+    val smartLowFiredAt: Long = 0L,
+    val healthDropAlertedAt: Long = 0L,
+    val chargerDegradedAlertedAt: Long = 0L,
+    val dirtyPortAlertedAt: Long = 0L,
+    val communityLastAt: Long = 0L,
+    val versionHistory: String = ""
 )
 
 class PrefsStore(private val context: Context) {
@@ -131,7 +142,22 @@ class PrefsStore(private val context: Context) {
             cableAlertOn = p[K_CABLE_ALERT] ?: true,
             weeklySummaryOn = p[K_WEEKLY_ON] ?: true,
             weeklySummaryDay = (p[K_WEEKLY_DAY] ?: 1).coerceIn(1, 7),
-            weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23)
+            weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23),
+            travelProfileOn = p[K_TRAVEL] ?: false,
+            wifiLimitOn = p[K_WIFI_LIMIT] ?: false,
+            homeSsid = p[K_HOME_SSID] ?: "",
+            workSsid = p[K_WORK_SSID] ?: "",
+            homeLimitPct = (p[K_HOME_LIMIT] ?: 85).coerceIn(40, 100),
+            workLimitPct = (p[K_WORK_LIMIT] ?: 90).coerceIn(40, 100),
+            gameModeOn = p[K_GAME] ?: false,
+            cinemaModeOn = p[K_CINEMA] ?: false,
+            cinemaLimitPct = (p[K_CINEMA_LIMIT] ?: 80).coerceIn(40, 100),
+            slowNightOn = p[K_SLOW_NIGHT] ?: false,
+            calibrationReminderOn = p[K_CALIB] ?: true,
+            smartLowAlertOn = p[K_SMART_LOW] ?: true,
+            communityOn = p[K_COMMUNITY] ?: false,
+            healthGoalPct = (p[K_GOAL_PCT] ?: 90).coerceIn(50, 100),
+            healthGoalDate = p[K_GOAL_DATE] ?: 0L
         )
     }
 
@@ -189,7 +215,22 @@ class PrefsStore(private val context: Context) {
                 cableAlertOn = p[K_CABLE_ALERT] ?: true,
                 weeklySummaryOn = p[K_WEEKLY_ON] ?: true,
                 weeklySummaryDay = (p[K_WEEKLY_DAY] ?: 1).coerceIn(1, 7),
-                weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23)
+                weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23),
+            travelProfileOn = p[K_TRAVEL] ?: false,
+            wifiLimitOn = p[K_WIFI_LIMIT] ?: false,
+            homeSsid = p[K_HOME_SSID] ?: "",
+            workSsid = p[K_WORK_SSID] ?: "",
+            homeLimitPct = (p[K_HOME_LIMIT] ?: 85).coerceIn(40, 100),
+            workLimitPct = (p[K_WORK_LIMIT] ?: 90).coerceIn(40, 100),
+            gameModeOn = p[K_GAME] ?: false,
+            cinemaModeOn = p[K_CINEMA] ?: false,
+            cinemaLimitPct = (p[K_CINEMA_LIMIT] ?: 80).coerceIn(40, 100),
+            slowNightOn = p[K_SLOW_NIGHT] ?: false,
+            calibrationReminderOn = p[K_CALIB] ?: true,
+            smartLowAlertOn = p[K_SMART_LOW] ?: true,
+            communityOn = p[K_COMMUNITY] ?: false,
+            healthGoalPct = (p[K_GOAL_PCT] ?: 90).coerceIn(50, 100),
+            healthGoalDate = p[K_GOAL_DATE] ?: 0L
             )
             val n = transform(current)
             p[K_THEME] = n.themeMode.name
@@ -243,6 +284,21 @@ class PrefsStore(private val context: Context) {
             p[K_WEEKLY_ON] = n.weeklySummaryOn
             p[K_WEEKLY_DAY] = n.weeklySummaryDay.coerceIn(1, 7)
             p[K_WEEKLY_HOUR] = n.weeklySummaryHour.coerceIn(0, 23)
+            p[K_TRAVEL] = n.travelProfileOn
+            p[K_WIFI_LIMIT] = n.wifiLimitOn
+            p[K_HOME_SSID] = n.homeSsid
+            p[K_WORK_SSID] = n.workSsid
+            p[K_HOME_LIMIT] = n.homeLimitPct.coerceIn(40, 100)
+            p[K_WORK_LIMIT] = n.workLimitPct.coerceIn(40, 100)
+            p[K_GAME] = n.gameModeOn
+            p[K_CINEMA] = n.cinemaModeOn
+            p[K_CINEMA_LIMIT] = n.cinemaLimitPct.coerceIn(40, 100)
+            p[K_SLOW_NIGHT] = n.slowNightOn
+            p[K_CALIB] = n.calibrationReminderOn
+            p[K_SMART_LOW] = n.smartLowAlertOn
+            p[K_COMMUNITY] = n.communityOn
+            p[K_GOAL_PCT] = n.healthGoalPct.coerceIn(50, 100)
+            p[K_GOAL_DATE] = n.healthGoalDate
         }
     }
 
@@ -293,6 +349,16 @@ class PrefsStore(private val context: Context) {
             p[S_LIMIT_HISTORY] = n.limitHistory
             p[S_LIMIT_SAVED] = n.limitSavedCyclesEst
             p[S_LIMIT_SAVED_COUNTED] = n.limitSavedCounted
+            p[S_TEMP_BY_DAY] = n.tempByDay
+            p[S_NET_STATS] = n.netStats
+            p[S_LAST_CALIB] = n.lastCalibrationAt
+            p[S_CALIB_ALERTED] = n.calibrationAlertedAt
+            p[S_SMART_LOW_AT] = n.smartLowFiredAt
+            p[S_HEALTH_DROP_AT] = n.healthDropAlertedAt
+            p[S_CHARGER_DEG_AT] = n.chargerDegradedAlertedAt
+            p[S_DIRTY_PORT_AT] = n.dirtyPortAlertedAt
+            p[S_COMMUNITY_AT] = n.communityLastAt
+            p[S_VERSION_HISTORY] = n.versionHistory
         }
     }
 
@@ -338,7 +404,17 @@ class PrefsStore(private val context: Context) {
         weeklySummaryLastAt = p[S_WEEKLY_LAST] ?: 0L,
         limitHistory = p[S_LIMIT_HISTORY] ?: "",
         limitSavedCyclesEst = p[S_LIMIT_SAVED] ?: 0.0,
-        limitSavedCounted = p[S_LIMIT_SAVED_COUNTED] ?: false
+        limitSavedCounted = p[S_LIMIT_SAVED_COUNTED] ?: false,
+        tempByDay = p[S_TEMP_BY_DAY] ?: "",
+        netStats = p[S_NET_STATS] ?: "",
+        lastCalibrationAt = p[S_LAST_CALIB] ?: 0L,
+        calibrationAlertedAt = p[S_CALIB_ALERTED] ?: 0L,
+        smartLowFiredAt = p[S_SMART_LOW_AT] ?: 0L,
+        healthDropAlertedAt = p[S_HEALTH_DROP_AT] ?: 0L,
+        chargerDegradedAlertedAt = p[S_CHARGER_DEG_AT] ?: 0L,
+        dirtyPortAlertedAt = p[S_DIRTY_PORT_AT] ?: 0L,
+        communityLastAt = p[S_COMMUNITY_AT] ?: 0L,
+        versionHistory = p[S_VERSION_HISTORY] ?: ""
     )
 
     private companion object {
@@ -393,6 +469,21 @@ class PrefsStore(private val context: Context) {
         val K_WEEKLY_ON = booleanPreferencesKey("weekly_summary_on")
         val K_WEEKLY_DAY = intPreferencesKey("weekly_summary_day")
         val K_WEEKLY_HOUR = intPreferencesKey("weekly_summary_hour")
+        val K_TRAVEL = booleanPreferencesKey("travel_profile_on")
+        val K_WIFI_LIMIT = booleanPreferencesKey("wifi_limit_on")
+        val K_HOME_SSID = stringPreferencesKey("home_ssid")
+        val K_WORK_SSID = stringPreferencesKey("work_ssid")
+        val K_HOME_LIMIT = intPreferencesKey("home_limit_pct")
+        val K_WORK_LIMIT = intPreferencesKey("work_limit_pct")
+        val K_GAME = booleanPreferencesKey("game_mode_on")
+        val K_CINEMA = booleanPreferencesKey("cinema_mode_on")
+        val K_CINEMA_LIMIT = intPreferencesKey("cinema_limit_pct")
+        val K_SLOW_NIGHT = booleanPreferencesKey("slow_night_on")
+        val K_CALIB = booleanPreferencesKey("calibration_reminder_on")
+        val K_SMART_LOW = booleanPreferencesKey("smart_low_alert_on")
+        val K_COMMUNITY = booleanPreferencesKey("community_on")
+        val K_GOAL_PCT = intPreferencesKey("health_goal_pct")
+        val K_GOAL_DATE = longPreferencesKey("health_goal_date")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
@@ -436,5 +527,15 @@ class PrefsStore(private val context: Context) {
         val S_LIMIT_HISTORY = stringPreferencesKey("s_limit_history")
         val S_LIMIT_SAVED = doublePreferencesKey("s_limit_saved_cycles")
         val S_LIMIT_SAVED_COUNTED = booleanPreferencesKey("s_limit_saved_counted")
+        val S_TEMP_BY_DAY = stringPreferencesKey("s_temp_by_day")
+        val S_NET_STATS = stringPreferencesKey("s_net_stats")
+        val S_LAST_CALIB = longPreferencesKey("s_last_calibration_at")
+        val S_CALIB_ALERTED = longPreferencesKey("s_calibration_alerted_at")
+        val S_SMART_LOW_AT = longPreferencesKey("s_smart_low_fired_at")
+        val S_HEALTH_DROP_AT = longPreferencesKey("s_health_drop_alerted_at")
+        val S_CHARGER_DEG_AT = longPreferencesKey("s_charger_degraded_alerted_at")
+        val S_DIRTY_PORT_AT = longPreferencesKey("s_dirty_port_alerted_at")
+        val S_COMMUNITY_AT = longPreferencesKey("s_community_last_at")
+        val S_VERSION_HISTORY = stringPreferencesKey("s_version_history")
     }
 }

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App shortcuts (2.4.0): abren MainActivity con el extra "action";
+     la integración lo lee en onCreate/onNewIntent y ejecuta la acción.
+     En el manifiesto: <meta-data android:name="android.app.shortcuts"
+     android:resource="@xml/shortcuts" /> dentro de MainActivity. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="limit_on"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutShortLabel="Activar límite"
+        android:shortcutLongLabel="Activar límite de carga">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.baterion.app"
+            android:targetClass="com.baterion.app.MainActivity">
+            <extra
+                android:name="action"
+                android:value="limit_on" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="pass_on"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutShortLabel="Modo de paso"
+        android:shortcutLongLabel="Activar modo de paso">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.baterion.app"
+            android:targetClass="com.baterion.app.MainActivity">
+            <extra
+                android:name="action"
+                android:value="pass_on" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="voice_night"
+        android:enabled="true"
+        android:icon="@drawable/ic_notification"
+        android:shortcutShortLabel="¿Cuánto drené anoche?"
+        android:shortcutLongLabel="¿Cuánto drené anoche?">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.baterion.app"
+            android:targetClass="com.baterion.app.MainActivity">
+            <extra
+                android:name="action"
+                android:value="voice_night" />
+        </intent>
+    </shortcut>
+</shortcuts>

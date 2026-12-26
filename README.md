@@ -144,8 +144,11 @@ teléfono:
   suspensión profunda de un toque. Baterion mide, te lleva al ajuste exacto y
   comprueba si el drenaje bajó; el cambio lo haces tú en Ajustes.
 - **Sin cuentas y sin anuncios**: el permiso `INTERNET` solo se usa para
-  comprobar si hay una versión nueva en la web oficial y descargar la
-  actualización que aceptes. Tus datos no salen del teléfono.
+  comprobar si hay una versión nueva en la web oficial, descargar la
+  actualización que aceptes y, **solo si activas la comunidad anónima**
+  (apagada por defecto), enviar modelo + drenaje nocturno + salud sin
+  identificadores para comparar con tu mismo modelo. Sin activarla, tus
+  datos no salen del teléfono.
 - El **modo avanzado es opcional**: con Shizuku activo y autorizado se leen
   los wakelocks reales de `dumpsys`, sin root, y se puede **limitar la carga
   a tu gusto** (40–100%) y usar el **modo de paso (omitir batería)**
@@ -156,9 +159,20 @@ teléfono:
   tiempo de uso), alerta de app nueva drenando, tiempo estimado hasta tu
   límite según tu cargador, modo bolsillo, aviso de calor al cargar,
   ciclos con fecha estimada de bajar del 80% y reporte mensual
-  compartible. La comparación con teléfonos iguales es contra rangos
-  normales conocidos: no hay servidor ni promedios inventados, y el nivel
-  del reloj no se muestra porque Android no lo deja leer sin app compañera.
+  compartible. El nivel del reloj no se muestra porque Android no lo deja
+  leer sin app compañera.
+- **2.4.0**: ahorro del límite en meses de vida extra estimados, perfil
+  viaje (roaming a 100%), límite por Wi-Fi conocido, cargador degradado,
+  salud real en la notificación, modo juego y modo cine con modo de paso,
+  temperatura por día, «¿me alcanza para el día?», exportar/importar tu
+  historial, atajos y Rutinas, aviso de batería baja por ritmo, consumo
+  por hora, ranking semanal, quién despertó el teléfono anoche, carga
+  lenta nocturna (límite bajo: Samsung no deja bajar vatios desde una app),
+  calibración mensual, comparar cargadores, aviso de puerto sucio, widget
+  de drenaje, costo estimado del AOD, datos móviles contra Wi-Fi, brillo
+  contra consumo, historial de versiones, modo técnico, alerta de caída
+  rápida de salud, meta de salud, informe para garantía en PDF, pregunta
+  por voz sin escucha permanente y comunidad anónima opt-in.
 
 ## Compilar desde el código
 

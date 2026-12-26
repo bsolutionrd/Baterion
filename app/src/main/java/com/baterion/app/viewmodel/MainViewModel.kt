@@ -119,7 +119,14 @@ data class UiState(
     val limitHistory: Map<Int, Long> = emptyMap(),
     val limitSavedCyclesEst: Double = 0.0,
     val heatPaused: Boolean = false,
-    val fullByDecision: Calc.FullByDecision? = null
+    val fullByDecision: Calc.FullByDecision? = null,
+    // ---- 2.4.0 ----
+    val tempByDay: String = "",
+    val netStats: String = "",
+    val versionHistory: String = "",
+    val weeklyRanking: List<Triple<String, Long, Long>> = emptyList(),
+    val communityText: String? = null,
+    val featuresMessage: String? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -347,9 +354,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val suspect = if (access && lastNight != null) {
                 Calc.nightSuspect(UsageReader.readApps(ctx, lastNight.start))
             } else null
+            val weekMs = 7L * 24 * 3600_000L
+            val nowMs2 = System.currentTimeMillis()
+            val ranking = if (access) {
+                val thisWeek = UsageReader.readApps(ctx, nowMs2 - weekMs)
+                val prevWeek = UsageReader.readApps(ctx, nowMs2 - 2 * weekMs)
+                // readApps acumula desde la fecha: la semana anterior es la
+                // diferencia entre 14 días y 7 días (estimación por tiempo).
+                val prevByPkg = prevWeek.associateBy { it.packageName }
+                thisWeek.map { app ->
+                    val prevTotal = prevByPkg[app.packageName]
+                        ?.let { it.fgMinutes + it.bgMinutes } ?: 0L
+                    val curTotal = app.fgMinutes + app.bgMinutes
+                    Triple(app.label, curTotal, (prevTotal - curTotal).coerceAtLeast(0L))
+                }.sortedByDescending { it.second }.take(10)
+            } else emptyList()
+            val effReal = repo.effectiveLimit(prefsCache, snap, sessionCache)
             _state.update { st ->
                 st.copy(
                     battery = snap,
+                    weeklyRanking = ranking,
+                    effectiveLimitPct = effReal ?: st.effectiveLimitPct,
                     usageAccess = access,
                     apps = apps,
                     screenOnNow = screenOn,
@@ -661,6 +686,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 limitSavedCyclesEst = s.limitSavedCyclesEst,
                 heatPaused = s.heatPaused,
                 fullByDecision = fullBy,
+                tempByDay = s.tempByDay,
+                netStats = s.netStats,
+                versionHistory = s.versionHistory,
                 lastUpdateCheckAt = s.lastUpdateCheckAt,
                 lastUpdateCheckResult = s.lastUpdateCheckResult,
                 prediction = prediction,
@@ -848,6 +876,152 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Reporte mensual compartible en texto (2.2.0). */
+
+    // ---- 2.4.0 ----
+    fun setTravelProfile(on: Boolean) = editPrefs { it.copy(travelProfileOn = on) }
+    fun setWifiLimit(on: Boolean, homeSsid: String, workSsid: String, homePct: Int, workPct: Int) =
+        editPrefs {
+            it.copy(
+                wifiLimitOn = on, homeSsid = homeSsid.trim(), workSsid = workSsid.trim(),
+                homeLimitPct = homePct.coerceIn(40, 100),
+                workLimitPct = workPct.coerceIn(40, 100)
+            )
+        }
+    fun setGameMode(on: Boolean) = editPrefs { it.copy(gameModeOn = on) }
+    fun setCinemaMode(on: Boolean, limitPct: Int) =
+        editPrefs { it.copy(cinemaModeOn = on, cinemaLimitPct = limitPct.coerceIn(40, 100)) }
+    fun setSlowNight(on: Boolean) = editPrefs { it.copy(slowNightOn = on) }
+    fun setCalibrationReminder(on: Boolean) =
+        editPrefs { it.copy(calibrationReminderOn = on) }
+    fun setSmartLowAlert(on: Boolean) = editPrefs { it.copy(smartLowAlertOn = on) }
+    fun setCommunity(on: Boolean) = editPrefs { it.copy(communityOn = on) }
+    fun setHealthGoal(pct: Int, date: Long) =
+        editPrefs { it.copy(healthGoalPct = pct.coerceIn(50, 100), healthGoalDate = date) }
+
+    fun fetchCommunity() {
+        val st = _state.value
+        if (!st.prefs.communityOn) {
+            _state.update { it.copy(communityText = "Activa la comunidad anónima para comparar.") }
+            return
+        }
+        val night = st.nightReports.firstOrNull()
+        if (night == null) {
+            _state.update {
+                it.copy(communityText = "Aún no hay una noche medida para compartir anónimamente.")
+            }
+            return
+        }
+        _state.update { it.copy(communityText = "Consultando comunidad anónima…") }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = com.baterion.app.data.Community.submitAndFetch(
+                android.os.Build.MODEL ?: "Android", night.perHour, st.health.realPercent
+            )
+            val text = result.fold(
+                onSuccess = { stats ->
+                    if (!stats.enoughData) {
+                        "Todavía hay pocos datos de tu modelo (${stats.count}). " +
+                            "Cuando haya 5 o más, verás el promedio."
+                    } else {
+                        "Tu modelo (${stats.count} teléfonos): drenaje nocturno " +
+                            "promedio ${stats.avgDrainPerHour?.let { Calc.fmt1(it) + " %/h" } ?: "sin dato"}; " +
+                            "tú: ${Calc.fmt1(night.perHour)} %/h. Salud promedio: " +
+                            (stats.avgHealthPercent?.let { Calc.fmt1(it) + "%" } ?: "sin dato") + "."
+                    }
+                },
+                onFailure = { "No se pudo consultar la comunidad. Revisa tu conexión." }
+            )
+            _state.update { it.copy(communityText = text) }
+        }
+    }
+
+    /** Exporta el historial a un archivo elegido por el usuario (SAF). */
+    fun exportHistory(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val ok = runCatching {
+                val json = com.baterion.app.data.ExportImport.exportJson(
+                    samplesCache, readingsCache, chargesCache, usesCache, nightsCache
+                )
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("sin salida")
+                true
+            }.getOrDefault(false)
+            _state.update {
+                it.copy(
+                    featuresMessage = if (ok) "Historial exportado."
+                    else "No se pudo exportar el historial."
+                )
+            }
+        }
+    }
+
+    fun importHistory(uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val msg = runCatching {
+                val text = ctx.contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.readText() ?: error("sin entrada")
+                val data = com.baterion.app.data.ExportImport.parseImport(text)
+                    ?: error("formato")
+                val dao = com.baterion.app.db.BaterionDb.get(ctx).dao()
+                data.samples.forEach { runCatching { dao.insertSample(it) } }
+                data.readings.forEach { dao.insertReading(it) }
+                data.charges.forEach { dao.insertCharge(it) }
+                data.uses.forEach { dao.insertUse(it) }
+                data.nights.forEach { dao.insertNight(it) }
+                "Historial importado: ${data.readings.size} lecturas, " +
+                    "${data.nights.size} noches, ${data.charges.size} cargas."
+            }.getOrElse { "Ese archivo no es un historial de Baterion válido." }
+            _state.update { it.copy(featuresMessage = msg) }
+            refresh()
+        }
+    }
+
+    fun shareWarrantyPdf() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val st = _state.value
+            val night = st.nightReports.firstOrNull()
+            val lines = listOf(
+                "Teléfono" to (st.phone?.let { "${it.name} (${it.model})" } ?: "Sin dato"),
+                "Android" to (st.phone?.androidVersion ?: "Sin dato"),
+                "Nivel actual" to "${st.battery.level}%",
+                "Salud real" to (st.health.realPercent?.let { Calc.fmt1(it) + "%" }
+                    ?: "Sin medición firme"),
+                "Capacidad real" to (st.health.realMah?.let { Calc.fmtInt(it) + " mAh" }
+                    ?: "Sin medición firme"),
+                "Capacidad original" to "${Calc.fmtInt(st.prefs.capacityMah)} mAh",
+                "Ciclos contados" to Calc.fmt1(st.prefs.cyclesCounted),
+                "Drenaje nocturno" to (night?.let { Calc.fmt1(it.perHour) + " %/h" }
+                    ?: "Sin noche medida"),
+                "Temperatura" to "${Calc.fmt1(st.battery.tempC)} °C"
+            )
+            val file = com.baterion.app.data.WarrantyPdf.create(
+                ctx, lines, "Informe para garantía"
+            )
+            if (file == null) {
+                _state.update { it.copy(featuresMessage = "No se pudo crear el PDF.") }
+                return@launch
+            }
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                ctx, ctx.packageName + ".fileprovider", file
+            )
+            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                ctx.startActivity(
+                    android.content.Intent.createChooser(intent, "Compartir informe")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+    }
+
     fun shareMonthlyReport() {
         val ctx = getApplication<Application>()
         val st = _state.value

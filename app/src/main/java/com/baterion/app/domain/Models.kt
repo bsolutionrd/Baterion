@@ -95,7 +95,23 @@ data class Prefs(
     /** Resumen semanal (día Calendar 1=domingo..7=sábado). */
     val weeklySummaryOn: Boolean = true,
     val weeklySummaryDay: Int = 1,
-    val weeklySummaryHour: Int = 20
+    val weeklySummaryHour: Int = 20,
+    // ---- 2.4.0 ----
+    val travelProfileOn: Boolean = false,
+    val wifiLimitOn: Boolean = false,
+    val homeSsid: String = "",
+    val workSsid: String = "",
+    val homeLimitPct: Int = 85,
+    val workLimitPct: Int = 90,
+    val gameModeOn: Boolean = false,
+    val cinemaModeOn: Boolean = false,
+    val cinemaLimitPct: Int = 80,
+    val slowNightOn: Boolean = false,
+    val calibrationReminderOn: Boolean = true,
+    val smartLowAlertOn: Boolean = true,
+    val communityOn: Boolean = false,
+    val healthGoalPct: Int = 90,
+    val healthGoalDate: Long = 0L
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

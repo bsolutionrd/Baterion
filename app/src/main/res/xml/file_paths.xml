@@ -4,4 +4,5 @@
     <cache-path name="updates" path="updates/" />
     <!-- Reporte compartible como imagen. -->
     <cache-path name="reports" path="reports/" />
+    <cache-path name="reportes" path="reportes/" />
 </paths>
