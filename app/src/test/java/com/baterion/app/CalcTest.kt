@@ -876,7 +876,7 @@ class CalcTest {
     @Test
     fun fullByTargetHour() {
         // Objetivo 7:00, nivel 80→100 a 40 %/h = 30 min + 5 de margen:
-        // sube a las 6:25. A las 6:00 protege; a las 6:30 sube; si a
+        // sube a las 6:25. A las 6:00 protege; a las 6:35 sube; si a
         // las 6:50 sigue en 80, no da tiempo.
         fun at(hour: Int, minute: Int): Long {
             val cal = java.util.Calendar.getInstance()
@@ -890,7 +890,7 @@ class CalcTest {
         assertEquals(at(6, 25), protect.boostAt)
         assertEquals(
             Calc.FullByState.BOOST,
-            Calc.fullByDecision(at(6, 30), 7, 0, 85, 100, 40.0).state
+            Calc.fullByDecision(at(6, 35), 7, 0, 85, 100, 40.0).state
         )
         assertEquals(
             Calc.FullByState.TOO_LATE,
