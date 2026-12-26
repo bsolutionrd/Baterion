@@ -8,8 +8,8 @@
         android:shortcutId="limit_on"
         android:enabled="true"
         android:icon="@drawable/ic_notification"
-        android:shortcutShortLabel="Activar límite"
-        android:shortcutLongLabel="Activar límite de carga">
+        android:shortcutShortLabel="@string/shortcut_limit_short"
+        android:shortcutLongLabel="@string/shortcut_limit_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.baterion.app"
@@ -23,8 +23,8 @@
         android:shortcutId="pass_on"
         android:enabled="true"
         android:icon="@drawable/ic_notification"
-        android:shortcutShortLabel="Modo de paso"
-        android:shortcutLongLabel="Activar modo de paso">
+        android:shortcutShortLabel="@string/shortcut_pass_short"
+        android:shortcutLongLabel="@string/shortcut_pass_long">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.baterion.app"
@@ -38,8 +38,8 @@
         android:shortcutId="voice_night"
         android:enabled="true"
         android:icon="@drawable/ic_notification"
-        android:shortcutShortLabel="¿Cuánto drené anoche?"
-        android:shortcutLongLabel="¿Cuánto drené anoche?">
+        android:shortcutShortLabel="@string/shortcut_voice"
+        android:shortcutLongLabel="@string/shortcut_voice">
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.baterion.app"

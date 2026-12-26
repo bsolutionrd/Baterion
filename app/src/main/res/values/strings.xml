@@ -5,4 +5,9 @@
     <string name="widget_desc">Nivel, drenaje de anoche y salud real de tu batería</string>
     <string name="widget_charge_name">Baterion Carga</string>
     <string name="widget_charge_desc">Nivel, límite vigente, modo de paso y tiempo hasta el límite</string>
+    <string name="shortcut_limit_short">Activar límite</string>
+    <string name="shortcut_limit_long">Activar límite de carga</string>
+    <string name="shortcut_pass_short">Modo de paso</string>
+    <string name="shortcut_pass_long">Activar modo de paso</string>
+    <string name="shortcut_voice">¿Cuánto drené anoche?</string>
 </resources>
