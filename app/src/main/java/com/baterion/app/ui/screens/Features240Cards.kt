@@ -340,6 +340,7 @@ fun Cargando240(state: UiState, vm: MainViewModel) {
         DividerLine()
         val fast = state.chargeHistory.filter { it.maxWatts >= 15 }
         val slow = state.chargeHistory.filter { it.maxWatts in 1.0..15.0 }
+        @Composable
         fun summary(label: String, list: List<com.baterion.app.domain.ChargeSessionInfo>) {
             if (list.isEmpty()) InfoRow(label, "Sin cargas")
             else InfoRow(label,
