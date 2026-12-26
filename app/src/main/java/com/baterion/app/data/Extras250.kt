@@ -807,8 +807,10 @@ object Extras250 {
             null
         } ?: return readResolutionLocal(context)
         val (size, density) = shell
-        val preset = if (size.physical != null && size.effective != null) {
-            Extras250Logic.classifyResolution(size.physical, size.effective)
+        val physicalSize = size.physical
+        val effectiveSize = size.effective
+        val preset = if (physicalSize != null && effectiveSize != null) {
+            Extras250Logic.classifyResolution(physicalSize, effectiveSize)
         } else {
             null
         }

@@ -584,7 +584,9 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Forzar doze ahora") {
-                    vm.modsAction { DozeControl.forceIdleNow(it).message }
+                    vm.modsAction {
+                        DozeControl.forceIdleNow(it, Mods250.dozeConfig(prefs)).message
+                    }
                 }
                 SecondaryButton("Retirar doze forzado") {
                     vm.modsAction { DozeControl.emergencyUnforce(it).message }
