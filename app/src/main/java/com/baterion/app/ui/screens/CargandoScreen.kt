@@ -157,8 +157,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             }
 
             if (battery.pluggedIn) {
-                val target = if (state.prefs.chargeLimitOn)
-                    state.prefs.chargeLimitPct else 100
+                val target = state.effectiveLimitPct ?: 100
                 val eta = Calc.chargeEtaMinutes(
                     level = battery.level, targetPct = target,
                     currentRatePerHour = state.charger?.currentRatePerHour,
@@ -338,20 +337,20 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                             "Baterion en Ajustes → Modo avanzado."
                 }
             )
-            if (Calc.chargeLimitNeedsReapply(
-                    prefs.chargeLimitOn, sys.protectBattery, sys.threshold,
-                    sys.rechargeLevel, prefs.chargeLimitPct,
+            if (state.effectiveLimitPct != null && Calc.chargeLimitNeedsReapply(
+                    true, sys.protectBattery, sys.threshold,
+                    sys.rechargeLevel, state.effectiveLimitPct,
                     prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
                 )
             ) {
                 Spacer(Modifier.height(8.dp))
                 NoteText(
                     if (sys.hasPermission)
-                        "Límite guardado (${prefs.chargeLimitPct}%): " +
+                        "Límite guardado (${state.effectiveLimitPct}%): " +
                             "Baterion lo reaplica solo si Samsung lo " +
                             "reinicia, sin tocar «Aplicar límite»."
                     else
-                        "Límite guardado (${prefs.chargeLimitPct}%), " +
+                        "Límite guardado (${state.effectiveLimitPct}%), " +
                             "pendiente de reaplicar: activa Shizuku y " +
                             "autoriza a Baterion; se reaplicará solo."
                 )
@@ -375,6 +374,259 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     "actívalo en Ajustes → Modo avanzado y vuelve aquí. " +
                     "La alerta de límite te avisará al llegar al " +
                     "porcentaje elegido."
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        // ---- 2.3.0: horario, cargador, calor, hora objetivo, historial ----
+        SectionTitle("Horario y cargador")
+        BCard {
+            val prefs = state.prefs
+            InfoRow(
+                "Límite vigente ahora",
+                state.effectiveLimitPct?.let { "$it%" } ?: "Sin límite"
+            )
+            NoteText(
+                "Precedencia: «carga completa a la hora» en su ventana de " +
+                    "subida manda sobre todo; si no, el límite según " +
+                    "cargador manda sobre el horario; si no, el horario; " +
+                    "si no, tu carga máxima de arriba. El cambio se aplica " +
+                    "solo, sin tocar «Aplicar límite»."
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Horario del límite",
+                detail = "De noche un límite, de día otro, automático.",
+                checked = prefs.limitScheduleOn,
+                onChange = {
+                    vm.setLimitSchedule(
+                        it, prefs.nightLimitPct, prefs.dayLimitPct,
+                        prefs.nightStartHour, prefs.nightEndHour
+                    )
+                }
+            )
+            SliderRow(
+                title = "Límite de noche", detail = "Carga máxima en horario nocturno.",
+                value = prefs.nightLimitPct.toFloat(), range = 40f..100f,
+                valueLabel = "${prefs.nightLimitPct}%",
+                onChange = {
+                    vm.setLimitSchedule(
+                        prefs.limitScheduleOn, it.roundToInt(), prefs.dayLimitPct,
+                        prefs.nightStartHour, prefs.nightEndHour
+                    )
+                }
+            )
+            SliderRow(
+                title = "Límite de día", detail = "Carga máxima fuera del horario nocturno.",
+                value = prefs.dayLimitPct.toFloat(), range = 40f..100f,
+                valueLabel = "${prefs.dayLimitPct}%",
+                onChange = {
+                    vm.setLimitSchedule(
+                        prefs.limitScheduleOn, prefs.nightLimitPct, it.roundToInt(),
+                        prefs.nightStartHour, prefs.nightEndHour
+                    )
+                }
+            )
+            SliderRow(
+                title = "La noche empieza a las", detail = "Hora en que entra el límite de noche.",
+                value = prefs.nightStartHour.toFloat(), range = 0f..23f,
+                valueLabel = "${prefs.nightStartHour}:00",
+                onChange = {
+                    vm.setLimitSchedule(
+                        prefs.limitScheduleOn, prefs.nightLimitPct, prefs.dayLimitPct,
+                        it.roundToInt(), prefs.nightEndHour
+                    )
+                }
+            )
+            SliderRow(
+                title = "La noche termina a las", detail = "Hora en que vuelve el límite de día.",
+                value = prefs.nightEndHour.toFloat(), range = 0f..23f,
+                valueLabel = "${prefs.nightEndHour}:00",
+                onChange = {
+                    vm.setLimitSchedule(
+                        prefs.limitScheduleOn, prefs.nightLimitPct, prefs.dayLimitPct,
+                        prefs.nightStartHour, it.roundToInt()
+                    )
+                }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "Límite según cargador",
+                detail = "Rápida un límite, lenta otro. Se clasifica por la " +
+                    "potencia máxima de esta carga, no por la de ahora.",
+                checked = prefs.chargerLimitOn,
+                onChange = {
+                    vm.setChargerLimit(
+                        it, prefs.fastLimitPct, prefs.slowLimitPct, prefs.fastThresholdW
+                    )
+                }
+            )
+            SliderRow(
+                title = "Con carga rápida", detail = "Límite si el cargador es rápido.",
+                value = prefs.fastLimitPct.toFloat(), range = 40f..100f,
+                valueLabel = "${prefs.fastLimitPct}%",
+                onChange = {
+                    vm.setChargerLimit(
+                        prefs.chargerLimitOn, it.roundToInt(),
+                        prefs.slowLimitPct, prefs.fastThresholdW
+                    )
+                }
+            )
+            SliderRow(
+                title = "Con carga lenta", detail = "Límite si el cargador es lento.",
+                value = prefs.slowLimitPct.toFloat(), range = 40f..100f,
+                valueLabel = "${prefs.slowLimitPct}%",
+                onChange = {
+                    vm.setChargerLimit(
+                        prefs.chargerLimitOn, prefs.fastLimitPct,
+                        it.roundToInt(), prefs.fastThresholdW
+                    )
+                }
+            )
+            SliderRow(
+                title = "Rápida desde", detail = "Potencia máxima que cuenta como carga rápida.",
+                value = prefs.fastThresholdW.toFloat(), range = 5f..60f,
+                valueLabel = "${prefs.fastThresholdW} W",
+                onChange = {
+                    vm.setChargerLimit(
+                        prefs.chargerLimitOn, prefs.fastLimitPct,
+                        prefs.slowLimitPct, it.roundToInt()
+                    )
+                }
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        SectionTitle("Calor y aviso fuerte")
+        BCard {
+            val prefs = state.prefs
+            ToggleRow(
+                title = "Suspender carga por calor",
+                detail = "Si cargando pasa del umbral, pausa omitiendo la " +
+                    "batería o parando en el nivel actual, y reanuda sola " +
+                    "al enfriar. Necesita el permiso vía Shizuku.",
+                checked = prefs.heatPauseOn,
+                onChange = { vm.setHeatPause(it, prefs.heatPauseTempC) }
+            )
+            SliderRow(
+                title = "Pausar a partir de", detail = "Temperatura de la batería.",
+                value = prefs.heatPauseTempC.toFloat(), range = 38f..50f,
+                valueLabel = "${prefs.heatPauseTempC} °C",
+                onChange = { vm.setHeatPause(prefs.heatPauseOn, it.roundToInt()) }
+            )
+            if (state.heatPaused) {
+                InfoRow("Carga ahora", "Pausada por calor · se reanuda al enfriar")
+            }
+            DividerLine()
+            ToggleRow(
+                title = "«Desconecta ya» con sonido fuerte",
+                detail = "Al llegar a tu límite, alarma en vez de aviso " +
+                    "normal. Respeta No molestar: Android solo lo salta " +
+                    "si tú das ese acceso en los ajustes del sistema.",
+                checked = prefs.loudLimitAlertOn,
+                onChange = { vm.setLoudLimitAlert(it) }
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+
+        SectionTitle("Carga completa a tu hora")
+        BCard {
+            val prefs = state.prefs
+            ToggleRow(
+                title = "Carga completa a las " +
+                    "${prefs.fullByHour}:${prefs.fullByMinute.toString().padStart(2, '0')}",
+                detail = "Protege en tu límite y sube al objetivo justo " +
+                    "antes de esa hora, según tu ritmo real de carga.",
+                checked = prefs.fullByOn,
+                onChange = {
+                    vm.setFullBy(
+                        it, prefs.fullByHour, prefs.fullByMinute, prefs.fullByTargetPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Hora objetivo", detail = "A qué hora quieres la carga lista.",
+                value = prefs.fullByHour.toFloat(), range = 0f..23f,
+                valueLabel = "${prefs.fullByHour}:${prefs.fullByMinute.toString().padStart(2, '0')}",
+                onChange = {
+                    vm.setFullBy(
+                        prefs.fullByOn, it.roundToInt(),
+                        prefs.fullByMinute, prefs.fullByTargetPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Minuto objetivo", detail = "Minuto de la hora objetivo.",
+                value = prefs.fullByMinute.toFloat(), range = 0f..55f,
+                valueLabel = ":${prefs.fullByMinute.toString().padStart(2, '0')}",
+                onChange = {
+                    vm.setFullBy(
+                        prefs.fullByOn, prefs.fullByHour,
+                        (it.roundToInt() / 5) * 5, prefs.fullByTargetPct
+                    )
+                }
+            )
+            SliderRow(
+                title = "Objetivo", detail = "Hasta dónde subir a esa hora.",
+                value = prefs.fullByTargetPct.toFloat(), range = 40f..100f,
+                valueLabel = "${prefs.fullByTargetPct}%",
+                onChange = {
+                    vm.setFullBy(
+                        prefs.fullByOn, prefs.fullByHour,
+                        prefs.fullByMinute, it.roundToInt()
+                    )
+                }
+            )
+            state.fullByDecision?.let { d ->
+                DividerLine()
+                InfoRow(
+                    "Plan de esta noche",
+                    when (d.state) {
+                        Calc.FullByState.PROTECT ->
+                            "Protege y sube a las ${Calc.fmtTime(d.boostAt)}"
+                        Calc.FullByState.BOOST -> "Subiendo al objetivo ahora"
+                        Calc.FullByState.TOO_LATE ->
+                            "No da tiempo: sube ya, llegará tarde"
+                    }
+                )
+                NoteText(
+                    "Necesita unos ${Calc.fmtDuration(d.neededMinutes)} " +
+                        "desde el nivel actual según tu ritmo de carga " +
+                        "(estimación). Si no da tiempo, carga normal y te " +
+                        "lo dice aquí, sin fingir que llegará."
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+
+        SectionTitle("Historial de límites")
+        BCard {
+            if (state.limitHistory.isEmpty()) {
+                NoteText(
+                    "Todavía sin tiempo registrado en un límite. Cuando " +
+                        "cargues con el límite activo, aquí verás cuánto " +
+                        "tiempo pasaste en cada porcentaje."
+                )
+            } else {
+                state.limitHistory.forEach { (pct, secs) ->
+                    InfoRow("En el $pct%", Calc.fmtDuration(secs / 60))
+                }
+                DividerLine()
+                InfoRow(
+                    "Ciclos no cargados (estimación)",
+                    Calc.fmt1(state.limitSavedCyclesEst)
+                )
+                NoteText(
+                    "Estimación: cada carga que paró en tu límite dejó de " +
+                        "cargar la parte de arriba; eso suma ciclos que tu " +
+                        "batería no gastó. No es una lectura exacta."
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Atajos: añade los tiles «Límite de carga» y «Modo de " +
+                    "paso» a tus ajustes rápidos, y el widget «Baterion " +
+                    "Carga» a la pantalla de inicio."
             )
         }
         Spacer(Modifier.height(14.dp))

@@ -60,6 +60,14 @@ fotografías del teléfono.*
   de cargador malo comparado con tus cargas anteriores de este teléfono
   (lento o caliente; sin historial, lo dice) e historial de cargas con la
   capacidad estimada en cada una.
+- **Limitar carga a tu gusto** (40–100%) y **modo de paso (omitir
+  batería)** con el limitador integrado de Samsung vía Shizuku, reaplicado
+  solo si Samsung lo reinicia. Horario del límite (noche/día), límite
+  según cargador (rápida/lenta), suspender la carga por calor con
+  reanudación automática al enfriar, aviso «desconecta ya» con sonido
+  fuerte, historial de límites con ciclos no cargados (estimación) y
+  **carga completa a tu hora**: protege en el límite y sube al objetivo
+  justo antes de despertar.
 
 ### Drenaje ⭐
 
@@ -101,8 +109,10 @@ teléfono:
 - Monitor de batería con notificación permanente y registro horario de nivel.
 - Alertas de carga completa y de temperatura; resumen de la mañana con hora
   configurable y alerta de drenaje anormal, ambas desactivables.
-- Modo avanzado opcional (wakelocks reales con Shizuku), widget completo en
-  cristal (nivel, drenaje de anoche y salud real) e información completa de
+- Modo avanzado opcional (wakelocks reales con Shizuku), dos widgets en
+  cristal (completo y de carga: límite vigente, modo de paso y tiempo
+  hasta el límite), tiles de ajustes rápidos para límite y modo de paso,
+  detector de cable malo, resumen semanal e información completa de
   batería y teléfono.
 
 ## Cómo empezar

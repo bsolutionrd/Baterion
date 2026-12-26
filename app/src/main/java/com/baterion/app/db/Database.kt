@@ -79,6 +79,12 @@ interface BaterionDao {
     @Insert suspend fun insertCharge(c: ChargeSessionEnt)
     @Query("SELECT * FROM charge_sessions ORDER BY start DESC LIMIT 60")
     fun chargeSessions(): Flow<List<ChargeSessionEnt>>
+    @Query("SELECT * FROM charge_sessions ORDER BY start DESC LIMIT 60")
+    suspend fun chargeSessionsOnce(): List<ChargeSessionEnt>
+    @Query("SELECT * FROM night_reports ORDER BY start DESC LIMIT 30")
+    suspend fun nightReportsOnce(): List<NightReportEnt>
+    @Query("SELECT * FROM full_readings ORDER BY time DESC LIMIT 60")
+    suspend fun readingsOnce(): List<FullReadingEnt>
 
     @Insert suspend fun insertUse(u: UseSessionEnt)
     @Query("SELECT * FROM use_sessions ORDER BY start DESC LIMIT 60")

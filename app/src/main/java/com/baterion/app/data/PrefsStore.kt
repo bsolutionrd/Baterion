@@ -58,7 +58,22 @@ data class SessionState(
     val heatAlertFired: Boolean = false,
     /** Apps nuevas ya avisadas por drenaje (paquetes separados por coma). */
     val newAppAlertedPkgs: String = "",
-    val lastNewAppCheckAt: Long = 0L
+    val lastNewAppCheckAt: Long = 0L,
+    // ---- 2.3.0 ----
+    /** Carga pausada por calor (hay que reanudar al enfriar/reconciliar). */
+    val heatPaused: Boolean = false,
+    val heatPauseAlerted: Boolean = false,
+    /** Transiciones de enchufe recientes (epoch ms separados por coma). */
+    val plugEvents: String = "",
+    val cableAlertFiredAt: Long = 0L,
+    /** Último resumen semanal enviado (epoch ms). */
+    val weeklySummaryLastAt: Long = 0L,
+    /** Tiempo enchufado en cada límite: "85=segundos;90=segundos". */
+    val limitHistory: String = "",
+    /** Ciclos no cargados por parar en el límite (estimación). */
+    val limitSavedCyclesEst: Double = 0.0,
+    /** Ya se contó el ahorro de esta sesión de carga. */
+    val limitSavedCounted: Boolean = false
 )
 
 class PrefsStore(private val context: Context) {
@@ -96,7 +111,27 @@ class PrefsStore(private val context: Context) {
             rechargeLevelPct = (p[K_RECHARGE_PCT] ?: 85).coerceIn(40, 100),
             rechargeApplyAfterMax = p[K_RECHARGE_APPLY] ?: true,
             passThroughOn = p[K_PASS_ON] ?: false,
-            passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100)
+            passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100),
+            limitScheduleOn = p[K_SCHED_ON] ?: false,
+            nightLimitPct = (p[K_NIGHT_LIMIT] ?: 80).coerceIn(40, 100),
+            dayLimitPct = (p[K_DAY_LIMIT] ?: 90).coerceIn(40, 100),
+            nightStartHour = (p[K_NIGHT_START] ?: 22).coerceIn(0, 23),
+            nightEndHour = (p[K_NIGHT_END] ?: 7).coerceIn(0, 23),
+            chargerLimitOn = p[K_CHARGER_LIMIT_ON] ?: false,
+            fastLimitPct = (p[K_FAST_LIMIT] ?: 85).coerceIn(40, 100),
+            slowLimitPct = (p[K_SLOW_LIMIT] ?: 100).coerceIn(40, 100),
+            fastThresholdW = (p[K_FAST_W] ?: 15).coerceIn(5, 60),
+            heatPauseOn = p[K_HEAT_PAUSE_ON] ?: false,
+            heatPauseTempC = (p[K_HEAT_PAUSE_C] ?: 42).coerceIn(38, 50),
+            loudLimitAlertOn = p[K_LOUD_ALERT] ?: false,
+            fullByOn = p[K_FULLBY_ON] ?: false,
+            fullByHour = (p[K_FULLBY_HOUR] ?: 7).coerceIn(0, 23),
+            fullByMinute = (p[K_FULLBY_MIN] ?: 0).coerceIn(0, 59),
+            fullByTargetPct = (p[K_FULLBY_TARGET] ?: 100).coerceIn(40, 100),
+            cableAlertOn = p[K_CABLE_ALERT] ?: true,
+            weeklySummaryOn = p[K_WEEKLY_ON] ?: true,
+            weeklySummaryDay = (p[K_WEEKLY_DAY] ?: 1).coerceIn(1, 7),
+            weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23)
         )
     }
 
@@ -134,7 +169,27 @@ class PrefsStore(private val context: Context) {
                 rechargeLevelPct = (p[K_RECHARGE_PCT] ?: 85).coerceIn(40, 100),
                 rechargeApplyAfterMax = p[K_RECHARGE_APPLY] ?: true,
                 passThroughOn = p[K_PASS_ON] ?: false,
-                passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100)
+                passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100),
+                limitScheduleOn = p[K_SCHED_ON] ?: false,
+                nightLimitPct = (p[K_NIGHT_LIMIT] ?: 80).coerceIn(40, 100),
+                dayLimitPct = (p[K_DAY_LIMIT] ?: 90).coerceIn(40, 100),
+                nightStartHour = (p[K_NIGHT_START] ?: 22).coerceIn(0, 23),
+                nightEndHour = (p[K_NIGHT_END] ?: 7).coerceIn(0, 23),
+                chargerLimitOn = p[K_CHARGER_LIMIT_ON] ?: false,
+                fastLimitPct = (p[K_FAST_LIMIT] ?: 85).coerceIn(40, 100),
+                slowLimitPct = (p[K_SLOW_LIMIT] ?: 100).coerceIn(40, 100),
+                fastThresholdW = (p[K_FAST_W] ?: 15).coerceIn(5, 60),
+                heatPauseOn = p[K_HEAT_PAUSE_ON] ?: false,
+                heatPauseTempC = (p[K_HEAT_PAUSE_C] ?: 42).coerceIn(38, 50),
+                loudLimitAlertOn = p[K_LOUD_ALERT] ?: false,
+                fullByOn = p[K_FULLBY_ON] ?: false,
+                fullByHour = (p[K_FULLBY_HOUR] ?: 7).coerceIn(0, 23),
+                fullByMinute = (p[K_FULLBY_MIN] ?: 0).coerceIn(0, 59),
+                fullByTargetPct = (p[K_FULLBY_TARGET] ?: 100).coerceIn(40, 100),
+                cableAlertOn = p[K_CABLE_ALERT] ?: true,
+                weeklySummaryOn = p[K_WEEKLY_ON] ?: true,
+                weeklySummaryDay = (p[K_WEEKLY_DAY] ?: 1).coerceIn(1, 7),
+                weeklySummaryHour = (p[K_WEEKLY_HOUR] ?: 20).coerceIn(0, 23)
             )
             val n = transform(current)
             p[K_THEME] = n.themeMode.name
@@ -168,6 +223,26 @@ class PrefsStore(private val context: Context) {
             p[K_RECHARGE_APPLY] = n.rechargeApplyAfterMax
             p[K_PASS_ON] = n.passThroughOn
             p[K_PASS_PCT] = n.passThroughPct.coerceIn(20, 100)
+            p[K_SCHED_ON] = n.limitScheduleOn
+            p[K_NIGHT_LIMIT] = n.nightLimitPct.coerceIn(40, 100)
+            p[K_DAY_LIMIT] = n.dayLimitPct.coerceIn(40, 100)
+            p[K_NIGHT_START] = n.nightStartHour.coerceIn(0, 23)
+            p[K_NIGHT_END] = n.nightEndHour.coerceIn(0, 23)
+            p[K_CHARGER_LIMIT_ON] = n.chargerLimitOn
+            p[K_FAST_LIMIT] = n.fastLimitPct.coerceIn(40, 100)
+            p[K_SLOW_LIMIT] = n.slowLimitPct.coerceIn(40, 100)
+            p[K_FAST_W] = n.fastThresholdW.coerceIn(5, 60)
+            p[K_HEAT_PAUSE_ON] = n.heatPauseOn
+            p[K_HEAT_PAUSE_C] = n.heatPauseTempC.coerceIn(38, 50)
+            p[K_LOUD_ALERT] = n.loudLimitAlertOn
+            p[K_FULLBY_ON] = n.fullByOn
+            p[K_FULLBY_HOUR] = n.fullByHour.coerceIn(0, 23)
+            p[K_FULLBY_MIN] = n.fullByMinute.coerceIn(0, 59)
+            p[K_FULLBY_TARGET] = n.fullByTargetPct.coerceIn(40, 100)
+            p[K_CABLE_ALERT] = n.cableAlertOn
+            p[K_WEEKLY_ON] = n.weeklySummaryOn
+            p[K_WEEKLY_DAY] = n.weeklySummaryDay.coerceIn(1, 7)
+            p[K_WEEKLY_HOUR] = n.weeklySummaryHour.coerceIn(0, 23)
         }
     }
 
@@ -210,6 +285,14 @@ class PrefsStore(private val context: Context) {
             p[S_HEAT_FIRED] = n.heatAlertFired
             p[S_NEW_APP_ALERTED] = n.newAppAlertedPkgs
             p[S_NEW_APP_CHECK] = n.lastNewAppCheckAt
+            p[S_HEAT_PAUSED] = n.heatPaused
+            p[S_HEAT_PAUSE_ALERTED] = n.heatPauseAlerted
+            p[S_PLUG_EVENTS] = n.plugEvents
+            p[S_CABLE_ALERT_AT] = n.cableAlertFiredAt
+            p[S_WEEKLY_LAST] = n.weeklySummaryLastAt
+            p[S_LIMIT_HISTORY] = n.limitHistory
+            p[S_LIMIT_SAVED] = n.limitSavedCyclesEst
+            p[S_LIMIT_SAVED_COUNTED] = n.limitSavedCounted
         }
     }
 
@@ -247,7 +330,15 @@ class PrefsStore(private val context: Context) {
         lastUpdateCheckResult = p[S_LAST_UPDATE_CHECK_RESULT] ?: "",
         heatAlertFired = p[S_HEAT_FIRED] ?: false,
         newAppAlertedPkgs = p[S_NEW_APP_ALERTED] ?: "",
-        lastNewAppCheckAt = p[S_NEW_APP_CHECK] ?: 0L
+        lastNewAppCheckAt = p[S_NEW_APP_CHECK] ?: 0L,
+        heatPaused = p[S_HEAT_PAUSED] ?: false,
+        heatPauseAlerted = p[S_HEAT_PAUSE_ALERTED] ?: false,
+        plugEvents = p[S_PLUG_EVENTS] ?: "",
+        cableAlertFiredAt = p[S_CABLE_ALERT_AT] ?: 0L,
+        weeklySummaryLastAt = p[S_WEEKLY_LAST] ?: 0L,
+        limitHistory = p[S_LIMIT_HISTORY] ?: "",
+        limitSavedCyclesEst = p[S_LIMIT_SAVED] ?: 0.0,
+        limitSavedCounted = p[S_LIMIT_SAVED_COUNTED] ?: false
     )
 
     private companion object {
@@ -282,6 +373,26 @@ class PrefsStore(private val context: Context) {
         val K_RECHARGE_APPLY = booleanPreferencesKey("recharge_apply_after_max")
         val K_PASS_ON = booleanPreferencesKey("pass_through_on")
         val K_PASS_PCT = intPreferencesKey("pass_through_pct")
+        val K_SCHED_ON = booleanPreferencesKey("limit_schedule_on")
+        val K_NIGHT_LIMIT = intPreferencesKey("night_limit_pct")
+        val K_DAY_LIMIT = intPreferencesKey("day_limit_pct")
+        val K_NIGHT_START = intPreferencesKey("night_start_hour")
+        val K_NIGHT_END = intPreferencesKey("night_end_hour")
+        val K_CHARGER_LIMIT_ON = booleanPreferencesKey("charger_limit_on")
+        val K_FAST_LIMIT = intPreferencesKey("fast_limit_pct")
+        val K_SLOW_LIMIT = intPreferencesKey("slow_limit_pct")
+        val K_FAST_W = intPreferencesKey("fast_threshold_w")
+        val K_HEAT_PAUSE_ON = booleanPreferencesKey("heat_pause_on")
+        val K_HEAT_PAUSE_C = intPreferencesKey("heat_pause_temp_c")
+        val K_LOUD_ALERT = booleanPreferencesKey("loud_limit_alert_on")
+        val K_FULLBY_ON = booleanPreferencesKey("full_by_on")
+        val K_FULLBY_HOUR = intPreferencesKey("full_by_hour")
+        val K_FULLBY_MIN = intPreferencesKey("full_by_minute")
+        val K_FULLBY_TARGET = intPreferencesKey("full_by_target_pct")
+        val K_CABLE_ALERT = booleanPreferencesKey("cable_alert_on")
+        val K_WEEKLY_ON = booleanPreferencesKey("weekly_summary_on")
+        val K_WEEKLY_DAY = intPreferencesKey("weekly_summary_day")
+        val K_WEEKLY_HOUR = intPreferencesKey("weekly_summary_hour")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
@@ -317,5 +428,13 @@ class PrefsStore(private val context: Context) {
         val S_HEAT_FIRED = booleanPreferencesKey("s_heat_alert_fired")
         val S_NEW_APP_ALERTED = stringPreferencesKey("s_new_app_alerted")
         val S_NEW_APP_CHECK = longPreferencesKey("s_new_app_check_at")
+        val S_HEAT_PAUSED = booleanPreferencesKey("s_heat_paused")
+        val S_HEAT_PAUSE_ALERTED = booleanPreferencesKey("s_heat_pause_alerted")
+        val S_PLUG_EVENTS = stringPreferencesKey("s_plug_events")
+        val S_CABLE_ALERT_AT = longPreferencesKey("s_cable_alert_at")
+        val S_WEEKLY_LAST = longPreferencesKey("s_weekly_summary_last")
+        val S_LIMIT_HISTORY = stringPreferencesKey("s_limit_history")
+        val S_LIMIT_SAVED = doublePreferencesKey("s_limit_saved_cycles")
+        val S_LIMIT_SAVED_COUNTED = booleanPreferencesKey("s_limit_saved_counted")
     }
 }

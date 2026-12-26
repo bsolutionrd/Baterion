@@ -67,7 +67,35 @@ data class Prefs(
     val rechargeApplyAfterMax: Boolean = true,
     /** Modo de paso (omitir batería) y su umbral. */
     val passThroughOn: Boolean = false,
-    val passThroughPct: Int = 85
+    val passThroughPct: Int = 85,
+    // ---- 2.3.0 ----
+    /** Horario del límite: noche/día con horas configurables. */
+    val limitScheduleOn: Boolean = false,
+    val nightLimitPct: Int = 80,
+    val dayLimitPct: Int = 90,
+    val nightStartHour: Int = 22,
+    val nightEndHour: Int = 7,
+    /** Límite según cargador: rápida vs lenta por vatios máximos de la carga. */
+    val chargerLimitOn: Boolean = false,
+    val fastLimitPct: Int = 85,
+    val slowLimitPct: Int = 100,
+    val fastThresholdW: Int = 15,
+    /** Suspender la carga si pasa del umbral de calor; reanuda al enfriar. */
+    val heatPauseOn: Boolean = false,
+    val heatPauseTempC: Int = 42,
+    /** Aviso «desconecta ya» con sonido de alarma al llegar al límite. */
+    val loudLimitAlertOn: Boolean = false,
+    /** Carga completa a una hora: protege y sube al objetivo justo antes. */
+    val fullByOn: Boolean = false,
+    val fullByHour: Int = 7,
+    val fullByMinute: Int = 0,
+    val fullByTargetPct: Int = 100,
+    /** Detector de cable malo: cortes/reconexiones repetidos. */
+    val cableAlertOn: Boolean = true,
+    /** Resumen semanal (día Calendar 1=domingo..7=sábado). */
+    val weeklySummaryOn: Boolean = true,
+    val weeklySummaryDay: Int = 1,
+    val weeklySummaryHour: Int = 20
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

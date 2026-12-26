@@ -124,6 +124,46 @@
         </receiver>
 
         <receiver
+            android:name=".widget.BaterionChargeWidget"
+            android:exported="true"
+            android:label="@string/widget_charge_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_charge_info" />
+        </receiver>
+
+        <!-- Tiles en ajustes rápidos (2.3.0): límite y modo de paso. -->
+        <service
+            android:name=".service.ChargeLimitTile"
+            android:exported="true"
+            android:label="Límite de carga"
+            android:icon="@drawable/ic_notification"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+        <service
+            android:name=".service.PassThroughTile"
+            android:exported="true"
+            android:label="Modo de paso"
+            android:icon="@drawable/ic_notification"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <receiver
             android:name=".work.BootReceiver"
             android:exported="true">
             <intent-filter>

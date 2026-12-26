@@ -786,4 +786,190 @@ object Calc {
     /** Sospechosa de la noche: mayor tiempo en segundo plano. */
     fun nightSuspect(apps: List<AppUsage>): AppUsage? =
         apps.filter { it.bgMinutes > 0 }.maxByOrNull { it.bgMinutes }
+    // ---- 2.3.0: horario, cargador, calor, hora objetivo, cable ----
+
+    /** ¿Es de noche según el horario del límite? Ventana que puede
+     *  cruzar medianoche (22→7). Inicio==fin = sin ventana nocturna. */
+    fun isNightHour(hour: Int, nightStartHour: Int, nightEndHour: Int): Boolean {
+        val h = hour.coerceIn(0, 23)
+        val start = nightStartHour.coerceIn(0, 23)
+        val end = nightEndHour.coerceIn(0, 23)
+        if (start == end) return false
+        return if (start < end) h in start until end else h >= start || h < end
+    }
+
+    /** Límite por horario: de noche el de noche, de día el de día. */
+    fun scheduledLimitPct(
+        hour: Int, nightLimitPct: Int, dayLimitPct: Int,
+        nightStartHour: Int, nightEndHour: Int
+    ): Int = if (isNightHour(hour, nightStartHour, nightEndHour))
+        nightLimitPct.coerceIn(40, 100) else dayLimitPct.coerceIn(40, 100)
+
+    /** Límite según cargador por la potencia máxima vista en esta carga
+     *  (no la instantánea: cerca del límite la potencia baja y clasificar
+     *  por ella haría saltar de rápida a lenta). Null sin vatios aún. */
+    fun chargerLimitPct(
+        maxWattsThisCharge: Double?, fastThresholdW: Int,
+        fastLimitPct: Int, slowLimitPct: Int
+    ): Int? {
+        if (maxWattsThisCharge == null || maxWattsThisCharge <= 0.0) return null
+        return if (maxWattsThisCharge >= fastThresholdW.coerceIn(5, 60))
+            fastLimitPct.coerceIn(40, 100) else slowLimitPct.coerceIn(40, 100)
+    }
+
+    enum class HeatPauseAction { NONE, PAUSE, RESUME }
+
+    /** Suspender por calor: pausa al llegar al umbral enchufado y
+     *  reanuda al enfriar 3 °C por debajo, al desenchufar o al apagar
+     *  la función. Así nunca queda pausada para siempre: cualquier
+     *  reconciliación (abrir la app, monitor, reinicio) la reanuda. */
+    fun heatPauseAction(
+        enabled: Boolean, pluggedIn: Boolean, tempC: Double,
+        thresholdC: Int, currentlyPaused: Boolean
+    ): HeatPauseAction {
+        val thr = thresholdC.coerceIn(38, 50)
+        return when {
+            currentlyPaused && (!enabled || !pluggedIn || tempC <= thr - 3) ->
+                HeatPauseAction.RESUME
+            !currentlyPaused && enabled && pluggedIn && tempC >= thr ->
+                HeatPauseAction.PAUSE
+            else -> HeatPauseAction.NONE
+        }
+    }
+
+    enum class FullByState { PROTECT, BOOST, TOO_LATE }
+
+    data class FullByDecision(
+        val state: FullByState,
+        /** Cuándo toca subir al objetivo (epoch ms). */
+        val boostAt: Long,
+        /** Minutos estimados para llegar al objetivo desde ahora. */
+        val neededMinutes: Long,
+        val targetAt: Long
+    )
+
+    /**
+     * «Carga completa a las HH:MM»: protege en el límite y sube al
+     * objetivo justo antes, según el ritmo real de carga (%/h). Sin
+     * ritmo conocido se estima prudente: 2 min por punto. Si ya no da
+     * tiempo, TOO_LATE: se sube igual ya y la UI lo dice, sin fingir
+     * que llegará. La hora objetivo es la próxima ocurrencia; pasada
+     * una hora de la de hoy, es la de mañana.
+     */
+    fun fullByDecision(
+        now: Long, targetHour: Int, targetMinute: Int,
+        level: Int, targetPct: Int, ratePerHour: Double?
+    ): FullByDecision {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = now
+            set(Calendar.HOUR_OF_DAY, targetHour.coerceIn(0, 23))
+            set(Calendar.MINUTE, targetMinute.coerceIn(0, 59))
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        var targetAt = cal.timeInMillis
+        if (now > targetAt + 3600_000L) targetAt += 24L * 3600_000L
+        val missing = (targetPct.coerceIn(40, 100) - level).coerceAtLeast(0)
+        val needed = when {
+            missing == 0 -> 0L
+            ratePerHour != null && ratePerHour > 1.0 ->
+                kotlin.math.ceil(missing / ratePerHour * 60.0).toLong()
+            else -> missing * 2L
+        }
+        // Margen de 5 min: la potencia baja cerca del objetivo.
+        val boostAt = targetAt - (needed + 5) * 60_000L
+        val state = when {
+            now < boostAt -> FullByState.PROTECT
+            now + needed * 60_000L <= targetAt + 5 * 60_000L -> FullByState.BOOST
+            else -> FullByState.TOO_LATE
+        }
+        return FullByDecision(state, boostAt, needed, targetAt)
+    }
+
+    /**
+     * Límite vigente ahora mismo (2.3.0), o null si no hay límite.
+     * Precedencia declarada en la UI: «carga completa a las HH:MM» en
+     * su ventana de subida manda sobre todo; si no, el límite según
+     * cargador (enchufado y con vatios vistos) manda sobre el horario;
+     * si no, el horario; si no, el límite manual de siempre. Con
+     * «carga completa» activo pero aún protegiendo, el límite es el
+     * del horario/manual aunque el interruptor general esté apagado.
+     */
+    fun effectiveLimitPct(
+        limitOn: Boolean, baseLimitPct: Int,
+        scheduleOn: Boolean, hour: Int,
+        nightLimitPct: Int, dayLimitPct: Int,
+        nightStartHour: Int, nightEndHour: Int,
+        chargerLimitOn: Boolean, pluggedIn: Boolean,
+        maxWattsThisCharge: Double?, fastThresholdW: Int,
+        fastLimitPct: Int, slowLimitPct: Int,
+        fullByOn: Boolean, fullByState: FullByState?, fullByTargetPct: Int
+    ): Int? {
+        if (fullByOn && fullByState != null &&
+            fullByState != FullByState.PROTECT
+        ) return fullByTargetPct.coerceIn(40, 100)
+        if (!limitOn && !fullByOn) return null
+        if (chargerLimitOn && pluggedIn) {
+            chargerLimitPct(
+                maxWattsThisCharge, fastThresholdW, fastLimitPct, slowLimitPct
+            )?.let { return it }
+        }
+        if (scheduleOn) {
+            return scheduledLimitPct(
+                hour, nightLimitPct, dayLimitPct, nightStartHour, nightEndHour
+            )
+        }
+        return baseLimitPct.coerceIn(40, 100)
+    }
+
+    /**
+     * Detector de cable malo: transiciones de enchufe (conectar/
+     * desconectar) repetidas en poco tiempo. 4 o más en 10 minutos
+     * (dos cortes completos) ya no es casualidad: cable o puerto.
+     * Una vez por episodio: no repite en 6 h.
+     */
+    fun cableFaultDetected(
+        plugEventTimes: List<Long>, now: Long, lastFiredAt: Long
+    ): Boolean {
+        if (lastFiredAt > 0L && now - lastFiredAt < 6L * 3600_000L) return false
+        val recent = plugEventTimes.count { it in (now - 10L * 60_000L)..now }
+        return recent >= 4
+    }
+
+    /** Resumen semanal: toca si es el día/hora elegidos y no se envió
+     *  en los últimos 6 días (si el monitor dormía, llega al despertar
+     *  ese mismo día; no se acumulan resúmenes viejos). */
+    fun weeklySummaryDue(
+        enabled: Boolean, dayOfWeek: Int, hour: Int,
+        configuredDay: Int, configuredHour: Int, lastSentAt: Long, now: Long
+    ): Boolean {
+        if (!enabled) return false
+        if (dayOfWeek != configuredDay.coerceIn(1, 7)) return false
+        if (hour < configuredHour.coerceIn(0, 23)) return false
+        return lastSentAt <= 0L || now - lastSentAt >= 6L * 24 * 3600_000L
+    }
+
+    /** Historial de límites "85=segundos;90=segundos" → mapa ordenado. */
+    fun parseLimitHistory(encoded: String): Map<Int, Long> =
+        encoded.split(";").mapNotNull { part ->
+            val kv = part.split("=")
+            if (kv.size == 2) {
+                val pct = kv[0].toIntOrNull()
+                val secs = kv[1].toLongOrNull()
+                if (pct != null && secs != null && secs > 0) pct to secs else null
+            } else null
+        }.toMap().toSortedMap()
+
+    fun addLimitHistory(encoded: String, limitPct: Int, seconds: Long): String {
+        if (seconds <= 0L) return encoded
+        val map = parseLimitHistory(encoded).toMutableMap()
+        map[limitPct] = (map[limitPct] ?: 0L) + seconds
+        return map.entries.sortedBy { it.key }
+            .joinToString(";") { "${it.key}=${it.value}" }
+    }
+
+    /** Ciclos no cargados al parar en el límite en una carga que llegó
+     *  a él: la parte de arriba que no se cargó. Estimación etiquetada. */
+    fun limitSavedCyclesForCharge(limitPct: Int): Double =
+        (100 - limitPct.coerceIn(40, 100)) / 100.0
+
 }

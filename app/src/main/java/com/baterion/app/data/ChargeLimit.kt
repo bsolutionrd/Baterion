@@ -162,6 +162,21 @@ object ChargeLimit {
         )
     }
 
+    /**
+     * Pausa la carga por calor (2.3.0): primero modo de paso (omitir
+     * batería) si el sistema lo confirma por lectura; si no, baja el
+     * límite al nivel actual para que Samsung pare ahí. Devuelve cómo
+     * quedó pausada ("paso"/"limite") o null si no se pudo confirmar.
+     */
+    suspend fun pauseByHeat(context: Context, level: Int): String? {
+        if (!hasPermission(context) && !grantViaShizuku(context)) return null
+        if (putPassThrough(context, true)) return "paso"
+        val cap = level.coerceIn(40, 100)
+        if (!putGlobal(context, "battery_protection_threshold", cap)) return null
+        if (!putGlobal(context, "protect_battery", 1)) return null
+        return "limite"
+    }
+
     /** Desactiva el límite y vuelve a Samsung normal. */
     suspend fun disable(context: Context): String {
         if (!hasPermission(context) && !grantViaShizuku(context)) {

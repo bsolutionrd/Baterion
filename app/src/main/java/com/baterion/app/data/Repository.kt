@@ -21,7 +21,9 @@ data class AlertEvent(
     val title: String,
     val text: String,
     /** Urgente = canal de importancia alta: suena/vibra y llega al reloj. */
-    val urgent: Boolean = true
+    val urgent: Boolean = true,
+    /** «Desconecta ya»: canal de alarma con sonido fuerte (2.3.0). */
+    val loud: Boolean = false
 )
 
 /**
@@ -59,20 +61,65 @@ class Repository(context: Context) {
      * Si falla (sin Shizuku/permiso o clave rechazada) no se reintenta
      * en cada tick: como mucho cada 15 min, sin molestar.
      */
+    /**
+     * Límite vigente ahora (2.3.0): horario, cargador y «carga completa
+     * a las HH:MM» pueden cambiarlo; la reaplicación 2.2.1 aplica este,
+     * no el manual fijo. El ritmo para la hora objetivo sale de tus
+     * cargas registradas o de los vatios actuales.
+     */
+    suspend fun effectiveLimit(
+        prefs: com.baterion.app.domain.Prefs,
+        snap: BatterySnapshot, session: SessionState,
+        now: Long = System.currentTimeMillis()
+    ): Int? {
+        val hour = Calendar.getInstance().apply { timeInMillis = now }
+            .get(Calendar.HOUR_OF_DAY)
+        val fullByState = if (prefs.fullByOn) {
+            val rates = dao.chargeSessionsOnce()
+                .filter { it.end > it.start && it.toLevel > it.fromLevel }
+                .map { (it.toLevel - it.fromLevel) / ((it.end - it.start) / 3600000.0) }
+            val rate = Calc.medianDouble(rates)
+                ?: snap.watts?.takeIf { it > 0.5 && snap.voltageV > 0 }
+                    ?.let { it / snap.voltageV * 1000.0 * 0.85 / prefs.capacityMah * 100.0 }
+            Calc.fullByDecision(
+                now, prefs.fullByHour, prefs.fullByMinute,
+                snap.level, prefs.fullByTargetPct, rate
+            ).state
+        } else null
+        return Calc.effectiveLimitPct(
+            limitOn = prefs.chargeLimitOn, baseLimitPct = prefs.chargeLimitPct,
+            scheduleOn = prefs.limitScheduleOn, hour = hour,
+            nightLimitPct = prefs.nightLimitPct, dayLimitPct = prefs.dayLimitPct,
+            nightStartHour = prefs.nightStartHour, nightEndHour = prefs.nightEndHour,
+            chargerLimitOn = prefs.chargerLimitOn, pluggedIn = snap.pluggedIn,
+            maxWattsThisCharge = session.chargeMaxWatts.takeIf { it > 0 },
+            fastThresholdW = prefs.fastThresholdW,
+            fastLimitPct = prefs.fastLimitPct, slowLimitPct = prefs.slowLimitPct,
+            fullByOn = prefs.fullByOn, fullByState = fullByState,
+            fullByTargetPct = prefs.fullByTargetPct
+        )
+    }
+
     suspend fun ensureChargeLimit(now: Long = System.currentTimeMillis()) {
         val prefs = prefsStore.prefs.first()
-        if (!prefs.chargeLimitOn) return
+        val session = prefsStore.session.first()
+        val snap = BatteryReader.read(appContext)
+        // Pausada por calor y sigue caliente: no deshacer la pausa.
+        if (session.heatPaused && prefs.heatPauseOn && snap.pluggedIn &&
+            snap.tempC > prefs.heatPauseTempC - 3
+        ) return
+        val limit = effectiveLimit(prefs, snap, session, now) ?: return
         val sys = ChargeLimit.read(appContext)
         if (!Calc.chargeLimitNeedsReapply(
                 true, sys.protectBattery, sys.threshold, sys.rechargeLevel,
-                prefs.chargeLimitPct, prefs.rechargeLevelPct,
+                limit, prefs.rechargeLevelPct,
                 prefs.rechargeApplyAfterMax
             )
         ) return
         if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return
         lastLimitReapplyAt = now
         ChargeLimit.ensureApplied(
-            appContext, true, prefs.chargeLimitPct,
+            appContext, true, limit,
             prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
         )
     }
@@ -346,12 +393,14 @@ class Repository(context: Context) {
 
         // Alertas de carga y temperatura (una vez por carga / por episodio).
         var alertTemp = s.tempAlertFired
-        // Con el límite a tu gusto activo, la alerta suena al llegar a
-        // ese límite elegido; si no, al porcentaje de la alerta de siempre.
-        val effectiveLimitPct = if (prefs.chargeLimitOn) prefs.chargeLimitPct
-            else prefs.chargeAlertPct
+        // Límite vigente (2.3.0): horario/cargador/hora objetivo pueden
+        // cambiarlo; la alerta suena al llegar a ese, no al manual fijo.
+        val effLimit = effectiveLimit(
+            prefs, snap, s.copy(chargeMaxWatts = chargeMaxW), now
+        )
+        val effectiveLimitPct = effLimit ?: prefs.chargeAlertPct
         if (Calc.shouldFireChargeLimit(
-                enabled = prefs.chargeAlertOn || prefs.chargeLimitOn,
+                enabled = prefs.chargeAlertOn || effLimit != null,
                 charging = snap.pluggedIn,
                 level = snap.level, limitPct = effectiveLimitPct,
                 firedAtPct = alertLevel
@@ -359,9 +408,11 @@ class Repository(context: Context) {
         ) {
             alerts += AlertEvent(
                 ID_CHARGE_LIMIT,
-                "Batería al $effectiveLimitPct%",
+                if (prefs.loudLimitAlertOn) "¡Desconecta ya! Batería al $effectiveLimitPct%"
+                else "Batería al $effectiveLimitPct%",
                 "Ya puedes desconectarlo. Parar en el $effectiveLimitPct% " +
-                    "es mejor para la batería."
+                    "es mejor para la batería.",
+                loud = prefs.loudLimitAlertOn
             )
             alertLevel = effectiveLimitPct
         }
@@ -392,15 +443,124 @@ class Repository(context: Context) {
         }
         if (!snap.pluggedIn) heatFired = false
 
+        // Suspender carga por calor (2.3.0): pausa con modo de paso o
+        // bajando el límite al nivel actual; reanuda al enfriar, al
+        // desenchufar o al apagar la función. Cada tick reconcilia, así
+        // que si el monitor murió pausada, al despertar se reanuda.
+        var heatPaused = s.heatPaused
+        var heatPauseAlerted = s.heatPauseAlerted
+        when (Calc.heatPauseAction(
+            prefs.heatPauseOn, snap.pluggedIn, snap.tempC,
+            prefs.heatPauseTempC, heatPaused
+        )) {
+            Calc.HeatPauseAction.PAUSE -> {
+                val mode = ChargeLimit.pauseByHeat(appContext, snap.level)
+                if (mode != null) {
+                    heatPaused = true
+                    if (!heatPauseAlerted) {
+                        alerts += AlertEvent(
+                            ID_HEAT_PAUSE,
+                            "Carga pausada por calor: ${Calc.fmt1(snap.tempC)} °C",
+                            "Pasó de ${prefs.heatPauseTempC} °C cargando y " +
+                                "Baterion pausó la carga" +
+                                if (mode == "paso") " omitiendo la batería."
+                                else " parando en el ${snap.level}%." +
+                                " Se reanuda sola al enfriar."
+                        )
+                        heatPauseAlerted = true
+                    }
+                }
+            }
+            Calc.HeatPauseAction.RESUME -> {
+                heatPaused = false
+                heatPauseAlerted = false
+            }
+            Calc.HeatPauseAction.NONE -> {}
+        }
+        if (!snap.pluggedIn) heatPauseAlerted = false
+
+        // Detector de cable malo (2.3.0): transiciones de enchufe que
+        // el monitor alcanza a ver; 4+ en 10 min = cable o puerto.
+        var plugEvents = s.plugEvents
+        var cableAlertAt = s.cableAlertFiredAt
+        if (transition == Calc.SessionTransition.PLUGGED_IN ||
+            transition == Calc.SessionTransition.UNPLUGGED
+        ) {
+            val times = (plugEvents.split(",").mapNotNull { it.toLongOrNull() } + now)
+                .filter { it >= now - 3600_000L }
+            plugEvents = times.joinToString(",")
+            if (prefs.cableAlertOn &&
+                Calc.cableFaultDetected(times, now, cableAlertAt)
+            ) {
+                alerts += AlertEvent(
+                    ID_CABLE,
+                    "Posible cable o puerto fallando",
+                    "La carga se cortó y volvió varias veces en pocos " +
+                        "minutos. Prueba otro cable y revisa que el " +
+                        "conector no tenga pelusa ni juego."
+                )
+                cableAlertAt = now
+            }
+        }
+
+        // Historial de límites (2.3.0): tiempo enchufado en cada límite
+        // vigente y ciclos no cargados al parar en él (estimación).
+        var limitHistory = s.limitHistory
+        var limitSaved = s.limitSavedCyclesEst
+        var limitSavedCounted = s.limitSavedCounted
+        if (snap.pluggedIn && effLimit != null && elapsedSec > 0) {
+            limitHistory = Calc.addLimitHistory(limitHistory, effLimit, elapsedSec)
+            if (snap.level >= effLimit && !limitSavedCounted) {
+                limitSaved += Calc.limitSavedCyclesForCharge(effLimit)
+                limitSavedCounted = true
+            }
+        }
+        if (!snap.pluggedIn) limitSavedCounted = false
+
+        // Resumen semanal (2.3.0): día/hora elegidos, una vez por semana.
+        var weeklyLast = s.weeklySummaryLastAt
+        val calNow = Calendar.getInstance().apply { timeInMillis = now }
+        if (Calc.weeklySummaryDue(
+                prefs.weeklySummaryOn, calNow.get(Calendar.DAY_OF_WEEK),
+                calNow.get(Calendar.HOUR_OF_DAY), prefs.weeklySummaryDay,
+                prefs.weeklySummaryHour, weeklyLast, now
+            )
+        ) {
+            val weekAgo = now - 7L * 24 * 3600_000L
+            val weekNights = dao.nightReportsOnce().filter { it.start >= weekAgo }
+            val avgDrain = weekNights.map { it.perHour }
+                .takeIf { it.isNotEmpty() }?.average()
+            val healthPct = Calc.median(dao.readingsOnce().take(7).map { it.mah })
+                ?.let { Calc.healthPercent(it, prefs.capacityMah) }
+                ?: Calc.instantCapacityMah(
+                    snap.chargeCounterMah ?: snap.energyCounterMah,
+                    snap.level, prefs.capacityMah
+                )?.let { Calc.healthPercent(it, prefs.capacityMah) }
+            alerts += AlertEvent(
+                ID_WEEKLY, "Tu semana en Baterion",
+                "Drenaje nocturno promedio: " +
+                    (avgDrain?.let { Calc.fmt1(it) + " %/h en ${weekNights.size} noches" }
+                        ?: "sin noches medidas esta semana") +
+                    ". Salud real: " +
+                    (healthPct?.let { Calc.fmt1(it) + "%" } ?: "sin medición") +
+                    ". Ciclos contados: ${Calc.fmt1(prefs.cyclesCounted)}.",
+                urgent = false
+            )
+            weeklyLast = now
+        }
+
         // Límite guardado: si Samsung lo reinició, se reaplica solo
         // (2.2.1), antes de gestionar el modo de paso y sin tocarlo.
+        // Con la carga pausada por calor, ensureChargeLimit no la deshace.
         ensureChargeLimit(now)
 
         // Modo de paso (omitir batería): al llegar al umbral enchufado se
         // activa pass_through; por debajo o al desenchufar se apaga. Solo
         // si el permiso ya está concedido; sin él no se promete nada.
-        if (prefs.passThroughOn || ChargeLimit.read(appContext).passThrough == 1) {
-            val want = Calc.passThroughShouldEnable(
+        if (prefs.passThroughOn || heatPaused ||
+            ChargeLimit.read(appContext).passThrough == 1
+        ) {
+            val want = heatPaused || Calc.passThroughShouldEnable(
                 prefs.passThroughOn, snap.pluggedIn, snap.level, prefs.passThroughPct
             )
             val current = ChargeLimit.read(appContext).passThrough
@@ -463,7 +623,15 @@ class Repository(context: Context) {
                 drainAlertFiredAt = drainAlertAt,
                 heatAlertFired = heatFired,
                 newAppAlertedPkgs = newAppAlerted,
-                lastNewAppCheckAt = lastNewAppCheck
+                lastNewAppCheckAt = lastNewAppCheck,
+                heatPaused = heatPaused,
+                heatPauseAlerted = heatPauseAlerted,
+                plugEvents = plugEvents,
+                cableAlertFiredAt = cableAlertAt,
+                weeklySummaryLastAt = weeklyLast,
+                limitHistory = limitHistory,
+                limitSavedCyclesEst = limitSaved,
+                limitSavedCounted = limitSavedCounted
             )
         }
         return alerts
@@ -486,6 +654,9 @@ class Repository(context: Context) {
         const val ID_HEAT_CHARGE = 2005
         const val ID_NEW_APP = 2006
         const val ID_POCKET = 2007
+        const val ID_HEAT_PAUSE = 2008
+        const val ID_CABLE = 2009
+        const val ID_WEEKLY = 2010
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

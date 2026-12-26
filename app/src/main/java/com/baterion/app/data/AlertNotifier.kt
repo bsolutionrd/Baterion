@@ -33,6 +33,7 @@ object AlertNotifier {
     const val CHANNEL_MONITOR = "baterion_monitor_sin_badge"
     private const val CHANNEL_ALERTS = "baterion_alertas_reloj"
     private const val CHANNEL_SUMMARY = "baterion_resumen_sin_badge"
+    private const val CHANNEL_LOUD = "baterion_desconecta_ya"
     private const val CHANNEL_UPDATES = "baterion_actualizaciones_v2"
     private const val OLD_CHANNEL_UPDATES = "baterion_actualizaciones_sin_badge"
     const val EXTRA_OPEN_UPDATE = "com.baterion.app.OPEN_UPDATE"
@@ -94,6 +95,28 @@ object AlertNotifier {
         // publicaba silenciosa/oculta y la versión quedaba marcada como
         // avisada sin que él la viera. La importancia de un canal ya
         // creado no se puede subir: por eso canal nuevo.
+        // «Desconecta ya» (2.3.0): canal de alarma con sonido fuerte.
+        // Respeta No molestar: Android solo lo salta si el usuario da
+        // acceso a No molestar a Baterion en los ajustes del sistema;
+        // Baterion no lo pide ni lo finge.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_LOUD, "Desconecta ya",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Aviso fuerte al llegar a tu límite de carga"
+                setShowBadge(false)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 500, 200, 500, 200, 500)
+                setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+            }
+        )
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_UPDATES, "Actualizaciones de Baterion",
@@ -188,7 +211,11 @@ object AlertNotifier {
             context, alert.id, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val channel = if (alert.urgent) CHANNEL_ALERTS else CHANNEL_SUMMARY
+        val channel = when {
+            alert.loud -> CHANNEL_LOUD
+            alert.urgent -> CHANNEL_ALERTS
+            else -> CHANNEL_SUMMARY
+        }
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(alert.title)
@@ -207,7 +234,13 @@ object AlertNotifier {
                     .setHintShowBackgroundOnly(false)
                     .setBridgeTag("baterion_alertas")
             )
-        if (alert.urgent) {
+        if (alert.loud) {
+            builder
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setDefaults(NotificationCompat.DEFAULT_SOUND)
+                .setVibrate(longArrayOf(0, 500, 200, 500, 200, 500))
+        } else if (alert.urgent) {
             builder
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)

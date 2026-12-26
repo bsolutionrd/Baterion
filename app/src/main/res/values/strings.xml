@@ -3,4 +3,6 @@
     <string name="app_name">Baterion</string>
     <string name="widget_name">Baterion</string>
     <string name="widget_desc">Nivel, drenaje de anoche y salud real de tu batería</string>
+    <string name="widget_charge_name">Baterion Carga</string>
+    <string name="widget_charge_desc">Nivel, límite vigente, modo de paso y tiempo hasta el límite</string>
 </resources>

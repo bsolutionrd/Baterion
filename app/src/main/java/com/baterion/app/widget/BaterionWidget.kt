@@ -37,6 +37,7 @@ class BaterionWidget : AppWidgetProvider() {
                 ComponentName(context, BaterionWidget::class.java)
             )
             if (ids.isNotEmpty()) update(context, manager, ids)
+            BaterionChargeWidget.refresh(context)
         }
 
         private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {

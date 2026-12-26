@@ -809,4 +809,130 @@ class CalcTest {
         assertEquals("B", Calc.nightSuspect(apps)?.label)
         assertEquals(null, Calc.nightSuspect(emptyList()))
     }
+    @Test
+    fun scheduleChargerAndEffectiveLimit() {
+        // Horario que cruza medianoche: noche 22→7.
+        assertTrue(Calc.isNightHour(23, 22, 7))
+        assertTrue(Calc.isNightHour(3, 22, 7))
+        assertTrue(!Calc.isNightHour(12, 22, 7))
+        assertTrue(!Calc.isNightHour(7, 22, 7))
+        assertEquals(80, Calc.scheduledLimitPct(23, 80, 90, 22, 7))
+        assertEquals(90, Calc.scheduledLimitPct(12, 80, 90, 22, 7))
+        // Cargador por potencia máxima de la carga.
+        assertEquals(85, Calc.chargerLimitPct(25.0, 15, 85, 100))
+        assertEquals(100, Calc.chargerLimitPct(10.0, 15, 85, 100))
+        assertEquals(null, Calc.chargerLimitPct(null, 15, 85, 100))
+        // Precedencia: cargador manda sobre horario; hora objetivo manda
+        // sobre todo en su ventana; sin límite ni hora objetivo, null.
+        fun eff(
+            hour: Int = 23, plugged: Boolean = true, watts: Double? = 25.0,
+            fullBy: Calc.FullByState? = null, limitOn: Boolean = true
+        ) = Calc.effectiveLimitPct(
+            limitOn, 85, true, hour, 80, 90, 22, 7,
+            true, plugged, watts, 15, 85, 100,
+            fullBy != null, fullBy, 100
+        )
+        assertEquals(85, eff()) // noche pero carga rápida
+        assertEquals(80, eff(plugged = false)) // horario
+        assertEquals(80, eff(watts = null)) // sin vatios: horario
+        assertEquals(100, eff(fullBy = Calc.FullByState.BOOST))
+        assertEquals(85, eff(fullBy = Calc.FullByState.PROTECT))
+        assertEquals(null, Calc.effectiveLimitPct(
+            false, 85, false, 12, 80, 90, 22, 7,
+            false, true, 25.0, 15, 85, 100, false, null, 100
+        ))
+    }
+
+    @Test
+    fun heatPauseResume() {
+        assertEquals(
+            Calc.HeatPauseAction.PAUSE,
+            Calc.heatPauseAction(true, true, 42.0, 42, false)
+        )
+        assertEquals(
+            Calc.HeatPauseAction.NONE,
+            Calc.heatPauseAction(true, true, 41.0, 42, false)
+        )
+        // Pausada: sigue caliente no reanuda; enfriada, desenchufada o
+        // función apagada, reanuda (nunca pausada para siempre).
+        assertEquals(
+            Calc.HeatPauseAction.NONE,
+            Calc.heatPauseAction(true, true, 40.0, 42, true)
+        )
+        assertEquals(
+            Calc.HeatPauseAction.RESUME,
+            Calc.heatPauseAction(true, true, 39.0, 42, true)
+        )
+        assertEquals(
+            Calc.HeatPauseAction.RESUME,
+            Calc.heatPauseAction(true, false, 45.0, 42, true)
+        )
+        assertEquals(
+            Calc.HeatPauseAction.RESUME,
+            Calc.heatPauseAction(false, true, 45.0, 42, true)
+        )
+    }
+
+    @Test
+    fun fullByTargetHour() {
+        // Objetivo 7:00, nivel 80→100 a 40 %/h = 30 min + 5 de margen:
+        // sube a las 6:25. A las 6:00 protege; a las 6:30 sube; si a
+        // las 6:50 sigue en 80, no da tiempo.
+        fun at(hour: Int, minute: Int): Long {
+            val cal = java.util.Calendar.getInstance()
+            cal.set(2026, 11, 26, hour, minute, 0)
+            cal.set(java.util.Calendar.MILLISECOND, 0)
+            return cal.timeInMillis
+        }
+        val protect = Calc.fullByDecision(at(6, 0), 7, 0, 80, 100, 40.0)
+        assertEquals(Calc.FullByState.PROTECT, protect.state)
+        assertEquals(30L, protect.neededMinutes)
+        assertEquals(at(6, 25), protect.boostAt)
+        assertEquals(
+            Calc.FullByState.BOOST,
+            Calc.fullByDecision(at(6, 30), 7, 0, 85, 100, 40.0).state
+        )
+        assertEquals(
+            Calc.FullByState.TOO_LATE,
+            Calc.fullByDecision(at(6, 50), 7, 0, 80, 100, 40.0).state
+        )
+        // Ya en el objetivo: no necesita nada.
+        assertEquals(
+            0L, Calc.fullByDecision(at(6, 0), 7, 0, 100, 100, 40.0).neededMinutes
+        )
+        // Sin ritmo conocido: estimación prudente 2 min/punto.
+        assertEquals(
+            40L, Calc.fullByDecision(at(6, 0), 7, 0, 80, 100, null).neededMinutes
+        )
+    }
+
+    @Test
+    fun cableFaultWeeklyAndLimitHistory() {
+        val now = 1_800_000_000_000L
+        val cuts = listOf(now - 8 * 60_000L, now - 6 * 60_000L,
+            now - 3 * 60_000L, now - 60_000L)
+        assertTrue(Calc.cableFaultDetected(cuts, now, 0L))
+        assertTrue(!Calc.cableFaultDetected(cuts.take(3), now, 0L))
+        assertTrue(!Calc.cableFaultDetected(
+            cuts.map { it - 3600_000L }, now, 0L
+        ))
+        // Una vez por episodio: no repite en 6 h.
+        assertTrue(!Calc.cableFaultDetected(cuts, now, now - 3600_000L))
+        // Semanal: domingo (1) desde las 20:00, no repetido en la semana.
+        assertTrue(Calc.weeklySummaryDue(true, 1, 20, 1, 20, 0L, now))
+        assertTrue(!Calc.weeklySummaryDue(true, 1, 19, 1, 20, 0L, now))
+        assertTrue(!Calc.weeklySummaryDue(true, 2, 20, 1, 20, 0L, now))
+        assertTrue(!Calc.weeklySummaryDue(
+            true, 1, 21, 1, 20, now - 24L * 3600_000, now
+        ))
+        assertTrue(!Calc.weeklySummaryDue(false, 1, 20, 1, 20, 0L, now))
+        // Historial de límites y ciclos no cargados.
+        var hist = Calc.addLimitHistory("", 85, 3600)
+        hist = Calc.addLimitHistory(hist, 85, 1800)
+        hist = Calc.addLimitHistory(hist, 90, 600)
+        assertEquals(mapOf(85 to 5400L, 90 to 600L), Calc.parseLimitHistory(hist))
+        assertEquals(0.15, Calc.limitSavedCyclesForCharge(85), 0.001)
+        assertEquals(0.0, Calc.limitSavedCyclesForCharge(100), 0.001)
+    }
+
 }

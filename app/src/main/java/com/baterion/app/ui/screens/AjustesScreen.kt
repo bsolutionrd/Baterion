@@ -417,6 +417,52 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                 checked = prefs.heatChargeAlertOn,
                 onChange = { vm.setHeatChargeAlert(it) }
             )
+            DividerLine()
+            ToggleRow(
+                title = "Detector de cable malo",
+                detail = "Si la carga se corta y vuelve varias veces en " +
+                    "pocos minutos, te avisa: cable o puerto. Una vez " +
+                    "por episodio.",
+                checked = prefs.cableAlertOn,
+                onChange = { vm.setCableAlert(it) }
+            )
+            ToggleRow(
+                title = "Resumen semanal",
+                detail = "Drenaje nocturno promedio, salud real y ciclos " +
+                    "de la semana, en una notificación.",
+                checked = prefs.weeklySummaryOn,
+                onChange = {
+                    vm.setWeeklySummary(it, prefs.weeklySummaryDay, prefs.weeklySummaryHour)
+                }
+            )
+            SliderRow(
+                title = "Día del resumen",
+                detail = "1 = domingo, 2 = lunes, 3 = martes, 4 = miércoles, " +
+                    "5 = jueves, 6 = viernes, 7 = sábado.",
+                value = prefs.weeklySummaryDay.toFloat(),
+                range = 1f..7f,
+                valueLabel = listOf(
+                    "", "Domingo", "Lunes", "Martes", "Miércoles",
+                    "Jueves", "Viernes", "Sábado"
+                )[prefs.weeklySummaryDay.coerceIn(1, 7)],
+                onChange = {
+                    vm.setWeeklySummary(
+                        prefs.weeklySummaryOn, it.roundToInt(), prefs.weeklySummaryHour
+                    )
+                }
+            )
+            SliderRow(
+                title = "Hora del resumen semanal",
+                detail = "A partir de esta hora ese día.",
+                value = prefs.weeklySummaryHour.toFloat(),
+                range = 0f..23f,
+                valueLabel = "${prefs.weeklySummaryHour}:00",
+                onChange = {
+                    vm.setWeeklySummary(
+                        prefs.weeklySummaryOn, prefs.weeklySummaryDay, it.roundToInt()
+                    )
+                }
+            )
             ToggleRow(
                 title = "Modo bolsillo",
                 detail = "Si la pantalla sigue encendida y tapada más de " +
@@ -508,9 +554,12 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             )
             Spacer(Modifier.height(8.dp))
             NoteText(
-                "Widget completo en cristal: nivel, drenaje de anoche y salud " +
-                    "real, junto con el tiempo de pantalla y el % usado desde " +
-                    "que se desconectó. Al tocarlo se abre Baterion."
+                "Hay dos widgets en cristal: el completo (nivel, drenaje " +
+                    "de anoche y salud real) y «Baterion Carga» (nivel, " +
+                    "límite vigente, modo de paso y tiempo hasta el " +
+                    "límite). Al tocarlos se abre Baterion. También " +
+                    "puedes añadir los tiles «Límite de carga» y «Modo " +
+                    "de paso» a tus ajustes rápidos."
             )
         }
 

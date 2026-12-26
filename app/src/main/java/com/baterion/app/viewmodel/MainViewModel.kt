@@ -113,7 +113,13 @@ data class UiState(
     val chargeLimitState: ChargeLimitState = ChargeLimitState(),
     val chargeLimitMessage: String? = null,
     val chargeLimitBusy: Boolean = false,
-    val cyclesOutlook: Calc.CyclesOutlook? = null
+    val cyclesOutlook: Calc.CyclesOutlook? = null,
+    /** Límite vigente ahora (horario/cargador/hora objetivo), 2.3.0. */
+    val effectiveLimitPct: Int? = null,
+    val limitHistory: Map<Int, Long> = emptyMap(),
+    val limitSavedCyclesEst: Double = 0.0,
+    val heatPaused: Boolean = false,
+    val fullByDecision: Calc.FullByDecision? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -624,9 +630,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             currentRatePerHour = currentChargeRate, history = charges
         )
 
+        // Límite vigente y hora objetivo (2.3.0), misma lógica que el monitor.
+        val nowMs = System.currentTimeMillis()
+        val fullBy = if (prefs.fullByOn) {
+            val rates = charges.filter { it.durationMin > 0 && it.toLevel > it.fromLevel }
+                .map { (it.toLevel - it.fromLevel) / (it.durationMin / 60.0) }
+            Calc.fullByDecision(
+                nowMs, prefs.fullByHour, prefs.fullByMinute,
+                snap.level, prefs.fullByTargetPct, Calc.medianDouble(rates)
+            )
+        } else null
+        val effLimit = Calc.effectiveLimitPct(
+            limitOn = prefs.chargeLimitOn, baseLimitPct = prefs.chargeLimitPct,
+            scheduleOn = prefs.limitScheduleOn, hour = hourOf(nowMs),
+            nightLimitPct = prefs.nightLimitPct, dayLimitPct = prefs.dayLimitPct,
+            nightStartHour = prefs.nightStartHour, nightEndHour = prefs.nightEndHour,
+            chargerLimitOn = prefs.chargerLimitOn, pluggedIn = snap.pluggedIn,
+            maxWattsThisCharge = s.chargeMaxWatts.takeIf { it > 0 },
+            fastThresholdW = prefs.fastThresholdW,
+            fastLimitPct = prefs.fastLimitPct, slowLimitPct = prefs.slowLimitPct,
+            fullByOn = prefs.fullByOn, fullByState = fullBy?.state,
+            fullByTargetPct = prefs.fullByTargetPct
+        )
+
         _state.update { st ->
             st.copy(
                 prefs = prefs,
+                effectiveLimitPct = effLimit,
+                limitHistory = Calc.parseLimitHistory(s.limitHistory),
+                limitSavedCyclesEst = s.limitSavedCyclesEst,
+                heatPaused = s.heatPaused,
+                fullByDecision = fullBy,
                 lastUpdateCheckAt = s.lastUpdateCheckAt,
                 lastUpdateCheckResult = s.lastUpdateCheckResult,
                 prediction = prediction,
@@ -700,6 +734,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setUpdateNotify(on: Boolean) = editPrefs { it.copy(updateNotifyOn = on) }
     fun setPocketMode(on: Boolean) = editPrefs { it.copy(pocketModeOn = on) }
     fun setHeatChargeAlert(on: Boolean) = editPrefs { it.copy(heatChargeAlertOn = on) }
+    // ---- 2.3.0 ----
+    fun setLimitSchedule(on: Boolean, nightPct: Int, dayPct: Int, start: Int, end: Int) =
+        editPrefs {
+            it.copy(
+                limitScheduleOn = on,
+                nightLimitPct = nightPct.coerceIn(40, 100),
+                dayLimitPct = dayPct.coerceIn(40, 100),
+                nightStartHour = start.coerceIn(0, 23),
+                nightEndHour = end.coerceIn(0, 23)
+            )
+        }
+    fun setChargerLimit(on: Boolean, fastPct: Int, slowPct: Int, thresholdW: Int) =
+        editPrefs {
+            it.copy(
+                chargerLimitOn = on,
+                fastLimitPct = fastPct.coerceIn(40, 100),
+                slowLimitPct = slowPct.coerceIn(40, 100),
+                fastThresholdW = thresholdW.coerceIn(5, 60)
+            )
+        }
+    fun setHeatPause(on: Boolean, tempC: Int) =
+        editPrefs { it.copy(heatPauseOn = on, heatPauseTempC = tempC.coerceIn(38, 50)) }
+    fun setLoudLimitAlert(on: Boolean) = editPrefs { it.copy(loudLimitAlertOn = on) }
+    fun setFullBy(on: Boolean, hour: Int, minute: Int, targetPct: Int) =
+        editPrefs {
+            it.copy(
+                fullByOn = on, fullByHour = hour.coerceIn(0, 23),
+                fullByMinute = minute.coerceIn(0, 59),
+                fullByTargetPct = targetPct.coerceIn(40, 100)
+            )
+        }
+    fun setCableAlert(on: Boolean) = editPrefs { it.copy(cableAlertOn = on) }
+    fun setWeeklySummary(on: Boolean, day: Int, hour: Int) =
+        editPrefs {
+            it.copy(
+                weeklySummaryOn = on, weeklySummaryDay = day.coerceIn(1, 7),
+                weeklySummaryHour = hour.coerceIn(0, 23)
+            )
+        }
     fun setChargeLimitPrefs(
         on: Boolean, limitPct: Int, rechargePct: Int, applyRecharge: Boolean,
         passOn: Boolean, passPct: Int
@@ -723,8 +796,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
             val p = prefsCache
-            val msg = if (p.chargeLimitOn) {
-                ChargeLimit.apply(ctx, p.chargeLimitPct, p.rechargeLevelPct, p.rechargeApplyAfterMax)
+            val eff = _state.value.effectiveLimitPct
+            val msg = if (p.chargeLimitOn || eff != null) {
+                ChargeLimit.apply(
+                    ctx, eff ?: p.chargeLimitPct,
+                    p.rechargeLevelPct, p.rechargeApplyAfterMax
+                )
             } else {
                 ChargeLimit.disable(ctx)
             }
