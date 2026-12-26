@@ -57,6 +57,9 @@ class BootReceiver : BroadcastReceiver() {
                     try {
                         LevelWorker.schedule(appContext)
                         UpdateWorker.schedule(appContext, soon = true)
+                        // Tras reiniciar/actualizar, reaplicar el límite
+                        // guardado si Samsung lo reinició (2.2.1).
+                        Repository(appContext).ensureChargeLimit()
                         MonitorService.startIfEnabledNow(appContext)
                     } catch (e: Exception) {
                         // Sin permiso de servicio aún: al abrir la app se

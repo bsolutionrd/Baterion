@@ -729,6 +729,49 @@ class CalcTest {
     }
 
     @Test
+    fun chargeLimitReapplyAndPassThroughStatus() {
+        // Sistema sin el límite (Samsung lo reinició): reaplicar.
+        assertTrue(Calc.chargeLimitNeedsReapply(true, 0, 85, 85, 85, 85, true))
+        assertTrue(Calc.chargeLimitNeedsReapply(true, 1, 95, 85, 85, 85, true))
+        assertTrue(Calc.chargeLimitNeedsReapply(true, null, null, null, 85, 85, true))
+        assertTrue(Calc.chargeLimitNeedsReapply(true, 1, 85, 80, 85, 85, true))
+        // Sistema ya con los valores guardados: no tocar nada.
+        assertTrue(!Calc.chargeLimitNeedsReapply(true, 1, 85, 85, 85, 85, true))
+        // Sin aplicar recarga, su valor no obliga a reaplicar.
+        assertTrue(!Calc.chargeLimitNeedsReapply(true, 1, 85, 80, 85, 85, false))
+        // Desactivado por el usuario: nunca reaplicar.
+        assertTrue(!Calc.chargeLimitNeedsReapply(false, 0, 100, 100, 85, 85, true))
+        assertTrue(!Calc.chargeLimitNeedsReapply(false, null, null, null, 85, 85, true))
+
+        // Modo de paso: el caso de la captura, 43% con umbral 85%.
+        assertEquals(
+            Calc.PassThroughStatus.WAITING_LEVEL,
+            Calc.passThroughStatus(true, true, 43, 85, 0, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.ACTIVE,
+            Calc.passThroughStatus(true, true, 85, 85, 1, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.DISABLED,
+            Calc.passThroughStatus(false, true, 90, 85, 0, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.WAITING_PLUG,
+            Calc.passThroughStatus(true, false, 90, 85, 0, true)
+        )
+        // Enchufado sobre el umbral y el sistema no lo activó.
+        assertEquals(
+            Calc.PassThroughStatus.BLOCKED,
+            Calc.passThroughStatus(true, true, 90, 85, 0, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.NO_PERMISSION,
+            Calc.passThroughStatus(true, true, 90, 85, 0, false)
+        )
+    }
+
+    @Test
     fun heatPocketNewAppAndEta() {
         assertTrue(Calc.shouldFireHeatCharge(true, true, 40.1, false))
         assertTrue(!Calc.shouldFireHeatCharge(true, true, 40.0, false))

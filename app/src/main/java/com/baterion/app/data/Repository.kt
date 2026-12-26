@@ -53,6 +53,30 @@ class Repository(context: Context) {
      * Un paso del monitor. Devuelve alertas a notificar (carga/temperatura/resumen).
      * [screenOn] se pasa para poder probarlo; por defecto se lee del sistema.
      */
+    /**
+     * Reaplica el límite guardado si Samsung lo reinició (2.2.1).
+     * Lo llaman el tick del monitor/app y BootReceiver tras reiniciar.
+     * Si falla (sin Shizuku/permiso o clave rechazada) no se reintenta
+     * en cada tick: como mucho cada 15 min, sin molestar.
+     */
+    suspend fun ensureChargeLimit(now: Long = System.currentTimeMillis()) {
+        val prefs = prefsStore.prefs.first()
+        if (!prefs.chargeLimitOn) return
+        val sys = ChargeLimit.read(appContext)
+        if (!Calc.chargeLimitNeedsReapply(
+                true, sys.protectBattery, sys.threshold, sys.rechargeLevel,
+                prefs.chargeLimitPct, prefs.rechargeLevelPct,
+                prefs.rechargeApplyAfterMax
+            )
+        ) return
+        if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return
+        lastLimitReapplyAt = now
+        ChargeLimit.ensureApplied(
+            appContext, true, prefs.chargeLimitPct,
+            prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
+        )
+    }
+
     suspend fun tick(
         now: Long = System.currentTimeMillis(),
         snap: BatterySnapshot = BatteryReader.read(appContext),
@@ -368,6 +392,10 @@ class Repository(context: Context) {
         }
         if (!snap.pluggedIn) heatFired = false
 
+        // Límite guardado: si Samsung lo reinició, se reaplica solo
+        // (2.2.1), antes de gestionar el modo de paso y sin tocarlo.
+        ensureChargeLimit(now)
+
         // Modo de paso (omitir batería): al llegar al umbral enchufado se
         // activa pass_through; por debajo o al desenchufar se apaga. Solo
         // si el permiso ya está concedido; sin él no se promete nada.
@@ -462,6 +490,10 @@ class Repository(context: Context) {
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.
         private val tickMutex = Mutex()
+        // Último intento de reaplicar el límite (2.2.1): si falla, no
+        // reintentar en cada tick del monitor/UI.
+        @Volatile private var lastLimitReapplyAt = 0L
+        private const val LIMIT_REAPPLY_RETRY_MS = 15L * 60_000L
 
         fun parseAt100(encoded: String): Map<String, Long> =
             encoded.split(";").mapNotNull { part ->

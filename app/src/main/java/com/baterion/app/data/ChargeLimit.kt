@@ -130,6 +130,38 @@ object ChargeLimit {
             else "."
     }
 
+    /**
+     * Reaplica solo el límite guardado si el sistema ya no lo tiene
+     * (2.2.1): Samsung puede reiniciar protect_battery/umbral y antes
+     * el usuario tenía que volver a tocar «Aplicar límite» cada día.
+     * Solo con la intención activada; sin permiso intenta concederlo
+     * vía Shizuku y, si no se puede, devuelve false sin molestar.
+     * No toca pass_through: reaplicar el límite no apaga el modo de paso.
+     */
+    suspend fun ensureApplied(
+        context: Context, enabled: Boolean, limitPct: Int,
+        rechargePct: Int, applyRecharge: Boolean
+    ): Boolean {
+        val sys = read(context)
+        if (!Calc.chargeLimitNeedsReapply(
+                enabled, sys.protectBattery, sys.threshold,
+                sys.rechargeLevel, limitPct, rechargePct, applyRecharge
+            )
+        ) return enabled
+        if (!hasPermission(context) && !grantViaShizuku(context)) return false
+        val (limit, recharge, _) = Calc.validChargeThresholds(limitPct, rechargePct, 85)
+        if (!putGlobal(context, "battery_protection_threshold", limit)) return false
+        if (applyRecharge) {
+            putGlobal(context, "battery_protection_recharge_level", recharge)
+        }
+        if (!putGlobal(context, "protect_battery", 1)) return false
+        val now = read(context)
+        return !Calc.chargeLimitNeedsReapply(
+            true, now.protectBattery, now.threshold, now.rechargeLevel,
+            limitPct, rechargePct, applyRecharge
+        )
+    }
+
     /** Desactiva el límite y vuelve a Samsung normal. */
     suspend fun disable(context: Context): String {
         if (!hasPermission(context) && !grantViaShizuku(context)) {

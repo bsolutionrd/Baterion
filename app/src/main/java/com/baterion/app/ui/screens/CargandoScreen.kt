@@ -296,14 +296,66 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
             )
+            val passStatus = Calc.passThroughStatus(
+                prefs.passThroughOn, battery.pluggedIn, battery.level,
+                prefs.passThroughPct, sys.passThrough, sys.hasPermission
+            )
             InfoRow(
                 "Modo de paso ahora",
-                when (sys.passThrough) {
-                    1 -> "Activo"
-                    0 -> "Inactivo"
-                    else -> "Sin dato en este teléfono"
+                when (passStatus) {
+                    Calc.PassThroughStatus.ACTIVE -> "Activo ahora"
+                    Calc.PassThroughStatus.DISABLED -> "Desactivado"
+                    Calc.PassThroughStatus.WAITING_LEVEL,
+                    Calc.PassThroughStatus.WAITING_PLUG -> "En espera"
+                    Calc.PassThroughStatus.BLOCKED,
+                    Calc.PassThroughStatus.NO_PERMISSION -> "No se activó"
                 }
             )
+            NoteText(
+                when (passStatus) {
+                    Calc.PassThroughStatus.ACTIVE ->
+                        "Omitiendo la batería: el teléfono se alimenta " +
+                            "del cargador."
+                    Calc.PassThroughStatus.DISABLED ->
+                        "Activa el interruptor de arriba si quieres " +
+                            "omitir la batería enchufado."
+                    Calc.PassThroughStatus.WAITING_LEVEL ->
+                        "En espera: se activa al llegar a " +
+                            "${prefs.passThroughPct}% enchufado " +
+                            "(vas en ${battery.level}%)."
+                    Calc.PassThroughStatus.WAITING_PLUG ->
+                        "En espera: ya pasaste el umbral de " +
+                            "${prefs.passThroughPct}%; se activa al " +
+                            "enchufarlo a una fuente de 25 W o superior."
+                    Calc.PassThroughStatus.BLOCKED ->
+                        "Estás enchufado sobre el umbral y el sistema " +
+                            "no lo activó: revisa que el cargador sea " +
+                            "programable de 25 W o superior; si lo es, " +
+                            "este modelo puede no soportar el modo de paso."
+                    Calc.PassThroughStatus.NO_PERMISSION ->
+                        "Estás enchufado sobre el umbral, pero falta " +
+                            "el permiso: activa Shizuku y autoriza a " +
+                            "Baterion en Ajustes → Modo avanzado."
+                }
+            )
+            if (Calc.chargeLimitNeedsReapply(
+                    prefs.chargeLimitOn, sys.protectBattery, sys.threshold,
+                    sys.rechargeLevel, prefs.chargeLimitPct,
+                    prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
+                )
+            ) {
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    if (sys.hasPermission)
+                        "Límite guardado (${prefs.chargeLimitPct}%): " +
+                            "Baterion lo reaplica solo si Samsung lo " +
+                            "reinicia, sin tocar «Aplicar límite»."
+                    else
+                        "Límite guardado (${prefs.chargeLimitPct}%), " +
+                            "pendiente de reaplicar: activa Shizuku y " +
+                            "autoriza a Baterion; se reaplicará solo."
+                )
+            }
             Spacer(Modifier.height(10.dp))
             PrimaryButton(
                 if (state.chargeLimitBusy) "Aplicando…" else "Aplicar límite",

@@ -672,6 +672,45 @@ object Calc {
     fun passThroughShouldEnable(enabled: Boolean, pluggedIn: Boolean, level: Int, thresholdPct: Int): Boolean =
         enabled && pluggedIn && level >= thresholdPct.coerceIn(20, 100)
 
+    // ---- 2.2.1: persistencia del límite y estado del modo de paso ----
+
+    /** ¿Hay que reaplicar el límite guardado? Solo si el usuario lo dejó
+     *  activado y el sistema ya no tiene esos valores (Samsung puede
+     *  reiniciar protect_battery/umbral al reiniciar o desconectar).
+     *  Si lo desactivó («Desactivar límite»), nunca se reaplica. */
+    fun chargeLimitNeedsReapply(
+        enabled: Boolean, sysProtect: Int?, sysThreshold: Int?,
+        sysRecharge: Int?, limitPct: Int, rechargePct: Int,
+        applyRecharge: Boolean
+    ): Boolean {
+        if (!enabled) return false
+        val (limit, recharge, _) = validChargeThresholds(limitPct, rechargePct, 85)
+        return sysProtect != 1 || sysThreshold != limit ||
+            (applyRecharge && sysRecharge != recharge)
+    }
+
+    enum class PassThroughStatus {
+        DISABLED, WAITING_LEVEL, WAITING_PLUG, ACTIVE, BLOCKED, NO_PERMISSION
+    }
+
+    /** Estado legible del modo de paso: «Inactivo» a secas se leía como
+     *  fallo cuando en realidad esperaba llegar al umbral (43% de 85%). */
+    fun passThroughStatus(
+        enabled: Boolean, pluggedIn: Boolean, level: Int,
+        thresholdPct: Int, sysPassThrough: Int?, hasPermission: Boolean
+    ): PassThroughStatus {
+        if (!enabled) return PassThroughStatus.DISABLED
+        val thr = thresholdPct.coerceIn(20, 100)
+        if (pluggedIn && level >= thr && sysPassThrough == 1) {
+            return PassThroughStatus.ACTIVE
+        }
+        if (level < thr) return PassThroughStatus.WAITING_LEVEL
+        if (!pluggedIn) return PassThroughStatus.WAITING_PLUG
+        // Enchufado y sobre el umbral, pero el sistema no lo activó.
+        return if (hasPermission) PassThroughStatus.BLOCKED
+        else PassThroughStatus.NO_PERMISSION
+    }
+
     /** Aviso de calor al cargar: >40 °C, una vez por carga. */
     fun shouldFireHeatCharge(enabled: Boolean, pluggedIn: Boolean, tempC: Double, alreadyFired: Boolean): Boolean =
         enabled && pluggedIn && tempC > 40.0 && !alreadyFired
