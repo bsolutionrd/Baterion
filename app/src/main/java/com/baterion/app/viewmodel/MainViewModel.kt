@@ -16,6 +16,20 @@ import com.baterion.app.data.ReportImage
 import com.baterion.app.data.UsageReader
 import com.baterion.app.data.WakelockReader
 import com.baterion.app.data.WakelockState
+import com.baterion.app.data.AnimationScalesState
+import com.baterion.app.data.DozeControl
+import com.baterion.app.data.DozeRecordsResult
+import com.baterion.app.data.ExtraBrightnessState
+import com.baterion.app.data.Extras250
+import com.baterion.app.data.HzControl
+import com.baterion.app.data.Mods250
+import com.baterion.app.data.RadioControl
+import com.baterion.app.data.ResolutionState
+import com.baterion.app.data.WhitelistResult
+import com.baterion.app.domain.BatterySystemInfo
+import com.baterion.app.domain.Mods250Logic
+import com.baterion.app.domain.Profiles250
+import com.baterion.app.domain.ResolutionPreset
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
 import com.baterion.app.db.LevelSample
@@ -126,7 +140,20 @@ data class UiState(
     val versionHistory: String = "",
     val weeklyRanking: List<Triple<String, Long, Long>> = emptyList(),
     val communityText: String? = null,
-    val featuresMessage: String? = null
+    val featuresMessage: String? = null,
+    // ---- 2.5.0 Mods ----
+    val modsMessage: String? = null,
+    val modsBusy: Boolean = false,
+    val modsHzState: HzControl.HzSystemState? = null,
+    val modsHzMonitor: HzControl.HzMonitor? = null,
+    val modsDozeWhitelist: WhitelistResult? = null,
+    val modsDozeRecords: DozeRecordsResult? = null,
+    val modsBatteryInfo: BatterySystemInfo? = null,
+    val modsResolution: ResolutionState? = null,
+    val modsAnimState: AnimationScalesState? = null,
+    val modsExtraBrightness: ExtraBrightnessState? = null,
+    val modsRadioState: Profiles250.RadioState? = null,
+    val modsApplied: Mods250Logic.AppliedMods? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -899,38 +926,140 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         editPrefs { it.copy(healthGoalPct = pct.coerceIn(50, 100), healthGoalDate = date) }
 
     fun fetchCommunity() {
-        val st = _state.value
-        if (!st.prefs.communityOn) {
-            _state.update { it.copy(communityText = "Activa la comunidad anónima para comparar.") }
-            return
-        }
-        val night = st.nightReports.firstOrNull()
-        if (night == null) {
+        if (!_state.value.prefs.communityOn) {
             _state.update {
-                it.copy(communityText = "Aún no hay una noche medida para compartir anónimamente.")
+                it.copy(
+                    communityText = "Activa la comunidad/estadísticas anónimas " +
+                        "para comparar (apagada por defecto)."
+                )
             }
             return
         }
-        _state.update { it.copy(communityText = "Consultando comunidad anónima…") }
+        _state.update { it.copy(communityText = "Consultando estadísticas anónimas…") }
         viewModelScope.launch(Dispatchers.IO) {
-            val result = com.baterion.app.data.Community.submitAndFetch(
-                android.os.Build.MODEL ?: "Android", night.perHour, st.health.realPercent
-            )
-            val text = result.fold(
-                onSuccess = { stats ->
-                    if (!stats.enoughData) {
-                        "Todavía hay pocos datos de tu modelo (${stats.count}). " +
-                            "Cuando haya 5 o más, verás el promedio."
-                    } else {
-                        "Tu modelo (${stats.count} teléfonos): drenaje nocturno " +
-                            "promedio ${stats.avgDrainPerHour?.let { Calc.fmt1(it) + " %/h" } ?: "sin dato"}; " +
-                            "tú: ${Calc.fmt1(night.perHour)} %/h. Salud promedio: " +
-                            (stats.avgHealthPercent?.let { Calc.fmt1(it) + "%" } ?: "sin dato") + "."
-                    }
-                },
-                onFailure = { "No se pudo consultar la comunidad. Revisa tu conexión." }
-            )
+            val text = Mods250.submitStatsNow(getApplication())
             _state.update { it.copy(communityText = text) }
+        }
+    }
+
+
+    // ---- 2.5.0 Mods ----
+    private var modsReconcileJob: Job? = null
+
+    /** Edita la configuración de Mods y reaplica lo guardado (con freno). */
+    fun editMods(transform: (Prefs) -> Prefs) {
+        viewModelScope.launch {
+            repo.prefsStore.update(transform)
+            modsReconcileJob?.cancel()
+            modsReconcileJob = viewModelScope.launch(Dispatchers.IO) {
+                delay(600)
+                runCatching {
+                    Mods250.reconcile(
+                        getApplication(), Mods250.Trigger.MANUAL
+                    ).forEach {
+                        com.baterion.app.data.AlertNotifier.show(getApplication(), it)
+                    }
+                }
+                loadModsInfo()
+            }
+        }
+    }
+
+    fun loadModsInfo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val hzState = runCatching { HzControl.readState(ctx) }.getOrNull()
+            val hzMonitor = runCatching { HzControl.monitor(ctx) }.getOrNull()
+            val batteryInfo = runCatching { Extras250.batterySystemInfo(ctx) }
+                .getOrNull()
+            val resolution = runCatching { Extras250.readResolution(ctx) }.getOrNull()
+            val anim = runCatching { Extras250.readAnimationScales(ctx) }.getOrNull()
+            val extra = runCatching { Extras250.readExtraBrightness(ctx) }.getOrNull()
+            val radio = runCatching { RadioControl.readState(ctx) }.getOrNull()
+            val applied = runCatching { Mods250.appliedMods(ctx) }.getOrNull()
+            _state.update {
+                it.copy(
+                    modsHzState = hzState, modsHzMonitor = hzMonitor,
+                    modsBatteryInfo = batteryInfo, modsResolution = resolution,
+                    modsAnimState = anim, modsExtraBrightness = extra,
+                    modsRadioState = radio, modsApplied = applied
+                )
+            }
+        }
+    }
+
+    /** Acción de Mods con mensaje honesto y refresco de lecturas. */
+    fun modsAction(block: suspend (android.content.Context) -> String) {
+        if (_state.value.modsBusy) return
+        _state.update { it.copy(modsBusy = true, modsMessage = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val msg = runCatching { block(ctx) }
+                .getOrElse { "No se pudo completar: ${it.message}" }
+            _state.update { it.copy(modsBusy = false, modsMessage = msg) }
+            loadModsInfo()
+        }
+    }
+
+    fun setModsMaster(on: Boolean) = modsAction { Mods250.setMaster(it, on) }
+    fun reloadModsProfiles() = modsAction { Mods250.reloadProfiles(it) }
+    fun applyModsProfile(id: Profiles250.ProfileId) =
+        modsAction { Mods250.applyProfileNow(it, id) }
+    fun setModsUltra(on: Boolean) = modsAction { Mods250.setUltra(it, on) }
+    fun setLimitTempDisabled(disabled: Boolean) =
+        modsAction { Mods250.setLimitTempDisabled(it, disabled) }
+    fun runBackupNow() = modsAction { Mods250.runBackupNow(it) }
+    fun restoreBackup(uri: android.net.Uri) =
+        modsAction { Mods250.restoreBackup(it, uri) }
+    fun submitStatsNow() = modsAction { Mods250.submitStatsNow(it) }
+
+    fun loadDozeWhitelist() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                DozeControl.readWhitelist(getApplication())
+            }.getOrNull()
+            _state.update { it.copy(modsDozeWhitelist = result) }
+        }
+    }
+
+    fun loadDozeRecords() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                DozeControl.readRecentDozeRecords(getApplication())
+            }.getOrNull()
+            _state.update { it.copy(modsDozeRecords = result) }
+        }
+    }
+
+    fun setDozeWhitelisted(pkg: String, add: Boolean) {
+        // Secuenciado: primero cambia y luego relee la lista, para no
+        // mostrar el estado anterior por una lectura en paralelo.
+        modsAction { ctx ->
+            val result = DozeControl.setWhitelisted(ctx, pkg, add)
+            val refreshed = runCatching {
+                DozeControl.readWhitelist(ctx)
+            }.getOrNull()
+            _state.update { it.copy(modsDozeWhitelist = refreshed) }
+            result.message
+        }
+    }
+
+    fun applyResolution(preset: ResolutionPreset) = modsAction { ctx ->
+        val result = Extras250.applyResolutionPreset(ctx, preset)
+        if (result.ok) {
+            repo.prefsStore.update { it.copy(resolutionPreset = preset.name) }
+        }
+        result.message
+    }
+
+    fun restoreResolution() = modsAction { ctx ->
+        val report = Extras250.restoreResolution(ctx)
+        if (report.complete) {
+            repo.prefsStore.update { it.copy(resolutionPreset = "") }
+            "Resolución restaurada a la original registrada."
+        } else {
+            "La resolución no se pudo restaurar del todo " +
+                "(${report.failed} sin confirmar); reintenta con Shizuku activo."
         }
     }
 

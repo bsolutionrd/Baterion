@@ -1,0 +1,470 @@
+package com.baterion.app.domain
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Lógica pura del control de Hz (2.5.0, bloque A). Sin Android: solo
+ * números y texto, para poder probarla en tests JVM igual que [Calc] y
+ * [Features240].
+ *
+ * Mecanismo (claves públicas de Samsung/AOSP, documentadas por la
+ * comunidad; implementación propia, sin código ni diseño de terceros):
+ *  - `secure refresh_rate_mode`: 0 = Estándar, 1 = Adaptable, 2 = Alto.
+ *  - `system peak_refresh_rate` / `system min_refresh_rate`: flotantes
+ *    con decimal ("120.0") que acotan el rango que el panel puede usar.
+ *
+ * Regla de la casa: nada se inventa. Los Hz soportados reales los lee
+ * `HzControl.monitor()` del Display; aquí solo se ajusta lo pedido a
+ * esa lista cuando el llamador la aporta. Sin lista, se devuelve lo
+ * pedido saneado y es el sistema quien acepta o rechaza (la verificación
+ * por lectura vive en `HzControl`).
+ */
+object Hz250 {
+
+    /** Hz mínimo/máximo que tiene sentido pedir a un panel de teléfono. */
+    const val MIN_HZ = 1
+    const val MAX_HZ = 240
+
+    /** AOD: Hz bajo por defecto (configurable). */
+    const val DEFAULT_AOD_HZ = 10
+
+    /** Protección térmica: tope por defecto al pasar el umbral. */
+    const val DEFAULT_THERMAL_LIMIT_HZ = 60
+
+    /** Umbral térmico por defecto (°C de batería) e histéresis. */
+    const val DEFAULT_THERMAL_THRESHOLD_C = 42.0
+    const val DEFAULT_THERMAL_HYSTERESIS_C = 3.0
+
+    /** Nivel (%) desde el que se considera batería baja. */
+    const val DEFAULT_LOW_BATTERY_PCT = 20
+
+    // ---- Modo de refresco ----
+
+    enum class HzMode(val code: Int, val label: String) {
+        ESTANDAR(0, "Estándar"),
+        ADAPTABLE(1, "Adaptable"),
+        ALTO(2, "Alto");
+
+        companion object {
+            fun fromCode(code: Int?): HzMode? = entries.firstOrNull { it.code == code }
+        }
+    }
+
+    // ---- Rango mín–máx ----
+
+    data class HzRange(val minHz: Int, val maxHz: Int) {
+        /** Rango saneado: dentro de [MIN_HZ]..[MAX_HZ] y min <= max. */
+        fun sanitized(): HzRange {
+            val lo = minHz.coerceIn(MIN_HZ, MAX_HZ)
+            val hi = maxHz.coerceIn(MIN_HZ, MAX_HZ)
+            return if (lo <= hi) HzRange(lo, hi) else HzRange(hi, lo)
+        }
+
+        /** Mismo rango con el máximo acotado a [capHz] (térmica/AOD). */
+        fun cappedAt(capHz: Int): HzRange {
+            val s = sanitized()
+            val hi = minOf(s.maxHz, capHz.coerceIn(MIN_HZ, MAX_HZ))
+            return HzRange(minOf(s.minHz, hi), hi)
+        }
+
+        val isFixed: Boolean get() = sanitized().let { it.minHz == it.maxHz }
+
+        override fun toString(): String =
+            sanitized().let { if (it.minHz == it.maxHz) "${it.maxHz} Hz" else "${it.minHz}–${it.maxHz} Hz" }
+    }
+
+    /**
+     * Ajusta un rango a los Hz que el panel soporta de verdad
+     * ([supportedHz], leídos del Display). El máximo baja al soportado
+     * más cercano que no pase de lo pedido (o al menor soportado si
+     * todos pasan); el mínimo sube al soportado más cercano que no
+     * quede por debajo de lo pedido (o al mayor si todos quedan por
+     * debajo), sin pasar nunca del máximo ya ajustado. Sin lista
+     * soportada devuelve el rango saneado tal cual.
+     */
+    fun snapToSupported(range: HzRange, supportedHz: List<Int>): HzRange {
+        val s = range.sanitized()
+        val supported = supportedHz.filter { it in MIN_HZ..MAX_HZ }.distinct().sorted()
+        if (supported.isEmpty()) return s
+        val hi = supported.lastOrNull { it <= s.maxHz } ?: supported.first()
+        val lo = (supported.firstOrNull { it >= s.minHz } ?: supported.last())
+            .coerceAtMost(hi)
+        return HzRange(lo, hi)
+    }
+
+    /** Hz soportado más cercano a [hz] (empate: el menor). Null sin lista. */
+    fun nearestSupported(hz: Int, supportedHz: List<Int>): Int? =
+        supportedHz.filter { it in MIN_HZ..MAX_HZ }
+            .minWithOrNull(compareBy({ abs(it - hz) }, { it }))
+
+    // ---- Objetivo completo (modo + rango) ----
+
+    enum class HzSource { BASE, CONTEXTO, APP, AOD, TERMICA }
+
+    data class HzTarget(
+        val mode: HzMode,
+        val range: HzRange,
+        val source: HzSource = HzSource.BASE
+    ) {
+        fun sanitized(): HzTarget = copy(range = range.sanitized())
+        override fun toString(): String = "${mode.label} · ${range.sanitized()}"
+    }
+
+    // ---- Rangos por contexto: normal / ahorro / batería baja ----
+
+    enum class HzContext { NORMAL, AHORRO, BATERIA_BAJA }
+
+    data class HzRanges(
+        val normal: HzRange = HzRange(10, 120),
+        val ahorro: HzRange = HzRange(10, 60),
+        val bateriaBaja: HzRange = HzRange(10, 60)
+    ) {
+        fun forContext(context: HzContext): HzRange = when (context) {
+            HzContext.NORMAL -> normal
+            HzContext.AHORRO -> ahorro
+            HzContext.BATERIA_BAJA -> bateriaBaja
+        }.sanitized()
+    }
+
+    /**
+     * Contexto vigente. Prioridad: batería baja (nivel <= umbral y sin
+     * cargar) > ahorro de energía del sistema > normal. Cargando no se
+     * aplica el rango de batería baja: el cargador ya está reponiendo.
+     * Sin nivel conocido (null) no se finge batería baja.
+     */
+    fun contextFor(
+        powerSaveOn: Boolean,
+        batteryLevelPct: Int?,
+        charging: Boolean,
+        lowBatteryPct: Int = DEFAULT_LOW_BATTERY_PCT
+    ): HzContext = when {
+        !charging && batteryLevelPct != null &&
+            batteryLevelPct in 0..lowBatteryPct.coerceIn(1, 100) -> HzContext.BATERIA_BAJA
+        powerSaveOn -> HzContext.AHORRO
+        else -> HzContext.NORMAL
+    }
+
+    // ---- Hz por app ----
+
+    /**
+     * Perfil por paquete: modo y/o rango propios. Null en un campo =
+     * hereda el objetivo base en ese campo.
+     */
+    data class AppHzProfile(
+        val packageName: String,
+        val mode: HzMode? = null,
+        val range: HzRange? = null
+    ) {
+        val isValid: Boolean
+            get() = packageName.isNotBlank() &&
+                packageName.none { it.isWhitespace() || it == '|' || it == '\n' } &&
+                (mode != null || range != null)
+    }
+
+    /**
+     * Objetivo para la app en primer plano: su perfil si existe y es
+     * válido; si no, el objetivo base (así, al salir de una app con
+     * perfil, aplicar el resultado restaura el base).
+     */
+    fun resolveForApp(
+        foregroundPackage: String?,
+        profiles: List<AppHzProfile>,
+        base: HzTarget
+    ): HzTarget {
+        val profile = foregroundPackage?.let { pkg ->
+            profiles.firstOrNull { it.packageName == pkg && it.isValid }
+        } ?: return base.sanitized()
+        return HzTarget(
+            mode = profile.mode ?: base.mode,
+            range = (profile.range ?: base.range).sanitized(),
+            source = HzSource.APP
+        )
+    }
+
+    /** Codifica perfiles a texto guardable en preferencias (una línea por app). */
+    fun encodeProfiles(profiles: List<AppHzProfile>): String =
+        profiles.filter { it.isValid }.joinToString("\n") { p ->
+            val r = p.range?.sanitized()
+            "${p.packageName}|${p.mode?.code ?: ""}|${r?.minHz ?: ""}|${r?.maxHz ?: ""}"
+        }
+
+    /** Lee lo codificado por [encodeProfiles]; líneas rotas se descartan. */
+    fun decodeProfiles(text: String?): List<AppHzProfile> {
+        if (text.isNullOrBlank()) return emptyList()
+        return text.lineSequence().mapNotNull { line ->
+            val parts = line.trim().split("|")
+            if (parts.size != 4) return@mapNotNull null
+            val min = parts[2].toIntOrNull()
+            val max = parts[3].toIntOrNull()
+            val profile = AppHzProfile(
+                packageName = parts[0],
+                mode = HzMode.fromCode(parts[1].toIntOrNull()),
+                range = if (min != null && max != null) HzRange(min, max) else null
+            )
+            profile.takeIf { it.isValid }
+        }.distinctBy { it.packageName }.toList()
+    }
+
+    // ---- AOD Hz bajo ----
+
+    data class AodHzConfig(
+        val enabled: Boolean = false,
+        val hz: Int = DEFAULT_AOD_HZ,
+        /** true = no bajar los Hz del AOD mientras carga. */
+        val ignoreWhileCharging: Boolean = true
+    ) {
+        val sanitizedHz: Int get() = hz.coerceIn(MIN_HZ, MAX_HZ)
+    }
+
+    /**
+     * Objetivo AOD si toca aplicarlo: AOD activo, función encendida y
+     * no (cargando con [AodHzConfig.ignoreWhileCharging]). Fija
+     * mín = máx = Hz elegido en modo Alto, que es como el sistema
+     * mantiene un valor fijo; el panel puede no bajar tanto y entonces
+     * la lectura de vuelta/monitor lo dirá, no se promete el número.
+     * Null = no tocar nada (se mantiene/restaura el objetivo base).
+     */
+    fun aodTarget(config: AodHzConfig, aodActive: Boolean, charging: Boolean): HzTarget? {
+        if (!config.enabled || !aodActive) return null
+        if (charging && config.ignoreWhileCharging) return null
+        val hz = config.sanitizedHz
+        return HzTarget(HzMode.ALTO, HzRange(hz, hz), HzSource.AOD)
+    }
+
+    // ---- Protección térmica ----
+
+    data class ThermalHzConfig(
+        val enabled: Boolean = false,
+        val thresholdC: Double = DEFAULT_THERMAL_THRESHOLD_C,
+        val limitHz: Int = DEFAULT_THERMAL_LIMIT_HZ,
+        val hysteresisC: Double = DEFAULT_THERMAL_HYSTERESIS_C
+    )
+
+    data class ThermalDecision(
+        /** true si tras esta evaluación el límite térmico queda puesto. */
+        val limited: Boolean,
+        /** Objetivo resultante (base acotado si [limited], base si no). */
+        val target: HzTarget,
+        /** true si el estado cambió y hay que escribir en el sistema. */
+        val changed: Boolean
+    )
+
+    /**
+     * Umbral -> limitar; enfriar -> restaurar, con histéresis para no
+     * oscilar: limita al llegar a [ThermalHzConfig.thresholdC] y solo
+     * restaura al bajar de umbral - histéresis. Sin temperatura
+     * conocida (null/NaN) o función apagada no se inventa nada: se
+     * mantiene el estado anterior si falta el dato, y se restaura si
+     * la función se apagó estando limitada.
+     */
+    fun evaluateThermal(
+        tempC: Double?,
+        currentlyLimited: Boolean,
+        config: ThermalHzConfig,
+        base: HzTarget
+    ): ThermalDecision {
+        val cleanBase = base.sanitized()
+        if (!config.enabled) {
+            return ThermalDecision(false, cleanBase, changed = currentlyLimited)
+        }
+        if (tempC == null || tempC.isNaN()) {
+            val target = if (currentlyLimited) thermalCapped(cleanBase, config) else cleanBase
+            return ThermalDecision(currentlyLimited, target, changed = false)
+        }
+        val limited = if (currentlyLimited) {
+            tempC > config.thresholdC - config.hysteresisC.coerceAtLeast(0.0)
+        } else {
+            tempC >= config.thresholdC
+        }
+        val target = if (limited) thermalCapped(cleanBase, config) else cleanBase
+        return ThermalDecision(limited, target, changed = limited != currentlyLimited)
+    }
+
+    private fun thermalCapped(base: HzTarget, config: ThermalHzConfig): HzTarget =
+        base.copy(
+            range = base.range.cappedAt(config.limitHz),
+            source = HzSource.TERMICA
+        )
+
+    // ---- Resolución completa (prioridades) ----
+
+    /**
+     * Objetivo efectivo con todas las capas. Prioridad, de mayor a
+     * menor: AOD (pantalla en reposo manda) > protección térmica
+     * (acota el máximo de lo que salga de abajo) > perfil de la app en
+     * primer plano > rango por contexto (normal/ahorro/batería baja)
+     * sobre el modo base. [thermalLimited] es el estado que el
+     * llamador mantiene entre lecturas (ver [evaluateThermal]).
+     */
+    fun resolveEffective(
+        baseMode: HzMode,
+        ranges: HzRanges,
+        context: HzContext,
+        foregroundPackage: String? = null,
+        profiles: List<AppHzProfile> = emptyList(),
+        aod: AodHzConfig = AodHzConfig(),
+        aodActive: Boolean = false,
+        charging: Boolean = false,
+        thermal: ThermalHzConfig = ThermalHzConfig(),
+        thermalLimited: Boolean = false,
+        supportedHz: List<Int> = emptyList()
+    ): HzTarget {
+        aodTarget(aod, aodActive, charging)?.let {
+            return it.copy(range = snapToSupported(it.range, supportedHz))
+        }
+        val contextTarget = HzTarget(
+            baseMode, ranges.forContext(context), HzSource.CONTEXTO
+        )
+        var target = resolveForApp(foregroundPackage, profiles, contextTarget)
+        if (thermal.enabled && thermalLimited) {
+            target = thermalCapped(target, thermal)
+        }
+        return target.copy(range = snapToSupported(target.range, supportedHz))
+    }
+
+    // ---- Foto de los valores del sistema (originales / lectura) ----
+
+    /**
+     * Valores tal como están en el sistema. Null = la clave no existe
+     * (nunca se escribió o el modelo no la expone); restaurar un null
+     * significa borrar la clave, no escribir un número inventado.
+     */
+    data class HzSnapshot(
+        val modeCode: Int? = null,
+        val peakHz: Float? = null,
+        val minHz: Float? = null
+    ) {
+        val mode: HzMode? get() = HzMode.fromCode(modeCode)
+        val isEmpty: Boolean get() = modeCode == null && peakHz == null && minHz == null
+
+        /** ¿Coincide con [target]? Comparación de Hz redondeada a entero. */
+        fun matches(target: HzTarget): Boolean {
+            val r = target.range.sanitized()
+            return modeCode == target.mode.code &&
+                peakHz?.roundToInt() == r.maxHz &&
+                minHz?.roundToInt() == r.minHz
+        }
+    }
+
+    /** Codifica una foto para guardarla (originales) en preferencias. */
+    fun encodeSnapshot(snapshot: HzSnapshot): String =
+        "${snapshot.modeCode ?: ""}|${snapshot.peakHz ?: ""}|${snapshot.minHz ?: ""}"
+
+    fun decodeSnapshot(text: String?): HzSnapshot? {
+        if (text.isNullOrBlank()) return null
+        val parts = text.trim().split("|")
+        if (parts.size != 3) return null
+        return HzSnapshot(
+            modeCode = parts[0].toIntOrNull(),
+            peakHz = parts[1].toFloatOrNull(),
+            minHz = parts[2].toFloatOrNull()
+        )
+    }
+
+    // ---- Plan de escrituras ----
+
+    enum class HzTable { SECURE, SYSTEM }
+
+    /** Una escritura concreta; [value] null = borrar la clave. */
+    data class HzWrite(val table: HzTable, val key: String, val value: String?)
+
+    const val KEY_MODE = "refresh_rate_mode"
+    const val KEY_PEAK = "peak_refresh_rate"
+    const val KEY_MIN = "min_refresh_rate"
+
+    /**
+     * Escrituras para llegar de [current] a [target], en orden seguro:
+     * si el nuevo máximo queda por debajo del mínimo actual se baja
+     * primero el mínimo (y al revés al subir), para no dejar un rango
+     * imposible a mitad de camino que el sistema pueda rechazar o
+     * corregir por su cuenta. El modo va al final. Solo incluye lo que
+     * de verdad cambia.
+     */
+    fun planWrites(current: HzSnapshot, target: HzTarget): List<HzWrite> {
+        val r = target.range.sanitized()
+        val peakWrite = HzWrite(HzTable.SYSTEM, KEY_PEAK, "${r.maxHz}.0")
+        val minWrite = HzWrite(HzTable.SYSTEM, KEY_MIN, "${r.minHz}.0")
+        val writes = mutableListOf<HzWrite>()
+        val currentMin = current.minHz?.roundToInt()
+        val currentPeak = current.peakHz?.roundToInt()
+        val rangeWrites = when {
+            currentMin != null && r.maxHz < currentMin -> listOf(minWrite, peakWrite)
+            currentPeak != null && r.minHz > currentPeak -> listOf(peakWrite, minWrite)
+            else -> listOf(peakWrite, minWrite)
+        }
+        for (w in rangeWrites) {
+            val already = when (w.key) {
+                KEY_PEAK -> currentPeak == r.maxHz
+                else -> currentMin == r.minHz
+            }
+            if (!already) writes += w
+        }
+        if (current.modeCode != target.mode.code) {
+            writes += HzWrite(HzTable.SECURE, KEY_MODE, target.mode.code.toString())
+        }
+        return writes
+    }
+
+    /** Escrituras para volver a una foto guardada (restaurar originales). */
+    fun planRestore(current: HzSnapshot, original: HzSnapshot): List<HzWrite> {
+        val writes = mutableListOf<HzWrite>()
+        // Mismo cuidado de orden que en planWrites, con los valores destino.
+        val targetPeak = original.peakHz?.roundToInt()
+        val targetMin = original.minHz?.roundToInt()
+        val currentMin = current.minHz?.roundToInt()
+        val currentPeak = current.peakHz?.roundToInt()
+        val peakWrite = HzWrite(
+            HzTable.SYSTEM, KEY_PEAK,
+            original.peakHz?.let { formatHzValue(it) }
+        )
+        val minWrite = HzWrite(
+            HzTable.SYSTEM, KEY_MIN,
+            original.minHz?.let { formatHzValue(it) }
+        )
+        val rangeWrites = when {
+            targetPeak != null && currentMin != null && targetPeak < currentMin ->
+                listOf(minWrite, peakWrite)
+            targetMin != null && currentPeak != null && targetMin > currentPeak ->
+                listOf(peakWrite, minWrite)
+            else -> listOf(peakWrite, minWrite)
+        }
+        for (w in rangeWrites) {
+            val already = when (w.key) {
+                KEY_PEAK -> sameHz(current.peakHz, original.peakHz)
+                else -> sameHz(current.minHz, original.minHz)
+            }
+            if (!already) writes += w
+        }
+        if (current.modeCode != original.modeCode) {
+            writes += HzWrite(
+                HzTable.SECURE, KEY_MODE, original.modeCode?.toString()
+            )
+        }
+        return writes
+    }
+
+    /** Valor tal como lo espera el sistema: "120.0", "59.94" si venía así. */
+    fun formatHzValue(hz: Float): String =
+        if (hz == hz.roundToInt().toFloat()) "${hz.roundToInt()}.0" else hz.toString()
+
+    private fun sameHz(a: Float?, b: Float?): Boolean = when {
+        a == null && b == null -> true
+        a == null || b == null -> false
+        else -> abs(a - b) < 0.01f
+    }
+
+    /**
+     * Verificación honesta: claves pedidas que la lectura de vuelta no
+     * confirma. Vacío = todo confirmado por el sistema.
+     */
+    fun unverifiedWrites(writes: List<HzWrite>, readBack: HzSnapshot): List<HzWrite> =
+        writes.filter { w ->
+            when (w.key) {
+                KEY_MODE -> readBack.modeCode != w.value?.toIntOrNull()
+                KEY_PEAK -> !sameHz(readBack.peakHz, w.value?.toFloatOrNull())
+                KEY_MIN -> !sameHz(readBack.minHz, w.value?.toFloatOrNull())
+                else -> true
+            }
+        }
+}

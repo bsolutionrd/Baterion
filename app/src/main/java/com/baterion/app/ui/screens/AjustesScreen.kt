@@ -84,7 +84,7 @@ private fun SelectableRow(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-fun AjustesScreen(state: UiState, vm: MainViewModel) {
+fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = state.prefs
@@ -186,6 +186,21 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
             "Todo se guarda en tu teléfono. Sin cuentas y sin anuncios."
         )
 
+        // ---------- Mods 2.5.0 ----------
+        BCard {
+            SectionTitle("Mods")
+            NoteText(
+                "Hz por app y AOD, doze rápido, horarios múltiples de " +
+                    "límite, perfiles Casa/Trabajo/Juego/Viaje, radios " +
+                    "al dormir, ultra ahorro, respaldo automático y más. " +
+                    "Todo apagado por defecto salvo el interruptor maestro."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Abrir Mods") { onOpenMods() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         // ---------- Idioma ----------
         BCard {
             SectionTitle("Idioma")
@@ -240,8 +255,9 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
         BCard {
             SectionTitle("Enviar comentarios / diagnóstico")
             NoteText(
-                "La app no envía nada por su cuenta (su única conexión es " +
-                    "comprobar actualizaciones). El diagnóstico se prepara en este " +
+                "La app no envía nada por su cuenta (internet solo para " +
+                    "actualizaciones y, si lo activas, la comunidad/" +
+                    "estadísticas anónimas). El diagnóstico se prepara en este " +
                     "teléfono y se comparte " +
                     "con el selector del sistema: tú eliges por dónde enviarlo. " +
                     "Incluye solo datos de batería y del teléfono (modelo, Android, " +
@@ -679,10 +695,12 @@ fun AjustesScreen(state: UiState, vm: MainViewModel) {
                     "pequeño en la web " +
                     "oficial (baterion.perezsystems.com) y, si aceptas " +
                     "actualizar, descarga el APK nuevo dentro de la propia app. " +
-                    "Internet solo para eso y, si activas la comunidad " +
-                    "anónima (apagada por defecto), enviar modelo + drenaje " +
-                    "nocturno + salud sin identificadores. Sin cuentas ni " +
-                    "rastreo. Todo lo demás se " +
+                    "Internet solo para eso y, si activas la comunidad/" +
+                    "estadísticas anónimas (apagadas por defecto), enviar " +
+                    "modelo + drenaje nocturno + salud + banda de Hz + " +
+                    "límite sin identificadores. El respaldo automático " +
+                    "es un archivo local tuyo. Sin cuentas ni rastreo. " +
+                    "Todo lo demás se " +
                     "mide y se guarda solo en tu teléfono."
             )
         }

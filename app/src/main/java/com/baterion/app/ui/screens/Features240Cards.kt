@@ -180,11 +180,12 @@ fun Salud240(state: UiState, vm: MainViewModel) {
     }
 
     // 30 Comunidad + 28 PDF + 29 voz
-    Card240("Comunidad anónima") {
+    Card240("Comunidad y estadísticas anónimas") {
         ToggleRow(
             "Comparar con tu mismo modelo",
             "Apagado por defecto. Si lo activas se envía solo modelo, drenaje " +
-                "nocturno y salud, sin cuentas ni identificadores.",
+                "nocturno, salud, banda de Hz y límite de carga, sin cuentas " +
+                "ni identificadores. Panel: baterion.perezsystems.com/estadisticas.php",
             prefs.communityOn
         ) { vm.setCommunity(it) }
         PrimaryButton("Comparar ahora") { vm.fetchCommunity() }
@@ -491,8 +492,9 @@ fun Ajustes240(state: UiState, vm: MainViewModel) {
         DividerLine()
         NoteText(
             "Privacidad: internet solo para comprobar actualizaciones, descargar la que " +
-                "aceptes y, si activas la comunidad anónima, enviar modelo + drenaje " +
-                "nocturno + salud sin identificadores. Sin cuentas ni anuncios."
+                "aceptes y, si activas la comunidad/estadísticas anónimas, enviar modelo + " +
+                "drenaje nocturno + salud + banda de Hz + límite sin identificadores. " +
+                "El respaldo automático es un archivo local tuyo. Sin cuentas ni anuncios."
         )
         @Suppress("UNUSED_EXPRESSION") prefs
     }

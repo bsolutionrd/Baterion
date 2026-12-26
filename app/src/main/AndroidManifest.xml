@@ -4,10 +4,13 @@
 
     <!-- Acceso de uso: lo concede el usuario en Ajustes. -->
     <!-- INTERNET solo para comprobar si hay una versión nueva en la web
-         oficial (update.json), dentro y fuera de la app, y descargar la
-         actualización que el usuario acepte y, solo si el usuario activa la
-         comunidad anónima (apagada por defecto), enviar modelo + drenaje
-         nocturno + salud sin identificadores. Sin cuentas ni rastreo. -->
+         oficial (update.json), dentro y fuera de la app, descargar la
+         actualización que el usuario acepte y, solo si el usuario activa
+         la comunidad/estadísticas anónimas (apagadas por defecto, mismo
+         interruptor), enviar modelo + drenaje nocturno + salud + banda
+         de Hz + límite de carga, sin identificadores. Sin cuentas ni
+         rastreo. El respaldo automático es un archivo local elegido por
+         el usuario (SAF): no usa internet. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Solo para saber si hay conexión antes de comprobar update.json. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -32,6 +35,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <!-- Pantalla apagada / perfiles / ultra ahorro (2.5.0): leer y cambiar
+         la sincronización automática (ContentResolver master sync).
+         Permisos normales: se conceden al instalar, sin pedir nada. -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+    <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS" />
+    <!-- Radios al dormir (2.5.0): solo LEER si Bluetooth/NFC están
+         encendidos para poder restaurarlos tal cual; apagarlos/encenderlos
+         se pide vía Shizuku (svc), nunca con estas APIs. BLUETOOTH_CONNECT
+         solo se pide en pantalla si el usuario activa apagar Bluetooth
+         al dormir; sin él esa radio se salta y se declara. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.NFC" />
     <!-- Limitar carga a tu gusto / modo de paso (2.2.0): escribir el
          limitador integrado de Samsung. Android no lo concede a apps
          normales: se concede una vez vía Shizuku (modo avanzado). -->

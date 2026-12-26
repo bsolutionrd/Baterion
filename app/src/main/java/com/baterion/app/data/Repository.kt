@@ -9,6 +9,7 @@ import com.baterion.app.db.NightReportEnt
 import com.baterion.app.db.UseSessionEnt
 import com.baterion.app.domain.BatterySnapshot
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.Mods250Logic
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -71,9 +72,32 @@ class Repository(context: Context) {
         prefs: com.baterion.app.domain.Prefs,
         snap: BatterySnapshot, session: SessionState,
         now: Long = System.currentTimeMillis()
-    ): Int? {
-        val hour = Calendar.getInstance().apply { timeInMillis = now }
-            .get(Calendar.HOUR_OF_DAY)
+    ): Int? = effectiveLimitDecision(prefs, snap, session, now).limitPct
+
+    /**
+     * Límite vigente con su fuente (2.5.0). Precedencia declarada en
+     * la UI: viaje > Wi-Fi conocido > cine > carga lenta nocturna >
+     * horario múltiple > resto (carga completa a tu hora, cargador,
+     * horario noche/día, manual). Con el límite desactivado
+     * temporalmente no hay límite vigente hasta reactivarlo.
+     */
+    suspend fun effectiveLimitDecision(
+        prefs: com.baterion.app.domain.Prefs,
+        snap: BatterySnapshot, session: SessionState,
+        now: Long = System.currentTimeMillis()
+    ): Mods250Logic.LimitDecision {
+        if (Mods250.limitTempDisabled(appContext)) {
+            return Mods250Logic.LimitDecision(
+                null, Mods250Logic.LimitSource.NINGUNO
+            )
+        }
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = hour * 60 + cal.get(Calendar.MINUTE)
+        val day = when (val d = cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SUNDAY -> 7
+            else -> d - 1
+        }
         val fullByState = if (prefs.fullByOn) {
             val rates = dao.chargeSessionsOnce()
                 .filter { it.end > it.start && it.toLevel > it.fromLevel }
@@ -98,25 +122,42 @@ class Repository(context: Context) {
             fullByOn = prefs.fullByOn, fullByState = fullByState,
             fullByTargetPct = prefs.fullByTargetPct
         )
-        // 2.4.0 precedencia: viaje (roaming) > Wi-Fi conocido > cine >
-        // carga lenta nocturna (tope 80%) > horario/cargador/hora objetivo.
-        if (prefs.travelProfileOn && Context240.isRoaming(appContext)) return 100
+        val travel = if (prefs.travelProfileOn &&
+            Context240.isRoaming(appContext)
+        ) 100 else null
+        var wifi: Int? = null
         if (prefs.wifiLimitOn) {
             val ssid = Context240.currentSsid(appContext)
+            // Casa manda si ambos SSID coinciden (como en 2.4.0).
             if (ssid != null && prefs.homeSsid.isNotBlank() &&
                 ssid.equals(prefs.homeSsid.trim(), ignoreCase = true)
-            ) return prefs.homeLimitPct
-            if (ssid != null && prefs.workSsid.isNotBlank() &&
+            ) {
+                wifi = prefs.homeLimitPct
+            } else if (ssid != null && prefs.workSsid.isNotBlank() &&
                 ssid.equals(prefs.workSsid.trim(), ignoreCase = true)
-            ) return prefs.workLimitPct
+            ) {
+                wifi = prefs.workLimitPct
+            }
         }
-        if (prefs.cinemaModeOn && snap.pluggedIn &&
+        val cinema = if (prefs.cinemaModeOn && snap.pluggedIn &&
             Context240.isVideoForeground(appContext)
-        ) return prefs.cinemaLimitPct
-        if (prefs.slowNightOn && base != null &&
+        ) prefs.cinemaLimitPct else null
+        val slowNight = if (prefs.slowNightOn && base != null &&
             Calc.isNightHour(hour, prefs.nightStartHour, prefs.nightEndHour)
-        ) return minOf(base, 80)
-        return base
+        ) minOf(base, 80) else null
+        val multi = if (prefs.modsMasterOn) {
+            Mods250Logic.activeSchedule(
+                Mods250Logic.decodeSchedules(prefs.limitSchedules), minute, day
+            )
+        } else null
+        return Mods250Logic.resolveLimit(
+            travelLimitPct = travel,
+            wifiLimitPct = wifi,
+            cinemaLimitPct = cinema,
+            slowNightLimitPct = slowNight,
+            multiSchedule = multi,
+            baseLimitPct = base
+        )
     }
 
     /** Salud real para la notificación del monitor (2.4.0): lecturas
@@ -140,20 +181,46 @@ class Repository(context: Context) {
         if (session.heatPaused && prefs.heatPauseOn && snap.pluggedIn &&
             snap.tempC > prefs.heatPauseTempC - 3
         ) return
-        val limit = effectiveLimit(prefs, snap, session, now) ?: return
+        val decision = effectiveLimitDecision(prefs, snap, session, now)
+        val limit = decision.limitPct
+        if (limit == null) {
+            // Sin límite vigente: si el que hay puesto lo puso un
+            // horario múltiple ya acabado, retirarlo (si no, quedaría
+            // para siempre con el manual apagado). El desactivado
+            // temporal ya lo retiró al desactivarse.
+            if (!Mods250.limitTempDisabled(appContext) &&
+                Mods250.scheduleLimitApplied(appContext) &&
+                ChargeLimit.read(appContext).protectBattery == 1
+            ) {
+                ChargeLimit.disable(appContext)
+                if (ChargeLimit.read(appContext).protectBattery != 1) {
+                    Mods250.setScheduleLimitApplied(appContext, false)
+                }
+            }
+            return
+        }
+        val fromSchedule =
+            decision.source == Mods250Logic.LimitSource.HORARIO_MULTIPLE
+        val recharge = decision.schedule?.rechargePct ?: prefs.rechargeLevelPct
         val sys = ChargeLimit.read(appContext)
         if (!Calc.chargeLimitNeedsReapply(
                 true, sys.protectBattery, sys.threshold, sys.rechargeLevel,
-                limit, prefs.rechargeLevelPct,
+                limit, recharge,
                 prefs.rechargeApplyAfterMax
             )
-        ) return
+        ) {
+            Mods250.setScheduleLimitApplied(appContext, fromSchedule)
+            return
+        }
         if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return
         lastLimitReapplyAt = now
-        ChargeLimit.ensureApplied(
+        val applied = ChargeLimit.ensureApplied(
             appContext, true, limit,
-            prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax
+            recharge, prefs.rechargeApplyAfterMax
         )
+        if (applied) {
+            Mods250.setScheduleLimitApplied(appContext, fromSchedule)
+        }
     }
 
     suspend fun tick(
@@ -511,6 +578,30 @@ class Repository(context: Context) {
         }
         if (!snap.pluggedIn) heatPauseAlerted = false
 
+        // 2.5.0: aviso al empezar a cargar (configurable) y reactivar
+        // el límite desactivado temporalmente al desconectar.
+        if (Mods250Logic.shouldNotifyChargeStart(
+                prefs.modsMasterOn && prefs.chargeStartNotifyOn,
+                transition == Calc.SessionTransition.PLUGGED_IN
+            )
+        ) {
+            alerts += AlertEvent(
+                ID_CHARGE_START,
+                "Empezó a cargar · ${snap.level}%",
+                "Cargador conectado. Baterion vigila el límite vigente " +
+                    "y la temperatura mientras carga.",
+                urgent = false
+            )
+        }
+        if (Mods250Logic.shouldReactivateLimitOnUnplug(
+                prefs.limitReactivateOnUnplug,
+                Mods250.limitTempDisabled(appContext),
+                transition == Calc.SessionTransition.UNPLUGGED
+            )
+        ) {
+            Mods250.clearLimitTempDisabled(appContext)
+        }
+
         // Detector de cable malo (2.3.0): transiciones de enchufe que
         // el monitor alcanza a ver; 4+ en 10 min = cable o puerto.
         var plugEvents = s.plugEvents
@@ -579,6 +670,13 @@ class Repository(context: Context) {
                 urgent = false
             )
             weeklyLast = now
+        }
+
+        // Mods 2.5.0: reconcile (Hz/doze/perfil/radios/brillo/respaldo/
+        // estadísticas/noche). Si el monitor murió con algo aplicado,
+        // aquí se restaura o reaplica según lo guardado.
+        runCatching {
+            alerts += Mods250.reconcile(appContext, Mods250.Trigger.MONITOR, now)
         }
 
         // Límite guardado: si Samsung lo reinició, se reaplica solo
@@ -767,19 +865,10 @@ class Repository(context: Context) {
                 dirtyPortAt = now
             }
         }
-        // Comunidad anónima opt-in: como mucho una vez por semana y solo
-        // si el usuario la activó. Sin identificadores.
+        // Comunidad/estadísticas anónimas opt-in (2.5.0): las envía
+        // Mods250.reconcile con banda de Hz y límite, reutilizando el
+        // mismo interruptor communityOn y su intervalo configurable.
         var communityAt = s.communityLastAt
-        if (prefs.communityOn && now - communityAt >= 7L * 24 * 3600_000L) {
-            val night = dao.nightReportsOnce().firstOrNull()
-            if (night != null) {
-                communityAt = now
-                Community.submitAndFetch(
-                    android.os.Build.MODEL ?: "Android", night.perHour,
-                    healthPercentForNotification()
-                )
-            }
-        }
         // Historial de versiones instalado (para Ajustes).
         var versionHistory = s.versionHistory
         run {
@@ -860,6 +949,8 @@ class Repository(context: Context) {
         const val ID_HEALTH_DROP = 2013
         const val ID_CHARGER_DEGRADED = 2014
         const val ID_DIRTY_PORT = 2015
+        const val ID_NIGHT_DATA = 2016
+        const val ID_CHARGE_START = 2017
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

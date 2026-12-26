@@ -70,6 +70,7 @@ import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.screens.AjustesScreen
 import com.baterion.app.ui.screens.CargandoScreen
 import com.baterion.app.ui.screens.DrenajeScreen
+import com.baterion.app.ui.screens.ModsScreen
 import com.baterion.app.ui.screens.SaludScreen
 import com.baterion.app.ui.screens.UsoScreen
 import com.baterion.app.ui.theme.AmoledPalette
@@ -105,6 +106,18 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         MonitorService.startIfEnabled(this)
+        // Mods 2.5.0 al abrir: si el monitor murió con algo aplicado,
+        // reconcile restaura o reaplica según lo guardado.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                com.baterion.app.data.Mods250.reconcile(
+                    this@MainActivity,
+                    com.baterion.app.data.Mods250.Trigger.APERTURA
+                ).forEach {
+                    com.baterion.app.data.AlertNotifier.show(this@MainActivity, it)
+                }
+            }
+        }
         if (intent?.getBooleanExtra(AlertNotifier.EXTRA_OPEN_UPDATE, false) == true) {
             openUpdateSignal.intValue++
         }
@@ -165,6 +178,14 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         BaterionApp.isForeground = true
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching {
+                com.baterion.app.data.Mods250.reconcile(
+                    this@MainActivity,
+                    com.baterion.app.data.Mods250.Trigger.APERTURA
+                )
+            }
+        }
     }
 
     override fun onStop() {
@@ -209,6 +230,7 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
     BaterionTheme(palette) {
         val p = LocalPalette.current
         var tab by rememberSaveable { mutableIntStateOf(0) }
+        var showMods by rememberSaveable { mutableStateOf(false) }
         var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
         // Desde la notificación de actualización: mostrar el aviso sí o sí.
         LaunchedEffect(openUpdateSignal) {
@@ -334,7 +356,11 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                         1 -> CargandoScreen(state, vm)
                         2 -> DrenajeScreen(state, vm)
                         3 -> UsoScreen(state, vm)
-                        else -> AjustesScreen(state, vm)
+                        else -> if (showMods) {
+                            ModsScreen(state, vm, onBack = { showMods = false })
+                        } else {
+                            AjustesScreen(state, vm, onOpenMods = { showMods = true })
+                        }
                     }
                   }
                 }
@@ -492,7 +518,7 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
                             .background(if (active) p.navActive else Color.Transparent)
-                            .clickable { tab = index }
+                            .clickable { tab = index; if (index != 4) showMods = false }
                             .padding(horizontal = 1.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {

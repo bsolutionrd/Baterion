@@ -23,6 +23,12 @@ class LevelWorker(context: Context, params: WorkerParameters) :
         return try {
             val repo = Repository(applicationContext)
             repo.tick().forEach { AlertNotifier.show(applicationContext, it) }
+            runCatching {
+                com.baterion.app.data.Mods250.reconcile(
+                    applicationContext,
+                    com.baterion.app.data.Mods250.Trigger.MONITOR
+                ).forEach { AlertNotifier.show(applicationContext, it) }
+            }
             repo.recordSample()
             BaterionWidget.refresh(applicationContext)
             Result.success()
@@ -57,6 +63,15 @@ class BootReceiver : BroadcastReceiver() {
                     try {
                         LevelWorker.schedule(appContext)
                         UpdateWorker.schedule(appContext, soon = true)
+                        // Mods 2.5.0 tras reiniciar: restaurar lo que
+                        // sobrevivió (low_power, sync, constantes) y
+                        // reaplicar lo guardado; nunca dejar estado roto.
+                        runCatching {
+                            com.baterion.app.data.Mods250.reconcile(
+                                appContext,
+                                com.baterion.app.data.Mods250.Trigger.ARRANQUE
+                            )
+                        }
                         // Tras reiniciar/actualizar, reaplicar el límite
                         // guardado si Samsung lo reinició (2.2.1).
                         Repository(appContext).ensureChargeLimit()

@@ -22,8 +22,10 @@ verdad.
 
 Sin cuentas y sin anuncios: todo se mide y se guarda en tu teléfono. La
 única conexión es comprobar si hay una versión nueva en la web oficial
-(dentro y fuera de la app) y descargar la actualización que aceptes,
-dentro de la propia app; no se envía ningún dato de tu teléfono.
+(dentro y fuera de la app), descargar la actualización que aceptes
+dentro de la propia app y, solo si activas la comunidad/estadísticas
+anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
+salud + banda de Hz + límite de carga sin identificadores.
 
 ## Capturas
 
@@ -109,6 +111,24 @@ teléfono:
 - Monitor de batería con notificación permanente y registro horario de nivel.
 - Alertas de carga completa y de temperatura; resumen de la mañana con hora
   configurable y alerta de drenaje anormal, ambas desactivables.
+- **Mods (2.5.0)**, desde Ajustes: interruptor maestro que restaura
+  todo a original, control de Hz (modo, rangos normal/ahorro/batería
+  baja, Hz por app, AOD con Hz bajos, protección térmica, monitor e
+  historial de Hz), ahorro/sincronización con pantalla apagada, doze
+  rápido con lista blanca y registros, horarios múltiples de límite
+  (precedencia viaje > Wi-Fi > cine > lenta > horario múltiple >
+  resto), reactivar límite al desconectar, aviso al cargar, info de
+  batería del sistema, animaciones, actividades redimensionables,
+  brillo extra, velocidad de red en la notificación, resolución
+  QHD+/FHD+/HD+ con confirmación y reversión, perfiles completos
+  Casa/Trabajo/Juego/Viaje editables con perfil por hora y por app
+  (app > hora > manual), radios datos/5G/Wi-Fi/Bluetooth/NFC con
+  pantalla apagada o al dormir restaurando el estado previo, ultra
+  ahorro propio reversible, brillo por temperatura, aviso de app
+  gastando datos de noche, respaldo automático local (SAF) y
+  estadísticas anónimas opt-in. Todo apagado por defecto salvo el
+  interruptor maestro; lo que el teléfono no expone se declara, no
+  se inventa.
 - Modo avanzado opcional (wakelocks reales con Shizuku), dos widgets en
   cristal (completo y de carga: límite vigente, modo de paso y tiempo
   hasta el límite), tiles de ajustes rápidos para límite y modo de paso,
@@ -145,10 +165,15 @@ teléfono:
   comprueba si el drenaje bajó; el cambio lo haces tú en Ajustes.
 - **Sin cuentas y sin anuncios**: el permiso `INTERNET` solo se usa para
   comprobar si hay una versión nueva en la web oficial, descargar la
-  actualización que aceptes y, **solo si activas la comunidad anónima**
-  (apagada por defecto), enviar modelo + drenaje nocturno + salud sin
-  identificadores para comparar con tu mismo modelo. Sin activarla, tus
-  datos no salen del teléfono.
+  actualización que aceptes y, **solo si activas la comunidad/
+  estadísticas anónimas** (apagadas por defecto, mismo interruptor),
+  enviar modelo + drenaje nocturno + salud + banda de Hz + límite de
+  carga sin identificadores para comparar con tu mismo modelo
+  (panel de agregados en baterion.perezsystems.com/estadisticas.php).
+  El servidor guarda solo agregados por modelo, así que un aporte no
+  se puede borrar después. Sin activarla, tus datos no salen del
+  teléfono. El respaldo automático es un archivo local que eliges
+  tú (SAF), sin servidor.
 - El **modo avanzado es opcional**: con Shizuku activo y autorizado se leen
   los wakelocks reales de `dumpsys`, sin root, y se puede **limitar la carga
   a tu gusto** (40–100%) y usar el **modo de paso (omitir batería)**
@@ -161,6 +186,10 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.5.0**: pantalla Mods completa (ver Ajustes): Hz, doze, horarios
+  múltiples de límite, perfiles, radios, ultra ahorro, extras,
+  respaldo automático local y estadísticas anónimas opt-in, con
+  interruptor maestro que restaura todo a original.
 - **2.4.0**: ahorro del límite en meses de vida extra estimados, perfil
   viaje (roaming a 100%), límite por Wi-Fi conocido, cargador degradado,
   salud real en la notificación, modo juego y modo cine con modo de paso,

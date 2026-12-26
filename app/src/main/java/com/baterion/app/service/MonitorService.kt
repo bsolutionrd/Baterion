@@ -5,7 +5,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.hardware.Sensor
@@ -20,6 +22,8 @@ import com.baterion.app.MainActivity
 import com.baterion.app.R
 import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.BatteryReader
+import com.baterion.app.data.HzControl
+import com.baterion.app.data.Mods250
 import com.baterion.app.data.Repository
 import com.baterion.app.data.UpdateCheckDecision
 import com.baterion.app.data.UpdateNotifier
@@ -61,11 +65,63 @@ class MonitorService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Mods 2.5.0: pantalla apagada/encendida, desbloqueo y enchufe
+    // para doze, radios, AOD y reactivar el límite al desconectar.
+    private var modsReceiver: BroadcastReceiver? = null
+
+    private fun registerModsReceiver() {
+        if (modsReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val action = intent.action ?: return
+                scope.launch {
+                    runCatching {
+                        when (action) {
+                            Intent.ACTION_SCREEN_OFF ->
+                                Mods250.onScreenOff(this@MonitorService)
+                            Intent.ACTION_SCREEN_ON ->
+                                Mods250.onScreenOn(this@MonitorService)
+                            Intent.ACTION_USER_PRESENT ->
+                                Mods250.onUserPresent(this@MonitorService)
+                            Intent.ACTION_POWER_CONNECTED ->
+                                Mods250.onPowerChanged(this@MonitorService, true)
+                            Intent.ACTION_POWER_DISCONNECTED ->
+                                Mods250.onPowerChanged(this@MonitorService, false)
+                        }
+                    }
+                }
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(receiver, filter)
+            }
+            modsReceiver = receiver
+        } catch (e: Exception) {
+            // Sin receptor, el tick reconcilia igual cada minuto.
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannels()
+        registerModsReceiver()
         startForegroundWith(notification("Baterion", "Monitor de batería activo"))
         if (loop?.isActive != true) {
             loop = scope.launch {
+                // Al arrancar el monitor: restaurar/reaplicar Mods.
+                runCatching {
+                    Mods250.reconcile(this@MonitorService, Mods250.Trigger.APERTURA)
+                        .forEach { AlertNotifier.show(this@MonitorService, it) }
+                }
                 val repo = Repository(this@MonitorService)
                 var tickCount = 0
                 while (isActive) {
@@ -87,9 +143,18 @@ class MonitorService : Service() {
                         val snap = BatteryReader.read(this@MonitorService)
                         val s = repo.prefsStore.session.first()
                         val healthPct = repo.healthPercentForNotification()
-                        val (title, text) = notificationText(
+                        val (title, baseText) = notificationText(
                             snap.level, snap.pluggedIn, snap.charging, s, healthPct
                         )
+                        // Mods 2.5.0: monitor de Hz reales y velocidad
+                        // de red en la notificación, si están activados.
+                        val hzSuffix = if (prefs.modsMasterOn && prefs.hzMonitorOn) {
+                            HzControl.monitor(this@MonitorService).currentHz
+                                ?.let { " · ${kotlin.math.round(it)} Hz" } ?: ""
+                        } else ""
+                        val netSuffix = Mods250.netSpeedText(this@MonitorService, prefs)
+                            ?.let { " · $it" } ?: ""
+                        val text = baseText + hzSuffix + netSuffix
                         val nm = getSystemService(NotificationManager::class.java)
                         nm.notify(NOTIF_ID, notification(title, text, prefs.hideNotification))
                     } catch (e: Exception) {
@@ -176,6 +241,10 @@ class MonitorService : Service() {
     }
 
     override fun onDestroy() {
+        modsReceiver?.let {
+            try { unregisterReceiver(it) } catch (e: Exception) {}
+        }
+        modsReceiver = null
         loop?.cancel()
         syncPocketSensor(false)
         super.onDestroy()

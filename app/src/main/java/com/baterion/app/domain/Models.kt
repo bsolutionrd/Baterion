@@ -111,7 +111,81 @@ data class Prefs(
     val smartLowAlertOn: Boolean = true,
     val communityOn: Boolean = false,
     val healthGoalPct: Int = 90,
-    val healthGoalDate: Long = 0L
+    val healthGoalDate: Long = 0L,
+    // ---- 2.5.0 Mods (todo apagado salvo el interruptor maestro) ----
+    /** Interruptor maestro de Mods: apagado restaura todo a original. */
+    val modsMasterOn: Boolean = true,
+    // Hz
+    val hzControlOn: Boolean = false,
+    val hzModeCode: Int = 1,
+    val hzNormalMin: Int = 10,
+    val hzNormalMax: Int = 120,
+    val hzSaverMin: Int = 10,
+    val hzSaverMax: Int = 60,
+    val hzLowMin: Int = 10,
+    val hzLowMax: Int = 60,
+    val hzLowBatteryPct: Int = 20,
+    val hzPerAppOn: Boolean = false,
+    /** Perfiles Hz por app codificados (Hz250.encodeProfiles). */
+    val hzAppProfiles: String = "",
+    val hzAodOn: Boolean = false,
+    val hzAodHz: Int = 10,
+    val hzAodIgnoreCharging: Boolean = true,
+    val hzThermalOn: Boolean = false,
+    val hzThermalThresholdC: Int = 42,
+    val hzThermalLimitHz: Int = 60,
+    val hzThermalHysteresisC: Int = 3,
+    /** Monitor de Hz reales en la notificación del monitor. */
+    val hzMonitorOn: Boolean = false,
+    val hzHistoryOn: Boolean = false,
+    // Pantalla apagada / doze
+    val screenOffSaverOn: Boolean = false,
+    val screenOffSyncOffOn: Boolean = false,
+    val quickDozeOn: Boolean = false,
+    /** Doze250.MaintenanceMode.name */
+    val dozeMaintenanceMode: String = "INTERVALO",
+    val dozeMaintenanceMinutes: Int = 60,
+    val dozeIgnoreCharging: Boolean = true,
+    // Horarios múltiples de límite + reactivar + aviso al cargar
+    /** Mods250Logic.encodeSchedules */
+    val limitSchedules: String = "",
+    val limitReactivateOnUnplug: Boolean = false,
+    val chargeStartNotifyOn: Boolean = false,
+    // Extras
+    val animOn: Boolean = false,
+    val animAnimatorPct: Int = 100,
+    val animWindowPct: Int = 100,
+    val animTransitionPct: Int = 100,
+    val forceResizableOn: Boolean = false,
+    val extraBrightnessOn: Boolean = false,
+    val netSpeedNotifOn: Boolean = false,
+    /** ResolutionPreset.name guardado para reaplicar; "" = ninguno. */
+    val resolutionPreset: String = "",
+    // Perfiles completos + hora/app
+    /** Profiles250.encodeProfiles; "" = defaults. */
+    val profiles250: String = "",
+    /** Profiles250.ProfileId.name manual; "" = ninguno. */
+    val manualProfileId: String = "",
+    val profileByTimeOn: Boolean = false,
+    val profileByAppOn: Boolean = false,
+    val profileWindows: String = "",
+    val profileAppRules: String = "",
+    // Radios (configs codificadas de Profiles250)
+    val screenOffDataConfig: String = "",
+    val radioSleepConfig: String = "",
+    val radioSlot: Int = 0,
+    // Ultra ahorro
+    val ultraOn: Boolean = false,
+    val ultraConfig: String = "",
+    // Brillo por temperatura / aviso datos noche (codificadas)
+    val brightnessTempConfig: String = "",
+    val nightDataConfig: String = "",
+    // Respaldo automático SAF (apagado por defecto)
+    val backupOn: Boolean = false,
+    val backupIntervalHours: Int = 24,
+    val backupUri: String = "",
+    // Estadísticas anónimas: reutiliza communityOn como opt-in.
+    val statsIntervalDays: Int = 7
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

@@ -48,11 +48,49 @@ class WakelockUserService() : IWakelockService.Stub() {
 
     override fun runWhitelisted(command: String?): String {
         val cmd = command?.trim() ?: return "ERROR"
+        // Lista blanca cerrada: cada regex es un comando exacto o una
+        // familia acotada sin texto libre (sin inyección posible: los
+        // valores son dígitos, claves fijas o paquetes validados).
         val allowed = listOf(
             Regex("^pm grant com\\.baterion\\.app android\\.permission\\.WRITE_SECURE_SETTINGS$"),
             Regex("^settings put global (protect_battery|battery_protection_threshold|battery_protection_recharge_level) [0-9]{1,3}$"),
             Regex("^settings put system pass_through [01]$"),
-            Regex("^settings get (global|system) (protect_battery|battery_protection_threshold|battery_protection_recharge_level|pass_through)$")
+            Regex("^settings get (global|system) (protect_battery|battery_protection_threshold|battery_protection_recharge_level|pass_through)$"),
+            // 2.5.0 Hz (bloque A): modo y rango de refresco.
+            Regex("^settings (put|get|delete) secure refresh_rate_mode( [0-2])?$"),
+            Regex("^settings (put|get|delete) system (peak_refresh_rate|min_refresh_rate)( [0-9]+(\\.[0-9]+)?)?$"),
+            // 2.5.0 Doze/pantalla apagada (bloque B, Doze250.REQUIRED_SHELL_WHITELIST).
+            Regex(
+                "^dumpsys deviceidle( force-idle| force-light-idle| unforce" +
+                    "| step( light| deep)?| enable| disable" +
+                    "| get( light| deep| force)?" +
+                    "| whitelist( [+-][a-zA-Z0-9_.]+)?)?$"
+            ),
+            Regex("^settings put global low_power [01]$"),
+            Regex("^settings get global low_power$"),
+            Regex("^settings put global device_idle_constants [A-Za-z0-9_=.,-]+$"),
+            Regex("^settings get global device_idle_constants$"),
+            Regex("^settings delete global device_idle_constants$"),
+            // 2.5.0 Extras (bloque C, Extras250Logic.REQUIRED_SHELL_WHITELIST).
+            Regex("^dumpsys battery$"),
+            Regex(
+                "^cat /sys/class/power_supply/battery/" +
+                    "(charge_full_design|charge_full|cycle_count|technology|health|" +
+                    "fg_asoc|batt_asoc|fg_fullcapnom|manufacture_date|production_date|" +
+                    "first_use_date)$"
+            ),
+            Regex("^wm size( [0-9]{3,4}x[0-9]{3,4}| reset)?$"),
+            Regex("^wm density( [0-9]{2,3}| reset)?$"),
+            Regex(
+                "^settings (put|get|delete) (global|system|secure) " +
+                    "(animator_duration_scale|window_animation_scale|" +
+                    "transition_animation_scale|force_resizable_activities|" +
+                    "extra_brightness)( [0-9]+(\\.[0-9]+)?)?$"
+            ),
+            // 2.5.0 Radios (bloque D, RadioControl.REQUIRED_WHITELIST_REGEXES).
+            Regex("^svc (data|wifi|bluetooth|nfc) (enable|disable)$"),
+            Regex("^cmd phone set-allowed-network-types-for-users -s [0-9] [0-9]{1,7}$"),
+            Regex("^cmd phone get-allowed-network-types-for-users -s [0-9]$")
         )
         if (allowed.none { it.matches(cmd) }) return "ERROR:no permitido"
         return try {
@@ -150,7 +188,7 @@ object WakelockReader {
         suspendCancellableCoroutine { cont ->
             val args = Shizuku.UserServiceArgs(
                 ComponentName(context.packageName, WakelockUserService::class.java.name)
-            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(2)
+            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(3)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val out = try {
@@ -194,7 +232,7 @@ object WakelockReader {
                 .daemon(false)
                 .processNameSuffix("wakelocks")
                 .debuggable(false)
-                .version(2)
+                .version(3)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val dump = try {
