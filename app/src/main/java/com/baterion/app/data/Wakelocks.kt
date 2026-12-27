@@ -98,7 +98,18 @@ class WakelockUserService() : IWakelockService.Stub() {
             Regex("^am broadcast -a android\\.intent\\.action\\.AIRPLANE_MODE --ez state (true|false)$"),
             // 2.6.0 Ahorro por app: cubo de reposo exacto por paquete validado.
             Regex("^am set-standby-bucket [a-zA-Z0-9_.]+ (active|working_set|frequent|rare|restricted)$"),
-            Regex("^am get-standby-bucket [a-zA-Z0-9_.]+$")
+            Regex("^am get-standby-bucket [a-zA-Z0-9_.]+$"),
+            // 2.6.1 Batería en la barra (StatusBarBattery.REQUIRED_SHELL_WHITELIST):
+            // claves exactas de porcentaje e icon_blacklist acotada.
+            Regex(
+                "^settings (put|get|delete) system " +
+                    "(status_bar_show_battery_percent|" +
+                    "display_battery_percentage)( [0-9]{1,3})?$"
+            ),
+            Regex(
+                "^settings (put|get|delete) secure icon_blacklist" +
+                    "( [A-Za-z0-9_,.-]+)?$"
+            )
         )
         if (allowed.none { it.matches(cmd) }) return "ERROR:no permitido"
         return try {
@@ -196,7 +207,7 @@ object WakelockReader {
         suspendCancellableCoroutine { cont ->
             val args = Shizuku.UserServiceArgs(
                 ComponentName(context.packageName, WakelockUserService::class.java.name)
-            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(3)
+            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(4)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val out = try {
@@ -240,7 +251,7 @@ object WakelockReader {
                 .daemon(false)
                 .processNameSuffix("wakelocks")
                 .debuggable(false)
-                .version(3)
+                .version(4)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val dump = try {

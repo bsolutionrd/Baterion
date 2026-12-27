@@ -47,6 +47,7 @@ import com.baterion.app.domain.Hz250
 import com.baterion.app.domain.Mods250Logic
 import com.baterion.app.domain.Profiles250
 import com.baterion.app.domain.ResolutionPreset
+import com.baterion.app.domain.StatusBarBattery
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.CardShape
 import com.baterion.app.ui.components.DividerLine
@@ -235,8 +236,8 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 "Mods activados",
                 "Apagarlo restaura todo a como estaba antes de Mods: " +
                     "Hz, doze y pantalla apagada, extras, radios, límite " +
-                    "puesto por perfiles/ultra y salir del ultra ahorro. " +
-                    "Encenderlo reaplica lo guardado.",
+                    "puesto por perfiles/ultra, la batería en la barra y " +
+                    "salir del ultra ahorro. Encenderlo reaplica lo guardado.",
                 prefs.modsMasterOn
             ) { vm.setModsMaster(it) }
             val applied = state.modsApplied
@@ -251,7 +252,10 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                         } else null,
                         if (applied.radiosOffSaved) "radios" else null,
                         if (applied.limitAppliedByMods) "límite" else null,
-                        if (applied.ultraActive) "ultra ahorro" else null
+                        if (applied.ultraActive) "ultra ahorro" else null,
+                        if (applied.statusBarOriginalSaved) {
+                            "batería en la barra"
+                        } else null
                     ).joinToString(", ").ifBlank { "Nada" }
                 )
             }
@@ -993,6 +997,96 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                         }
                     }
                 )
+            }
+        }
+
+        // ---------- Batería en la barra (2.6.1) ----------
+        ModsCard("Batería en la barra") {
+            NoteText(
+                "Qué se ve de la batería en la barra de estado: icono, " +
+                    "número, los dos o ninguno. Se escribe vía Shizuku " +
+                    "con la vía de tu marca y se confirma leyendo las " +
+                    "claves del sistema; la confirmación visual es " +
+                    "tuya mirando la barra, porque la marca puede " +
+                    "ignorar la clave aunque quede guardada."
+            )
+            val bar = state.modsStatusBarBattery
+            if (bar == null) {
+                NoteText("Leyendo el estado de tu barra…")
+            } else {
+                InfoRow(
+                    "Tu teléfono",
+                    "${bar.manufacturer} ${bar.model}".trim()
+                        .ifBlank { "Sin dato" }
+                )
+                InfoRow("Vía para tu marca", bar.brand.label)
+                InfoRow(
+                    "Número en el sistema",
+                    bar.percentValues.entries.joinToString(", ") {
+                        "${it.key} = ${it.value ?: "sin clave"}"
+                    }
+                )
+                InfoRow(
+                    "Icono en el sistema",
+                    if (bar.iconHidden) {
+                        "Oculto (battery en icon_blacklist)"
+                    } else {
+                        "Visible (sin battery en icon_blacklist)"
+                    }
+                )
+                InfoRow(
+                    "Original guardado",
+                    if (bar.originalSaved) {
+                        "Sí: puedes restaurar"
+                    } else {
+                        "Todavía no"
+                    }
+                )
+                if (!bar.shizukuReady) {
+                    NoteText(StatusBarBattery.guideText(bar.brand))
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Autorizar en Shizuku") {
+                        vm.requestShizukuAuthorization()
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+                bar.brand.honestNote?.let { NoteText(it) }
+            }
+            val selectedBar = StatusBarBattery.Option
+                .fromName(prefs.statusBarBatteryOption)
+            InfoRow(
+                "Tu elección",
+                selectedBar?.label ?: "Sin elegir (como está)"
+            )
+            val barOptions = StatusBarBattery.Option.entries
+            ChipRow(
+                barOptions.take(2).map { it.label },
+                selectedBar?.label ?: ""
+            ) { label ->
+                vm.setStatusBarBattery(
+                    barOptions.first { it.label == label }
+                )
+            }
+            ChipRow(
+                barOptions.drop(2).map { it.label },
+                selectedBar?.label ?: ""
+            ) { label ->
+                vm.setStatusBarBattery(
+                    barOptions.first { it.label == label }
+                )
+            }
+            NoteText(
+                "Al tocar una opción se guarda primero el valor " +
+                    "original (solo la primera vez) y luego se " +
+                    "escribe. Los demás iconos ocultos de tu barra " +
+                    "se preservan tal como están."
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SecondaryButton("Restaurar original") {
+                    vm.restoreStatusBarBattery()
+                }
+                SecondaryButton("Volver a leer") { vm.loadModsInfo() }
             }
         }
 

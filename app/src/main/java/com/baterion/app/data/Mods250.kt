@@ -110,7 +110,9 @@ object Mods250 {
                 getS(context, "radio_sleep_prev") != null ||
                 getS(context, "profile_data_before") != null,
             limitAppliedByMods = getS(context, "limit_before") != null,
-            ultraActive = getS(context, "ultra_snapshot") != null
+            ultraActive = getS(context, "ultra_snapshot") != null,
+            statusBarOriginalSaved =
+                StatusBarBatteryControl.hasOriginals(context)
         )
 
     // ---- Configuración derivada de Prefs ----
@@ -1065,6 +1067,15 @@ object Mods250 {
                     Extras250.applyExtraBrightness(context, true).message
                 }.getOrDefault("Brillo extra sin reaplicar.")
             }
+            val statusBarOption = com.baterion.app.domain
+                .StatusBarBattery.Option
+                .fromName(fresh.statusBarBatteryOption)
+            if (statusBarOption != null) {
+                messages += runCatching {
+                    StatusBarBatteryControl.apply(context, statusBarOption)
+                        .message
+                }.getOrDefault("Batería en la barra sin reaplicar.")
+            }
             val preset = ResolutionPreset.entries
                 .firstOrNull { it.name == fresh.resolutionPreset }
             if (preset != null) {
@@ -1145,6 +1156,18 @@ object Mods250 {
                 }
                 Mods250Logic.MasterAction.RESTAURAR_LIMITE ->
                     restoreLimitFromMods(context)?.let { messages += it }
+                Mods250Logic.MasterAction.RESTAURAR_BARRA_BATERIA -> {
+                    val result = runCatching {
+                        StatusBarBatteryControl.restoreOriginal(context)
+                    }.getOrNull()
+                    messages += result?.message
+                        ?: "Batería en la barra sin restaurar."
+                    if (result?.confirmed == true) {
+                        PrefsStore(context).update {
+                            it.copy(statusBarBatteryOption = "")
+                        }
+                    }
+                }
                 Mods250Logic.MasterAction.REAPLICAR_GUARDADO -> Unit
             }
         }

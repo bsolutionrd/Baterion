@@ -243,7 +243,8 @@ class PrefsStore(private val context: Context) {
             notifShowLevel = p[K_NOTIF_LEVEL] ?: true,
             notifShowLimit = p[K_NOTIF_LIMIT] ?: true,
             notifShowHz = p[K_NOTIF_HZ] ?: false,
-            notifShowTemp = p[K_NOTIF_TEMP] ?: false
+            notifShowTemp = p[K_NOTIF_TEMP] ?: false,
+            statusBarBatteryOption = p[K_STATUS_BAR_BATTERY] ?: ""
         )
 
     suspend fun update(transform: (Prefs) -> Prefs) {
@@ -391,6 +392,7 @@ class PrefsStore(private val context: Context) {
             p[K_NOTIF_LIMIT] = n.notifShowLimit
             p[K_NOTIF_HZ] = n.notifShowHz
             p[K_NOTIF_TEMP] = n.notifShowTemp
+            p[K_STATUS_BAR_BATTERY] = n.statusBarBatteryOption
         }
     }
 
@@ -668,6 +670,7 @@ class PrefsStore(private val context: Context) {
         val K_NOTIF_LIMIT = booleanPreferencesKey("notif_show_limit")
         val K_NOTIF_HZ = booleanPreferencesKey("notif_show_hz")
         val K_NOTIF_TEMP = booleanPreferencesKey("notif_show_temp")
+        val K_STATUS_BAR_BATTERY = stringPreferencesKey("status_bar_battery_option")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")

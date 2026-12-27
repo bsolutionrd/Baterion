@@ -159,7 +159,7 @@ object Mods250Logic {
     enum class MasterAction {
         RESTAURAR_HZ, RESTAURAR_DOZE, RESTAURAR_EXTRAS,
         RESTAURAR_RADIOS, RESTAURAR_LIMITE, SALIR_ULTRA,
-        REAPLICAR_GUARDADO
+        RESTAURAR_BARRA_BATERIA, REAPLICAR_GUARDADO
     }
 
     /** Qué hay aplicado ahora mismo según los registros de originales. */
@@ -169,7 +169,9 @@ object Mods250Logic {
         val extrasOriginals: Int = 0,
         val radiosOffSaved: Boolean = false,
         val limitAppliedByMods: Boolean = false,
-        val ultraActive: Boolean = false
+        val ultraActive: Boolean = false,
+        /** Original de «Batería en la barra» guardado (2.6.1). */
+        val statusBarOriginalSaved: Boolean = false
     )
 
     /**
@@ -188,6 +190,9 @@ object Mods250Logic {
         if (applied.extrasOriginals > 0) actions += MasterAction.RESTAURAR_EXTRAS
         if (applied.radiosOffSaved) actions += MasterAction.RESTAURAR_RADIOS
         if (applied.limitAppliedByMods) actions += MasterAction.RESTAURAR_LIMITE
+        if (applied.statusBarOriginalSaved) {
+            actions += MasterAction.RESTAURAR_BARRA_BATERIA
+        }
         return actions
     }
 

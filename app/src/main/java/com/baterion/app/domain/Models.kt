@@ -208,7 +208,10 @@ data class Prefs(
     val notifShowLevel: Boolean = true,
     val notifShowLimit: Boolean = true,
     val notifShowHz: Boolean = false,
-    val notifShowTemp: Boolean = false
+    val notifShowTemp: Boolean = false,
+    // ---- 2.6.1 ----
+    /** StatusBarBattery.Option.name elegido; "" = sin elegir/restaurado. */
+    val statusBarBatteryOption: String = ""
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

@@ -582,7 +582,7 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
     // ---------------------------------------------------------------- 6
     TutorialTopic(
         title = "Mods: Hz, AOD, doze, perfiles y ultra ahorro",
-        summary = "Ajustes fuertes, apagados por defecto, con vuelta atrás.",
+        summary = "Ajustes fuertes, batería en la barra, con vuelta atrás.",
         intro = "Mods vive en Ajustes, botón «Abrir Mods». Todo viene " +
             "apagado por defecto, salvo el interruptor principal. Varios " +
             "mods necesitan Shizuku; si el sistema rechaza un cambio, la " +
@@ -665,6 +665,31 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Si algo no se puede leer o cambiar, Baterion no lo apaga " +
                         "a ciegas: te lo dice y sigue."
                 )
+            ),
+            TutorialSection(
+                heading = "Batería en la barra (nuevo en 2.6.1)",
+                steps = listOf(
+                    "En Mods, busca «Batería en la barra»: Baterion detecta " +
+                        "tu marca y modelo y te muestra la vía que usará.",
+                    "Elige qué quieres ver en la barra de estado: " +
+                        "«Icono+número», «Solo número», «Solo icono» o " +
+                        "«Ninguno».",
+                    "Al tocar una opción, primero se guarda tu valor " +
+                        "original y luego se escribe vía Shizuku, " +
+                        "confirmando por lectura de las claves del sistema.",
+                    "Mira tu barra de estado: la confirmación visual es " +
+                        "tuya, porque cada marca puede ignorar la clave " +
+                        "aunque quede guardada.",
+                    "Con «Restaurar original» vuelves a como estaba antes " +
+                        "de Baterion; apagar el interruptor maestro " +
+                        "también lo restaura."
+                ),
+                note = "Sin Shizuku, la tarjeta te guía al ajuste del " +
+                    "sistema de tu marca (por ejemplo, Samsung: Ajustes, " +
+                    "Notificaciones, Barra de estado; Xiaomi: " +
+                    "Notificaciones y barra de estado, Indicador de " +
+                    "batería). En Samsung con One UI nuevo el número " +
+                    "puede quedar siempre y solo se quita el fondo/icono."
             )
         )
     ),

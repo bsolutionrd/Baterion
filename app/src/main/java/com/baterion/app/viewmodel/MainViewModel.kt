@@ -25,11 +25,13 @@ import com.baterion.app.data.HzControl
 import com.baterion.app.data.Mods250
 import com.baterion.app.data.RadioControl
 import com.baterion.app.data.ResolutionState
+import com.baterion.app.data.StatusBarBatteryControl
 import com.baterion.app.data.WhitelistResult
 import com.baterion.app.domain.BatterySystemInfo
 import com.baterion.app.domain.Mods250Logic
 import com.baterion.app.domain.Profiles250
 import com.baterion.app.domain.ResolutionPreset
+import com.baterion.app.domain.StatusBarBattery
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
 import com.baterion.app.db.LevelSample
@@ -154,7 +156,9 @@ data class UiState(
     val modsExtraBrightness: ExtraBrightnessState? = null,
     val modsRadioState: Profiles250.RadioState? = null,
     val modsApplied: Mods250Logic.AppliedMods? = null,
-    val limitAppliedHistory: String = ""
+    val limitAppliedHistory: String = "",
+    // ---- 2.6.1 Batería en la barra ----
+    val modsStatusBarBattery: StatusBarBatteryControl.State? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -1023,12 +1027,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val extra = runCatching { Extras250.readExtraBrightness(ctx) }.getOrNull()
             val radio = runCatching { RadioControl.readState(ctx) }.getOrNull()
             val applied = runCatching { Mods250.appliedMods(ctx) }.getOrNull()
+            val statusBar = runCatching {
+                StatusBarBatteryControl.readState(ctx)
+            }.getOrNull()
             _state.update {
                 it.copy(
                     modsHzState = hzState, modsHzMonitor = hzMonitor,
                     modsBatteryInfo = batteryInfo, modsResolution = resolution,
                     modsAnimState = anim, modsExtraBrightness = extra,
-                    modsRadioState = radio, modsApplied = applied
+                    modsRadioState = radio, modsApplied = applied,
+                    modsStatusBarBattery = statusBar
                 )
             }
         }
@@ -1094,6 +1102,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val result = Extras250.applyResolutionPreset(ctx, preset)
         if (result.ok) {
             repo.prefsStore.update { it.copy(resolutionPreset = preset.name) }
+        }
+        result.message
+    }
+
+    /** «Batería en la barra» (2.6.1): la elección solo se guarda
+     *  si las claves se confirmaron por lectura. */
+    fun setStatusBarBattery(option: StatusBarBattery.Option) =
+        modsAction { ctx ->
+            val result = StatusBarBatteryControl.apply(ctx, option)
+            if (result.confirmed) {
+                repo.prefsStore.update {
+                    it.copy(statusBarBatteryOption = option.name)
+                }
+            }
+            result.message
+        }
+
+    fun restoreStatusBarBattery() = modsAction { ctx ->
+        val result = StatusBarBatteryControl.restoreOriginal(ctx)
+        if (result.confirmed) {
+            repo.prefsStore.update {
+                it.copy(statusBarBatteryOption = "")
+            }
         }
         result.message
     }
