@@ -84,7 +84,7 @@ private fun SelectableRow(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}) {
+fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}, onOpenTutorial: () -> Unit = {}) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = state.prefs
@@ -197,6 +197,20 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
             )
             Spacer(Modifier.height(10.dp))
             PrimaryButton("Abrir Mods") { onOpenMods() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Tutorial 2.6.0 ----------
+        BCard {
+            SectionTitle("Tutorial")
+            NoteText(
+                "Cómo usar Baterion, tema por tema: salud, carga, " +
+                    "drenaje, uso, Mods, Shizuku, respaldo y más. " +
+                    "Queda guardado aquí para repetirlo cuando quieras."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Abrir tutorial") { onOpenTutorial() }
         }
 
         Spacer(Modifier.height(12.dp))

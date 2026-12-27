@@ -150,13 +150,24 @@ class Repository(context: Context) {
                 Mods250Logic.decodeSchedules(prefs.limitSchedules), minute, day
             )
         } else null
+        // 2.6.0 Qi: límite propio cuando carga inalámbrico.
+        val wirelessCap = if (prefs.wirelessLimitOn && snap.pluggedIn &&
+            com.baterion.app.domain.Features260Extra.isWirelessCharging(
+                BatterySignals260.pluggedCode(appContext)
+            )
+        ) prefs.wirelessLimitPct else null
+        val baseQi = when {
+            wirelessCap == null -> base
+            base == null -> wirelessCap
+            else -> minOf(base, wirelessCap)
+        }
         return Mods250Logic.resolveLimit(
             travelLimitPct = travel,
             wifiLimitPct = wifi,
             cinemaLimitPct = cinema,
             slowNightLimitPct = slowNight,
             multiSchedule = multi,
-            baseLimitPct = base
+            baseLimitPct = baseQi
         )
     }
 
@@ -441,6 +452,12 @@ class Repository(context: Context) {
                     morningPending = Calc.morningSummaryText(
                         nightLevel, snap.level, nightMin, rate
                     )
+                    // 2.6.0: comparar con la noche anterior medida.
+                    val prevNight = dao.nightReportsOnce()
+                        .firstOrNull { it.start < nightStart }
+                    com.baterion.app.domain.Features260.compareNightDrain(
+                        rate, prevNight?.perHour
+                    )?.let { morningPending += " " + it.text }
                     morningNightEnd = now
                 }
             }
@@ -882,6 +899,178 @@ class Repository(context: Context) {
             }
         }
 
+
+        // ---- 2.6.0: alarma inteligente, olvido, avión, DND, Qi,
+        // inestable, señales e historial de límites aplicados ----
+        var forgetFiredDay = s.forgetPlugFiredDay
+        var airplaneApplied = s.airplaneAppliedByUs
+        var airplanePrev = s.airplanePrevOn
+        var dndApplied = s.dndAppliedByUs
+        var unstableSamples = s.unstableSamples
+        var unstableAlertedAt = s.unstableAlertedAt
+        var limitAppliedHistory = s.limitAppliedHistory
+        var swollenAlertedAt = s.swollenAlertedAt
+        run {
+            val cal260 = Calendar.getInstance().apply { timeInMillis = now }
+            val hour260 = cal260.get(Calendar.HOUR_OF_DAY)
+            val min260 = cal260.get(Calendar.MINUTE)
+            val day260 = now / 86400000L
+            // Despertador inteligente: carga completa a la próxima alarma.
+            if (prefs.smartAlarmOn) {
+                val decision = Features260Data.smartAlarmDecision(
+                    appContext, true, now
+                )
+                decision.target?.let { target ->
+                    if (prefs.fullByHour != target.hour ||
+                        prefs.fullByMinute != target.minute || !prefs.fullByOn
+                    ) {
+                        prefsStore.update {
+                            com.baterion.app.domain.Features260
+                                .applySmartAlarmToPrefs(it, target)
+                        }
+                    }
+                }
+            }
+            // Aviso si olvidas enchufarlo.
+            if (com.baterion.app.domain.Features260.shouldRemindPlugIn(
+                    enabled = prefs.forgetPlugOn,
+                    nowHour = hour260, nowMinute = min260,
+                    configHour = prefs.forgetPlugHour, configMinute = 0,
+                    level = snap.level, maxLevelPct = prefs.forgetPlugPct,
+                    pluggedIn = snap.pluggedIn,
+                    alreadyRemindedToday = forgetFiredDay == day260
+                )
+            ) {
+                alerts += AlertEvent(
+                    Features260Data.ID_PLUG_REMINDER,
+                    "¿Olvidaste enchufar el teléfono?",
+                    com.baterion.app.domain.Features260.plugReminderText(
+                        snap.level
+                    ),
+                    urgent = false
+                )
+                forgetFiredDay = day260
+            }
+            // Modo avión de noche (restaurar siempre si lo pusimos).
+            when (com.baterion.app.domain.Features260.airplaneNightAction(
+                enabled = prefs.airplaneNightOn,
+                nowMinute = hour260 * 60 + min260,
+                startMinute = prefs.airplaneStartHour * 60,
+                endMinute = prefs.airplaneEndHour * 60,
+                appliedByUs = airplaneApplied
+            )) {
+                com.baterion.app.domain.Features260.AirplaneNightAction.ACTIVAR -> {
+                    val r = Features260Data.setAirplaneMode(appContext, true)
+                    if (r.appliedByUs) {
+                        airplaneApplied = true
+                        airplanePrev = r.previousOn ?: false
+                    }
+                }
+                com.baterion.app.domain.Features260.AirplaneNightAction.RESTAURAR -> {
+                    Features260Data.restoreAirplaneMode(appContext, airplanePrev)
+                    airplaneApplied = false
+                }
+                else -> {}
+            }
+            // No molestar por batería baja.
+            when (com.baterion.app.domain.Features260.dndAction(
+                enabled = prefs.dndLowOn, level = snap.level,
+                thresholdPct = prefs.dndLowPct, appliedByUs = dndApplied,
+                currentlyOn = Features260Data.isDndOn(appContext) ?: false
+            )) {
+                com.baterion.app.domain.Features260.DndAction.ACTIVAR -> {
+                    val r = Features260Data.setDnd(appContext, true)
+                    if (r.appliedByUs) dndApplied = true
+                }
+                com.baterion.app.domain.Features260.DndAction.RESTAURAR -> {
+                    Features260Data.setDnd(appContext, false)
+                    dndApplied = false
+                }
+                else -> {}
+            }
+            // Qi: aviso de calor propio, una vez por carga (heatFired).
+            if (prefs.wirelessLimitOn && snap.pluggedIn) {
+                val wd = com.baterion.app.domain.Features260Extra.wirelessDecision(
+                    pluggedCode = BatterySignals260.pluggedCode(appContext),
+                    levelPct = snap.level, tempC = snap.tempC,
+                    enabled = true,
+                    configuredLimitPct = prefs.wirelessLimitPct,
+                    heatThresholdC = prefs.wirelessHeatAlertC,
+                    alreadyFired = heatFired
+                )
+                if (wd.heatAlert) {
+                    alerts += AlertEvent(
+                        ID_WIRELESS_HEAT, "Calor en carga inalámbrica",
+                        "Va a ${Calc.fmt1(snap.tempC)} °C en la base Qi. " +
+                            "Baterion no puede apagar la base: sepáralo un " +
+                            "rato si sigue subiendo.",
+                        urgent = false
+                    )
+                    heatFired = true
+                }
+            }
+            // Cargador inestable: muestras de esta sesión de carga.
+            if (snap.pluggedIn && prefs.unstableChargerOn) {
+                val sample = "$now:${snap.voltageV}:${snap.watts ?: 0.0}:${snap.level}"
+                unstableSamples = (unstableSamples.split(";")
+                    .filter { it.isNotBlank() } + sample)
+                    .takeLast(120).joinToString(";")
+                val parsed = unstableSamples.split(";").mapNotNull { part ->
+                    val f = part.split(":")
+                    if (f.size == 4) com.baterion.app.domain.Features260.PowerSample(
+                        f[0].toLongOrNull() ?: 0L, f[1].toDoubleOrNull(),
+                        f[2].toDoubleOrNull(), f[3].toIntOrNull()
+                    ) else null
+                }
+                val assess = com.baterion.app.domain.Features260
+                    .chargerStability(parsed)
+                if (assess.verdict ==
+                    com.baterion.app.domain.Features260.ChargerStability.INESTABLE &&
+                    now - unstableAlertedAt >= 7L * 24 * 3600_000L
+                ) {
+                    alerts += AlertEvent(
+                        ID_UNSTABLE, "Carga inestable (estimación)",
+                        assess.text, urgent = false
+                    )
+                    unstableAlertedAt = now
+                }
+            } else if (!snap.pluggedIn) {
+                unstableSamples = ""
+            }
+            // Señales de batería dañada: aviso honesto, semanal como mucho.
+            if (prefs.swollenAlertOn &&
+                now - swollenAlertedAt >= 7L * 24 * 3600_000L
+            ) {
+                val sig = com.baterion.app.domain.Features260Extra.batterySignals(
+                    healthCode = com.baterion.app.domain.Features260Extra
+                        .healthCodeFromLabel(snap.health),
+                    tempC = snap.tempC, voltageV = snap.voltageV,
+                    present = snap.present, levelPct = snap.level
+                )
+                if (sig.level ==
+                    com.baterion.app.domain.Features260Extra
+                        .BatteryWarningLevel.SERVICIO_TECNICO
+                ) {
+                    alerts += AlertEvent(
+                        ID_SWOLLEN, "Revisa tu batería en servicio técnico",
+                        sig.advice, urgent = false
+                    )
+                    swollenAlertedAt = now
+                }
+            }
+            // Historial de límites aplicados con su fuente.
+            runCatching {
+                val decision = effectiveLimitDecision(
+                    prefs, snap, s.copy(chargeMaxWatts = chargeMaxW), now
+                )
+                LimitHistory260.entryFromDecision(decision, now)?.let { e ->
+                    limitAppliedHistory = LimitHistory260.record(
+                        limitAppliedHistory, e.limitPct, e.source, now
+                    )
+                }
+            }
+        }
+
         prefsStore.updateSession {
             s.copy(
                 unplugTime = unplugTime, unplugLevel = unplugLevel,
@@ -918,7 +1107,15 @@ class Repository(context: Context) {
                 chargerDegradedAlertedAt = chargerDegAt,
                 dirtyPortAlertedAt = dirtyPortAt,
                 communityLastAt = communityAt,
-                versionHistory = versionHistory
+                versionHistory = versionHistory,
+                forgetPlugFiredDay = forgetFiredDay,
+                airplaneAppliedByUs = airplaneApplied,
+                airplanePrevOn = airplanePrev,
+                dndAppliedByUs = dndApplied,
+                unstableSamples = unstableSamples,
+                unstableAlertedAt = unstableAlertedAt,
+                limitAppliedHistory = limitAppliedHistory,
+                swollenAlertedAt = swollenAlertedAt
             )
         }
         return alerts
@@ -951,6 +1148,9 @@ class Repository(context: Context) {
         const val ID_DIRTY_PORT = 2015
         const val ID_NIGHT_DATA = 2016
         const val ID_CHARGE_START = 2017
+        const val ID_WIRELESS_HEAT = 2018
+        const val ID_UNSTABLE = 2019
+        const val ID_SWOLLEN = 2020
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.

@@ -171,6 +171,18 @@
                 android:resource="@xml/widget_drain_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.BaterionNightWidget"
+            android:exported="true"
+            android:label="Baterion noche">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_night_info" />
+        </receiver>
+
         <!-- Tiles en ajustes rápidos (2.3.0): límite y modo de paso. -->
         <service
             android:name=".service.ChargeLimitTile"

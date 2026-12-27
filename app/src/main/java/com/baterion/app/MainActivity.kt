@@ -72,6 +72,7 @@ import com.baterion.app.ui.screens.CargandoScreen
 import com.baterion.app.ui.screens.DrenajeScreen
 import com.baterion.app.ui.screens.ModsScreen
 import com.baterion.app.ui.screens.SaludScreen
+import com.baterion.app.ui.screens.TutorialScreen
 import com.baterion.app.ui.screens.UsoScreen
 import com.baterion.app.ui.theme.AmoledPalette
 import com.baterion.app.ui.theme.BaterionTheme
@@ -231,6 +232,15 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
         val p = LocalPalette.current
         var tab by rememberSaveable { mutableIntStateOf(0) }
         var showMods by rememberSaveable { mutableStateOf(false) }
+        var showTutorial by rememberSaveable { mutableStateOf(false) }
+        var tutorialAutoShown by rememberSaveable { mutableStateOf(false) }
+        // Tutorial 2.6.0: primera vez y una vez tras actualizar, saltable.
+        LaunchedEffect(state.prefs.tutorialSeenVersion) {
+            if (!tutorialAutoShown && state.prefs.tutorialSeenVersion < 800) {
+                tutorialAutoShown = true
+                showTutorial = true
+            }
+        }
         var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }
         // Desde la notificación de actualización: mostrar el aviso sí o sí.
         LaunchedEffect(openUpdateSignal) {
@@ -359,10 +369,25 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                         else -> if (showMods) {
                             ModsScreen(state, vm, onBack = { showMods = false })
                         } else {
-                            AjustesScreen(state, vm, onOpenMods = { showMods = true })
+                            AjustesScreen(
+                                state, vm,
+                                onOpenMods = { showMods = true },
+                                onOpenTutorial = { showTutorial = true }
+                            )
                         }
                     }
                   }
+                }
+            }
+            if (showTutorial) {
+                Box(
+                    Modifier.fillMaxSize().background(p.background)
+                        .statusBarsPadding().navigationBarsPadding()
+                ) {
+                    TutorialScreen(onClose = {
+                        showTutorial = false
+                        vm.markTutorialSeen()
+                    })
                 }
             }
             // Aviso de actualización dentro de la app, sobre el menú.

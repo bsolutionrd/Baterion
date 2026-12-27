@@ -153,7 +153,8 @@ data class UiState(
     val modsAnimState: AnimationScalesState? = null,
     val modsExtraBrightness: ExtraBrightnessState? = null,
     val modsRadioState: Profiles250.RadioState? = null,
-    val modsApplied: Mods250Logic.AppliedMods? = null
+    val modsApplied: Mods250Logic.AppliedMods? = null,
+    val limitAppliedHistory: String = ""
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -714,6 +715,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 heatPaused = s.heatPaused,
                 fullByDecision = fullBy,
                 tempByDay = s.tempByDay,
+                limitAppliedHistory = s.limitAppliedHistory,
                 netStats = s.netStats,
                 versionHistory = s.versionHistory,
                 lastUpdateCheckAt = s.lastUpdateCheckAt,
@@ -763,6 +765,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setTheme(mode: ThemeMode) = editPrefs { it.copy(themeMode = mode) }
+    // ---- 2.6.0 ----
+    fun markTutorialSeen() = editPrefs { it.copy(tutorialSeenVersion = 800) }
+    fun applyPreset260(preset: com.baterion.app.domain.Features260.ChargePreset) {
+        editPrefs { com.baterion.app.domain.Features260.applyPreset(it, preset) }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(300)
+            runCatching { repo.ensureChargeLimit() }
+        }
+    }
+    fun setSmartAlarm(on: Boolean) = editPrefs { it.copy(smartAlarmOn = on) }
+    fun setForgetPlug(on: Boolean, hour: Int, pct: Int) = editPrefs {
+        it.copy(forgetPlugOn = on, forgetPlugHour = hour.coerceIn(0, 23),
+            forgetPlugPct = pct.coerceIn(5, 95))
+    }
+    fun setAirplaneNight(on: Boolean, start: Int, end: Int) = editPrefs {
+        it.copy(airplaneNightOn = on, airplaneStartHour = start.coerceIn(0, 23),
+            airplaneEndHour = end.coerceIn(0, 23))
+    }
+    fun setDndLow(on: Boolean, pct: Int) = editPrefs {
+        it.copy(dndLowOn = on, dndLowPct = pct.coerceIn(5, 50))
+    }
+    fun setUnstableCharger(on: Boolean) = editPrefs { it.copy(unstableChargerOn = on) }
+    fun setSwollenAlert(on: Boolean) = editPrefs { it.copy(swollenAlertOn = on) }
+    fun setPocketPro(on: Boolean) = editPrefs { it.copy(pocketProOn = on) }
+    fun setWirelessLimit(on: Boolean, pct: Int, heatC: Int) = editPrefs {
+        it.copy(wirelessLimitOn = on, wirelessLimitPct = pct.coerceIn(40, 100),
+            wirelessHeatAlertC = heatC.coerceIn(35, 50))
+    }
+    fun applyAppSaving(pkg: String, label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val plan = com.baterion.app.domain.Features260Extra.appSavingPlan(
+                pkg, label
+            )
+            val result = com.baterion.app.data.AppSaving260.apply(
+                getApplication(), pkg, plan.effectiveBucket
+            )
+            _state.update { it.copy(modsMessage = result.message) }
+        }
+    }
+    fun setNotifFields(level: Boolean, limit: Boolean, hz: Boolean, temp: Boolean) =
+        editPrefs {
+            it.copy(notifShowLevel = level, notifShowLimit = limit,
+                notifShowHz = hz, notifShowTemp = temp)
+        }
     fun setCapacity(mah: Int) = editPrefs { it.copy(capacityMah = mah.coerceIn(500, 20000)) }
     fun setSettingsPercent(pct: Int?) = editPrefs { it.copy(settingsPercent = pct) }
     fun setLanguage(lang: String) = editPrefs { it.copy(language = lang) }

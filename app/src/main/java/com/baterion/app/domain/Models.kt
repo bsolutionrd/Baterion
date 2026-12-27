@@ -185,7 +185,30 @@ data class Prefs(
     val backupIntervalHours: Int = 24,
     val backupUri: String = "",
     // Estadísticas anónimas: reutiliza communityOn como opt-in.
-    val statsIntervalDays: Int = 7
+    val statsIntervalDays: Int = 7,
+    // ---- 2.6.0 ----
+    /** Tutorial ya visto en esta versión (800): primera vez o tras actualizar. */
+    val tutorialSeenVersion: Int = 0,
+    val smartAlarmOn: Boolean = false,
+    val forgetPlugOn: Boolean = false,
+    val forgetPlugHour: Int = 22,
+    val forgetPlugPct: Int = 40,
+    val airplaneNightOn: Boolean = false,
+    val airplaneStartHour: Int = 23,
+    val airplaneEndHour: Int = 6,
+    val dndLowOn: Boolean = false,
+    val dndLowPct: Int = 20,
+    val unstableChargerOn: Boolean = true,
+    // 2.6.0 extra (11-20)
+    val swollenAlertOn: Boolean = true,
+    val pocketProOn: Boolean = false,
+    val wirelessLimitOn: Boolean = false,
+    val wirelessLimitPct: Int = 80,
+    val wirelessHeatAlertC: Int = 40,
+    val notifShowLevel: Boolean = true,
+    val notifShowLimit: Boolean = true,
+    val notifShowHz: Boolean = false,
+    val notifShowTemp: Boolean = false
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

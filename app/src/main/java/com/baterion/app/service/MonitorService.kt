@@ -127,8 +127,8 @@ class MonitorService : Service() {
                 while (isActive) {
                     try {
                         val prefs = repo.prefsStore.prefs.first()
-                        pocketEnabled = prefs.pocketModeOn
-                        syncPocketSensor(prefs.pocketModeOn)
+                        pocketEnabled = prefs.pocketModeOn || prefs.pocketProOn
+                        syncPocketSensor(prefs.pocketModeOn || prefs.pocketProOn)
                         if (!prefs.monitorOn) {
                             stopSelf()
                             break
@@ -154,7 +154,28 @@ class MonitorService : Service() {
                         } else ""
                         val netSuffix = Mods250.netSpeedText(this@MonitorService, prefs)
                             ?.let { " · $it" } ?: ""
-                        val text = baseText + hzSuffix + netSuffix
+                        // 2.6.0 notificación persistente configurable.
+                        val effLimit = runCatching {
+                            repo.effectiveLimit(prefs, snap, s)
+                        }.getOrNull()
+                        val cfgSuffix = buildString {
+                            if (prefs.notifShowLimit) {
+                                append(
+                                    effLimit?.let { " · Límite $it%" }
+                                        ?: " · Sin límite"
+                                )
+                            }
+                            if (prefs.notifShowTemp) {
+                                append(" · ${Calc.fmt1(snap.tempC)} °C")
+                            }
+                            if (prefs.notifShowHz && hzSuffix.isEmpty()) {
+                                HzControl.monitor(this@MonitorService)
+                                    .currentHz?.let {
+                                        append(" · ${kotlin.math.round(it)} Hz")
+                                    }
+                            }
+                        }
+                        val text = baseText + hzSuffix + netSuffix + cfgSuffix
                         val nm = getSystemService(NotificationManager::class.java)
                         nm.notify(NOTIF_ID, notification(title, text, prefs.hideNotification))
                     } catch (e: Exception) {

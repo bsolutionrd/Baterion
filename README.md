@@ -186,6 +186,15 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.6.0**: tutorial completo por temas (primera vez, tras actualizar y
+  guardado en Ajustes) y 20 funciones: presets de un toque, despertador
+  inteligente, aviso de olvido, modo avión nocturno, no molestar por
+  batería, carga por Wi-Fi, comparación con ayer, cargador inestable,
+  temperatura al cargar, widget grande de la noche, tendencia de salud
+  al 80%, señales de batería dañada, bolsillo mejorado, Qi propio,
+  estadísticas por cargador, ahorro por app, notificación configurable,
+  historial de límites por noche, autonomía antes/después y accesos
+  bloqueo/AOD.
 - **2.5.0**: pantalla Mods completa (ver Ajustes): Hz, doze, horarios
   múltiples de límite, perfiles, radios, ultra ahorro, extras,
   respaldo automático local y estadísticas anónimas opt-in, con

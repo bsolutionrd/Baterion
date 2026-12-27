@@ -84,7 +84,16 @@ data class SessionState(
     val chargerDegradedAlertedAt: Long = 0L,
     val dirtyPortAlertedAt: Long = 0L,
     val communityLastAt: Long = 0L,
-    val versionHistory: String = ""
+    val versionHistory: String = "",
+    // ---- 2.6.0 ----
+    val forgetPlugFiredDay: Long = 0L,
+    val airplaneAppliedByUs: Boolean = false,
+    val airplanePrevOn: Boolean = false,
+    val dndAppliedByUs: Boolean = false,
+    val unstableSamples: String = "",
+    val unstableAlertedAt: Long = 0L,
+    val limitAppliedHistory: String = "",
+    val swollenAlertedAt: Long = 0L
 )
 
 class PrefsStore(private val context: Context) {
@@ -214,7 +223,27 @@ class PrefsStore(private val context: Context) {
             backupOn = p[K_BACKUP_ON] ?: false,
             backupIntervalHours = (p[K_BACKUP_HOURS] ?: 24).coerceIn(1, 24 * 30),
             backupUri = p[K_BACKUP_URI] ?: "",
-            statsIntervalDays = (p[K_STATS_DAYS] ?: 7).coerceIn(1, 90)
+            statsIntervalDays = (p[K_STATS_DAYS] ?: 7).coerceIn(1, 90),
+            tutorialSeenVersion = p[K_TUTORIAL_SEEN] ?: 0,
+            smartAlarmOn = p[K_SMART_ALARM] ?: false,
+            forgetPlugOn = p[K_FORGET_PLUG] ?: false,
+            forgetPlugHour = (p[K_FORGET_HOUR] ?: 22).coerceIn(0, 23),
+            forgetPlugPct = (p[K_FORGET_PCT] ?: 40).coerceIn(5, 95),
+            airplaneNightOn = p[K_AIRPLANE_ON] ?: false,
+            airplaneStartHour = (p[K_AIRPLANE_START] ?: 23).coerceIn(0, 23),
+            airplaneEndHour = (p[K_AIRPLANE_END] ?: 6).coerceIn(0, 23),
+            dndLowOn = p[K_DND_LOW] ?: false,
+            dndLowPct = (p[K_DND_PCT] ?: 20).coerceIn(5, 50),
+            unstableChargerOn = p[K_UNSTABLE] ?: true,
+            swollenAlertOn = p[K_SWOLLEN] ?: true,
+            pocketProOn = p[K_POCKET_PRO] ?: false,
+            wirelessLimitOn = p[K_WIRELESS_ON] ?: false,
+            wirelessLimitPct = (p[K_WIRELESS_PCT] ?: 80).coerceIn(40, 100),
+            wirelessHeatAlertC = (p[K_WIRELESS_HEAT] ?: 40).coerceIn(35, 50),
+            notifShowLevel = p[K_NOTIF_LEVEL] ?: true,
+            notifShowLimit = p[K_NOTIF_LIMIT] ?: true,
+            notifShowHz = p[K_NOTIF_HZ] ?: false,
+            notifShowTemp = p[K_NOTIF_TEMP] ?: false
         )
 
     suspend fun update(transform: (Prefs) -> Prefs) {
@@ -342,6 +371,26 @@ class PrefsStore(private val context: Context) {
             p[K_BACKUP_HOURS] = n.backupIntervalHours.coerceIn(1, 24 * 30)
             p[K_BACKUP_URI] = n.backupUri
             p[K_STATS_DAYS] = n.statsIntervalDays.coerceIn(1, 90)
+            p[K_TUTORIAL_SEEN] = n.tutorialSeenVersion
+            p[K_SMART_ALARM] = n.smartAlarmOn
+            p[K_FORGET_PLUG] = n.forgetPlugOn
+            p[K_FORGET_HOUR] = n.forgetPlugHour.coerceIn(0, 23)
+            p[K_FORGET_PCT] = n.forgetPlugPct.coerceIn(5, 95)
+            p[K_AIRPLANE_ON] = n.airplaneNightOn
+            p[K_AIRPLANE_START] = n.airplaneStartHour.coerceIn(0, 23)
+            p[K_AIRPLANE_END] = n.airplaneEndHour.coerceIn(0, 23)
+            p[K_DND_LOW] = n.dndLowOn
+            p[K_DND_PCT] = n.dndLowPct.coerceIn(5, 50)
+            p[K_UNSTABLE] = n.unstableChargerOn
+            p[K_SWOLLEN] = n.swollenAlertOn
+            p[K_POCKET_PRO] = n.pocketProOn
+            p[K_WIRELESS_ON] = n.wirelessLimitOn
+            p[K_WIRELESS_PCT] = n.wirelessLimitPct.coerceIn(40, 100)
+            p[K_WIRELESS_HEAT] = n.wirelessHeatAlertC.coerceIn(35, 50)
+            p[K_NOTIF_LEVEL] = n.notifShowLevel
+            p[K_NOTIF_LIMIT] = n.notifShowLimit
+            p[K_NOTIF_HZ] = n.notifShowHz
+            p[K_NOTIF_TEMP] = n.notifShowTemp
         }
     }
 
@@ -402,6 +451,14 @@ class PrefsStore(private val context: Context) {
             p[S_DIRTY_PORT_AT] = n.dirtyPortAlertedAt
             p[S_COMMUNITY_AT] = n.communityLastAt
             p[S_VERSION_HISTORY] = n.versionHistory
+            p[S_FORGET_FIRED_DAY] = n.forgetPlugFiredDay
+            p[S_AIRPLANE_APPLIED] = n.airplaneAppliedByUs
+            p[S_AIRPLANE_PREV] = n.airplanePrevOn
+            p[S_DND_APPLIED] = n.dndAppliedByUs
+            p[S_UNSTABLE_SAMPLES] = n.unstableSamples
+            p[S_UNSTABLE_ALERTED] = n.unstableAlertedAt
+            p[S_LIMIT_APPLIED_HISTORY] = n.limitAppliedHistory
+            p[S_SWOLLEN_ALERTED] = n.swollenAlertedAt
         }
     }
 
@@ -457,7 +514,15 @@ class PrefsStore(private val context: Context) {
         chargerDegradedAlertedAt = p[S_CHARGER_DEG_AT] ?: 0L,
         dirtyPortAlertedAt = p[S_DIRTY_PORT_AT] ?: 0L,
         communityLastAt = p[S_COMMUNITY_AT] ?: 0L,
-        versionHistory = p[S_VERSION_HISTORY] ?: ""
+        versionHistory = p[S_VERSION_HISTORY] ?: "",
+        forgetPlugFiredDay = p[S_FORGET_FIRED_DAY] ?: 0L,
+        airplaneAppliedByUs = p[S_AIRPLANE_APPLIED] ?: false,
+        airplanePrevOn = p[S_AIRPLANE_PREV] ?: false,
+        dndAppliedByUs = p[S_DND_APPLIED] ?: false,
+        unstableSamples = p[S_UNSTABLE_SAMPLES] ?: "",
+        unstableAlertedAt = p[S_UNSTABLE_ALERTED] ?: 0L,
+        limitAppliedHistory = p[S_LIMIT_APPLIED_HISTORY] ?: "",
+        swollenAlertedAt = p[S_SWOLLEN_ALERTED] ?: 0L
     )
 
     private companion object {
@@ -583,6 +648,26 @@ class PrefsStore(private val context: Context) {
         val K_BACKUP_HOURS = intPreferencesKey("backup_interval_hours")
         val K_BACKUP_URI = stringPreferencesKey("backup_uri")
         val K_STATS_DAYS = intPreferencesKey("stats_interval_days")
+        val K_TUTORIAL_SEEN = intPreferencesKey("tutorial_seen_version")
+        val K_SMART_ALARM = booleanPreferencesKey("smart_alarm_on")
+        val K_FORGET_PLUG = booleanPreferencesKey("forget_plug_on")
+        val K_FORGET_HOUR = intPreferencesKey("forget_plug_hour")
+        val K_FORGET_PCT = intPreferencesKey("forget_plug_pct")
+        val K_AIRPLANE_ON = booleanPreferencesKey("airplane_night_on")
+        val K_AIRPLANE_START = intPreferencesKey("airplane_start_hour")
+        val K_AIRPLANE_END = intPreferencesKey("airplane_end_hour")
+        val K_DND_LOW = booleanPreferencesKey("dnd_low_on")
+        val K_DND_PCT = intPreferencesKey("dnd_low_pct")
+        val K_UNSTABLE = booleanPreferencesKey("unstable_charger_on")
+        val K_SWOLLEN = booleanPreferencesKey("swollen_alert_on")
+        val K_POCKET_PRO = booleanPreferencesKey("pocket_pro_on")
+        val K_WIRELESS_ON = booleanPreferencesKey("wireless_limit_on")
+        val K_WIRELESS_PCT = intPreferencesKey("wireless_limit_pct")
+        val K_WIRELESS_HEAT = intPreferencesKey("wireless_heat_alert_c")
+        val K_NOTIF_LEVEL = booleanPreferencesKey("notif_show_level")
+        val K_NOTIF_LIMIT = booleanPreferencesKey("notif_show_limit")
+        val K_NOTIF_HZ = booleanPreferencesKey("notif_show_hz")
+        val K_NOTIF_TEMP = booleanPreferencesKey("notif_show_temp")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
@@ -636,5 +721,13 @@ class PrefsStore(private val context: Context) {
         val S_DIRTY_PORT_AT = longPreferencesKey("s_dirty_port_alerted_at")
         val S_COMMUNITY_AT = longPreferencesKey("s_community_last_at")
         val S_VERSION_HISTORY = stringPreferencesKey("s_version_history")
+        val S_FORGET_FIRED_DAY = longPreferencesKey("s_forget_fired_day")
+        val S_AIRPLANE_APPLIED = booleanPreferencesKey("s_airplane_applied")
+        val S_AIRPLANE_PREV = booleanPreferencesKey("s_airplane_prev")
+        val S_DND_APPLIED = booleanPreferencesKey("s_dnd_applied")
+        val S_UNSTABLE_SAMPLES = stringPreferencesKey("s_unstable_samples")
+        val S_UNSTABLE_ALERTED = longPreferencesKey("s_unstable_alerted_at")
+        val S_LIMIT_APPLIED_HISTORY = stringPreferencesKey("s_limit_applied_history")
+        val S_SWOLLEN_ALERTED = longPreferencesKey("s_swollen_alerted_at")
     }
 }

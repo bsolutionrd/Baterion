@@ -90,7 +90,15 @@ class WakelockUserService() : IWakelockService.Stub() {
             // 2.5.0 Radios (bloque D, RadioControl.REQUIRED_WHITELIST_REGEXES).
             Regex("^svc (data|wifi|bluetooth|nfc) (enable|disable)$"),
             Regex("^cmd phone set-allowed-network-types-for-users -s [0-9] [0-9]{1,7}$"),
-            Regex("^cmd phone get-allowed-network-types-for-users -s [0-9]$")
+            Regex("^cmd phone get-allowed-network-types-for-users -s [0-9]$"),
+            // 2.6.0 Modo avión nocturno: comando exacto, sin texto libre.
+            Regex("^cmd connectivity airplane-mode (enable|disable)$"),
+            Regex("^settings put global airplane_mode_on [01]$"),
+            Regex("^settings get global airplane_mode_on$"),
+            Regex("^am broadcast -a android\\.intent\\.action\\.AIRPLANE_MODE --ez state (true|false)$"),
+            // 2.6.0 Ahorro por app: cubo de reposo exacto por paquete validado.
+            Regex("^am set-standby-bucket [a-zA-Z0-9_.]+ (active|working_set|frequent|rare|restricted)$"),
+            Regex("^am get-standby-bucket [a-zA-Z0-9_.]+$")
         )
         if (allowed.none { it.matches(cmd) }) return "ERROR:no permitido"
         return try {
