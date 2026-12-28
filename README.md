@@ -107,7 +107,7 @@ teléfono:
 ### Ajustes
 
 - **Buscador (2.6.4)** arriba de Ajustes: escribe sin acentos
-  («limite», «hz», «barra», «respaldo»…) y toca un resultado para ir
+  («limite», «hz», «iconos», «respaldo»…) y toca un resultado para ir
   directo a esa tarjeta de Ajustes, a Mods, al tutorial o a la
   pestaña donde vive la función.
 - Temas: blanco, gris oscuro frío, negro AMOLED neutro y Liquid Glass
@@ -190,42 +190,19 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
-- **2.6.5**: fuera el icono propio sobre la barra de 2.6.4 (sin
-  servicio ni permiso de mostrar sobre otras apps; al actualizar
-  desaparece y su preferencia se limpia). En Samsung moderno
-  (One UI 8.5/9) Baterion solo cambia el fondo de la píldora:
-  «Icono+número» lo pone y «Solo número» lo quita, restaurando la
-  píldora si una versión anterior la había ocultado. «Solo icono»
-  se dice claro que no se puede y «Ninguno» guía a Good Lock →
-  QuickStar → Visibility of Indicator Icons → Battery icon OFF
-  (con botón para abrir QuickStar si está instalado); ninguna de
-  las dos se guarda como aplicada. Otras marcas y Samsung
-  anterior, igual que siempre.
-- **2.6.4**: «Batería en la barra» en Samsung moderno (One UI
-  8.5/9, Android 16/17) intenta las cuatro opciones de verdad:
-  «Icono+número» deja la píldora con fondo, «Solo número» la deja
-  sin fondo, «Ninguno» oculta la píldora entera con
-  `icon_blacklist` (si Samsung lo ignora, la app guía a QuickStar)
-  y «Solo icono» la oculta y pone un icono propio de Baterion sin
-  número en la esquina de la barra, con el nivel real y rayo al
-  cargar (permiso de mostrar sobre otras apps; no es el icono
-  nativo de Samsung y si la píldora sigue visible se verían los
-  dos, dicho claro en la app). Restaurar el original y apagar el
-  maestro de Mods apagan también el icono propio. Además, buscador
-  arriba de Ajustes: filtra las funciones de la app por texto sin
-  acentos y palabras clave, y cada resultado lleva a su tarjeta,
-  a Mods, al tutorial o a su pestaña.
-- **2.6.3**: el tutorial solo sale en la primera instalación (nunca
-  al actualizar; quien ya tenía la app se marca visto y lo tiene en
-  Ajustes) y «Batería en la barra» dice claro que en Samsung One UI
-  8.5/9 el número siempre se ve: «Solo icono»/«Ninguno» no se fingen.
-- **2.6.2**: correcciones S25+: sin hueco enorme en Extras (fila
-  etiqueta/valor con peso) y «Batería en la barra» responde en su
-  tarjeta, escribe directo + shell, no deshace lo confirmado y en
-  Samsung prueba también la clave de Android.
-- **2.6.1**: «Batería en la barra» en Mods (icono+número, solo número,
-  solo icono o ninguno) multi-marca vía Shizuku, con original guardado
-  y restauración; la marca puede ignorar la clave y la app lo dice.
+- **2.6.6**: fuera «Batería en la barra» (no funcionaba en Samsung
+  moderno; al actualizar se restaura el original guardado si una
+  versión anterior cambió claves). Diez funciones nuevas en Ajustes:
+  ocultar iconos del sistema de la barra (alarma, NFC, Bluetooth…,
+  vía Shizuku con original/restaurar; la marca puede ignorar alguno),
+  No molestar al cargar de noche con horario y restauración al
+  desconectar, alerta de apps que despiertan mucho (wakelocks reales
+  o estimación etiquetada), historial de carga por día con gráfica,
+  aviso de cargador lento contra tu mejor carga, widget salud+límite
+  (pantalla de inicio; Android no permite widgets de bloqueo en la
+  mayoría), copia automática SAF verificada leyéndola de vuelta,
+  prueba guiada de drenaje antes/después, aviso si la salud baja
+  rápido en un mes y modo viaje de un toque reversible.
 - **2.6.0**: tutorial completo por temas (primera instalación y
   guardado en Ajustes) y 20 funciones: presets de un toque, despertador
   inteligente, aviso de olvido, modo avión nocturno, no molestar por
