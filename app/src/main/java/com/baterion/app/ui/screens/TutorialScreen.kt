@@ -665,9 +665,7 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Si algo no se puede leer o cambiar, Baterion no lo apaga " +
                         "a ciegas: te lo dice y sigue."
                 )
-            )
-n OFF."
-            )            ,
+            ),
             TutorialSection(
                 heading = "Novedades 2.6.6 en Ajustes",
                 steps = listOf(
