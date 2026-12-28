@@ -93,7 +93,15 @@ data class SessionState(
     val unstableSamples: String = "",
     val unstableAlertedAt: Long = 0L,
     val limitAppliedHistory: String = "",
-    val swollenAlertedAt: Long = 0L
+    val swollenAlertedAt: Long = 0L,
+    // ---- 2.6.6 ----
+    val dndNightSession: String = "",
+    val wakeAlertHistory: String = "",
+    val wakeLastCheckAt: Long = 0L,
+    val slowChargeAlertedSessionStart: Long = 0L,
+    val slowChargeAlertedAt: Long = 0L,
+    val backupHistory266: String = "",
+    val backupLastAlertAt: Long = 0L
 )
 
 class PrefsStore(private val context: Context) {
@@ -244,7 +252,20 @@ class PrefsStore(private val context: Context) {
             notifShowLimit = p[K_NOTIF_LIMIT] ?: true,
             notifShowHz = p[K_NOTIF_HZ] ?: false,
             notifShowTemp = p[K_NOTIF_TEMP] ?: false,
-            statusBarBatteryOption = p[K_STATUS_BAR_BATTERY] ?: ""
+            statusBarBatteryOption = p[K_STATUS_BAR_BATTERY] ?: "",
+            statusBarIconsHidden = p[K_ICONS266] ?: "",
+            dndNightOn = p[K_DND_NIGHT_ON] ?: false,
+            dndNightStartMinute = (p[K_DND_NIGHT_START] ?: 1320).coerceIn(0, 1439),
+            dndNightEndMinute = (p[K_DND_NIGHT_END] ?: 420).coerceIn(0, 1439),
+            wakeAlertOn = p[K_WAKE_ALERT] ?: true,
+            slowChargeAlertOn = p[K_SLOW_CHARGE_ALERT] ?: true,
+            slowChargeThresholdW = (p[K_SLOW_CHARGE_W] ?: 10).coerceIn(3, 60),
+            healthDropAlertOn = p[K_HEALTH_DROP_ALERT] ?: true,
+            guidedDrainState = p[K_GUIDED_DRAIN] ?: "",
+            drainBeforeMeasurement = p[K_DRAIN_BEFORE_MEAS] ?: "",
+            drainAfterMeasurement = p[K_DRAIN_AFTER_MEAS] ?: "",
+            travel266State = p[K_TRAVEL266] ?: "",
+            travel266LimitPct = (p[K_TRAVEL266_LIMIT] ?: 100).coerceIn(40, 100)
         )
 
     suspend fun update(transform: (Prefs) -> Prefs) {
@@ -393,6 +414,19 @@ class PrefsStore(private val context: Context) {
             p[K_NOTIF_HZ] = n.notifShowHz
             p[K_NOTIF_TEMP] = n.notifShowTemp
             p[K_STATUS_BAR_BATTERY] = n.statusBarBatteryOption
+            p[K_ICONS266] = n.statusBarIconsHidden
+            p[K_DND_NIGHT_ON] = n.dndNightOn
+            p[K_DND_NIGHT_START] = n.dndNightStartMinute.coerceIn(0, 1439)
+            p[K_DND_NIGHT_END] = n.dndNightEndMinute.coerceIn(0, 1439)
+            p[K_WAKE_ALERT] = n.wakeAlertOn
+            p[K_SLOW_CHARGE_ALERT] = n.slowChargeAlertOn
+            p[K_SLOW_CHARGE_W] = n.slowChargeThresholdW.coerceIn(3, 60)
+            p[K_HEALTH_DROP_ALERT] = n.healthDropAlertOn
+            p[K_GUIDED_DRAIN] = n.guidedDrainState
+            p[K_DRAIN_BEFORE_MEAS] = n.drainBeforeMeasurement
+            p[K_DRAIN_AFTER_MEAS] = n.drainAfterMeasurement
+            p[K_TRAVEL266] = n.travel266State
+            p[K_TRAVEL266_LIMIT] = n.travel266LimitPct.coerceIn(40, 100)
         }
     }
 
@@ -461,6 +495,13 @@ class PrefsStore(private val context: Context) {
             p[S_UNSTABLE_ALERTED] = n.unstableAlertedAt
             p[S_LIMIT_APPLIED_HISTORY] = n.limitAppliedHistory
             p[S_SWOLLEN_ALERTED] = n.swollenAlertedAt
+            p[S_DND_NIGHT_SESSION] = n.dndNightSession
+            p[S_WAKE_HISTORY] = n.wakeAlertHistory
+            p[S_WAKE_LAST] = n.wakeLastCheckAt
+            p[S_SLOW_SESSION] = n.slowChargeAlertedSessionStart
+            p[S_SLOW_AT] = n.slowChargeAlertedAt
+            p[S_BACKUP_HISTORY266] = n.backupHistory266
+            p[S_BACKUP_ALERT_AT] = n.backupLastAlertAt
         }
     }
 
@@ -524,7 +565,14 @@ class PrefsStore(private val context: Context) {
         unstableSamples = p[S_UNSTABLE_SAMPLES] ?: "",
         unstableAlertedAt = p[S_UNSTABLE_ALERTED] ?: 0L,
         limitAppliedHistory = p[S_LIMIT_APPLIED_HISTORY] ?: "",
-        swollenAlertedAt = p[S_SWOLLEN_ALERTED] ?: 0L
+        swollenAlertedAt = p[S_SWOLLEN_ALERTED] ?: 0L,
+        dndNightSession = p[S_DND_NIGHT_SESSION] ?: "",
+        wakeAlertHistory = p[S_WAKE_HISTORY] ?: "",
+        wakeLastCheckAt = p[S_WAKE_LAST] ?: 0L,
+        slowChargeAlertedSessionStart = p[S_SLOW_SESSION] ?: 0L,
+        slowChargeAlertedAt = p[S_SLOW_AT] ?: 0L,
+        backupHistory266 = p[S_BACKUP_HISTORY266] ?: "",
+        backupLastAlertAt = p[S_BACKUP_ALERT_AT] ?: 0L
     )
 
     private companion object {
@@ -671,6 +719,19 @@ class PrefsStore(private val context: Context) {
         val K_NOTIF_HZ = booleanPreferencesKey("notif_show_hz")
         val K_NOTIF_TEMP = booleanPreferencesKey("notif_show_temp")
         val K_STATUS_BAR_BATTERY = stringPreferencesKey("status_bar_battery_option")
+        val K_ICONS266 = stringPreferencesKey("status_bar_icons_hidden266")
+        val K_DND_NIGHT_ON = booleanPreferencesKey("dnd_night_on266")
+        val K_DND_NIGHT_START = intPreferencesKey("dnd_night_start266")
+        val K_DND_NIGHT_END = intPreferencesKey("dnd_night_end266")
+        val K_WAKE_ALERT = booleanPreferencesKey("wake_alert_on266")
+        val K_SLOW_CHARGE_ALERT = booleanPreferencesKey("slow_charge_alert_on266")
+        val K_SLOW_CHARGE_W = intPreferencesKey("slow_charge_threshold_w266")
+        val K_HEALTH_DROP_ALERT = booleanPreferencesKey("health_drop_alert_on266")
+        val K_GUIDED_DRAIN = stringPreferencesKey("guided_drain_state266")
+        val K_DRAIN_BEFORE_MEAS = stringPreferencesKey("drain_before_measurement266")
+        val K_DRAIN_AFTER_MEAS = stringPreferencesKey("drain_after_measurement266")
+        val K_TRAVEL266 = stringPreferencesKey("travel266_state")
+        val K_TRAVEL266_LIMIT = intPreferencesKey("travel266_limit_pct")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
@@ -732,5 +793,12 @@ class PrefsStore(private val context: Context) {
         val S_UNSTABLE_ALERTED = longPreferencesKey("s_unstable_alerted_at")
         val S_LIMIT_APPLIED_HISTORY = stringPreferencesKey("s_limit_applied_history")
         val S_SWOLLEN_ALERTED = longPreferencesKey("s_swollen_alerted_at")
+        val S_DND_NIGHT_SESSION = stringPreferencesKey("s_dnd_night_session266")
+        val S_WAKE_HISTORY = stringPreferencesKey("s_wake_alert_history266")
+        val S_WAKE_LAST = longPreferencesKey("s_wake_last_check266")
+        val S_SLOW_SESSION = longPreferencesKey("s_slow_charge_session266")
+        val S_SLOW_AT = longPreferencesKey("s_slow_charge_alerted266")
+        val S_BACKUP_HISTORY266 = stringPreferencesKey("s_backup_history266")
+        val S_BACKUP_ALERT_AT = longPreferencesKey("s_backup_last_alert266")
     }
 }
