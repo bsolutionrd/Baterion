@@ -207,7 +207,7 @@ object WakelockReader {
         suspendCancellableCoroutine { cont ->
             val args = Shizuku.UserServiceArgs(
                 ComponentName(context.packageName, WakelockUserService::class.java.name)
-            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(4)
+            ).daemon(false).processNameSuffix("wakelocks").debuggable(false).version(5)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val out = try {
@@ -251,7 +251,7 @@ object WakelockReader {
                 .daemon(false)
                 .processNameSuffix("wakelocks")
                 .debuggable(false)
-                .version(4)
+                .version(5)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                     val dump = try {

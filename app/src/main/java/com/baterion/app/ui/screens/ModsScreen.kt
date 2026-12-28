@@ -1021,17 +1021,25 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 )
                 InfoRow("Vía para tu marca", bar.brand.label)
                 InfoRow(
-                    "Número en el sistema",
-                    bar.percentValues.entries.joinToString(", ") {
-                        "${it.key} = ${it.value ?: "sin clave"}"
+                    "Número ahora",
+                    when {
+                        bar.percentValues.values.any { it == "1" } ->
+                            "Activado"
+                        bar.percentValues.values.any { it != null } ->
+                            "Desactivado"
+                        else -> "Sin dato"
                     }
                 )
                 InfoRow(
-                    "Icono en el sistema",
-                    if (bar.iconHidden) {
-                        "Oculto (battery en icon_blacklist)"
+                    "Icono ahora",
+                    if (bar.iconHidden) "Oculto" else "Visible"
+                )
+                InfoRow(
+                    "Shizuku",
+                    if (bar.shizukuReady) {
+                        "Activo y autorizado"
                     } else {
-                        "Visible (sin battery en icon_blacklist)"
+                        "No listo"
                     }
                 )
                 InfoRow(
@@ -1076,11 +1084,14 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
             NoteText(
-                "Al tocar una opción se guarda primero el valor " +
+                "Al tocar una opción se guarda primero tu ajuste " +
                     "original (solo la primera vez) y luego se " +
-                    "escribe. Los demás iconos ocultos de tu barra " +
-                    "se preservan tal como están."
+                    "aplica. El resultado te sale aquí mismo."
             )
+            state.modsStatusBarMessage?.let { msg ->
+                Spacer(Modifier.height(8.dp))
+                BCard { NoteText(msg) }
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SecondaryButton("Restaurar original") {

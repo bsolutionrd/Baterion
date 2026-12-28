@@ -186,6 +186,10 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.6.2**: correcciones S25+: sin hueco enorme en Extras (fila
+  etiqueta/valor con peso) y «Batería en la barra» responde en su
+  tarjeta, escribe directo + shell, no deshace lo confirmado y en
+  Samsung prueba también la clave de Android.
 - **2.6.1**: «Batería en la barra» en Mods (icono+número, solo número,
   solo icono o ninguno) multi-marca vía Shizuku, con original guardado
   y restauración; la marca puede ignorar la clave y la app lo dice.

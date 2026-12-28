@@ -7,6 +7,7 @@ import com.baterion.app.domain.Extras250Logic
 import com.baterion.app.domain.OriginalValue
 import com.baterion.app.domain.SettingNamespace
 import com.baterion.app.domain.StatusBarBattery
+import kotlinx.coroutines.delay
 
 /**
  * «Batería en la barra» 2.6.1: escribe las claves públicas de
@@ -113,26 +114,55 @@ object StatusBarBatteryControl {
         val currentBlacklist = preCall.firstOrNull {
             it.key == StatusBarBattery.KEY_ICON_BLACKLIST
         }?.value
+        // Concesión única del permiso de ajustes seguros (como el
+        // límite de carga); si no se concede, queda la vía shell.
+        if (!ChargeLimit.hasPermission(context)) {
+            ChargeLimit.grantViaShizuku(context)
+        }
         val writes = StatusBarBattery.plan(brand, option, currentBlacklist)
         val failed = executeAndVerify(context, writes)
-        if (failed.isEmpty()) {
-            return Result(
+        val percentFailed = failed.any {
+            it.key != StatusBarBattery.KEY_ICON_BLACKLIST
+        }
+        val iconFailed = failed.any {
+            it.key == StatusBarBattery.KEY_ICON_BLACKLIST
+        }
+        // 2.6.2: lo confirmado NO se deshace porque otra parte falle.
+        // En 2.6.1 el todo-o-nada dejaba la barra como estaba y la
+        // elección sin guardar: parecía que el botón no hacía nada.
+        return when {
+            failed.isEmpty() -> Result(
                 true, StatusBarBattery.appliedMessage(brand, option)
             )
+            failed.size < writes.size -> Result(
+                true,
+                "«${option.label}» quedó aplicado en parte y se " +
+                    "guardó tu elección. " +
+                    (if (percentFailed) {
+                        "El número no se confirmó en tu " +
+                            "${brand.label}. "
+                    } else {
+                        "El número sí quedó confirmado. "
+                    }) +
+                    (if (iconFailed) {
+                        "El icono no se confirmó: tu marca puede " +
+                            "ignorar ese ajuste. "
+                    } else {
+                        "El icono sí quedó confirmado. "
+                    }) +
+                    "Mira tu barra de estado. Si no se ve como " +
+                    "quieres, hazlo en ${brand.systemGuide}."
+            )
+            else -> Result(
+                false,
+                "«${option.label}» no se pudo aplicar: tu " +
+                    "${brand.label} no aceptó el cambio o Shizuku " +
+                    "no respondió, y no se da por aplicado. Paso " +
+                    "exacto: abre Shizuku, actívalo y autoriza a " +
+                    "Baterion, y vuelve a tocar la opción. O hazlo " +
+                    "a mano en ${brand.systemGuide}."
+            )
         }
-        // Vuelta atrás a la foto previa a esta llamada.
-        val rollbackFailed = executeAndVerify(
-            context, StatusBarBattery.restorePlan(preCall)
-        )
-        val message = StatusBarBattery.rejectedMessage(brand, option) +
-            if (rollbackFailed.isEmpty()) {
-                ""
-            } else {
-                " Ojo: la vuelta atrás tampoco se confirmó en " +
-                    "${rollbackFailed.size} clave(s); usa «Restaurar " +
-                    "original» con Shizuku activo."
-            }
-        return Result(false, message)
     }
 
     /**
@@ -192,20 +222,50 @@ object StatusBarBatteryControl {
     ): List<StatusBarBattery.SettingWrite> {
         val failed = mutableListOf<StatusBarBattery.SettingWrite>()
         for (write in writes) {
-            val command = StatusBarBattery.shellCommand(write)
-            val out = if (command == null) {
-                "ERROR:valor fuera de la lista blanca"
-            } else {
-                WakelockReader.shell(context, command)
-            }
-            val readBack = readSetting(context, write.namespace, write.key)
-            if (out.startsWith("ERROR") ||
-                !StatusBarBattery.matchesExpected(write, readBack)
-            ) {
-                failed += write
-            }
+            if (!writeOne(context, write)) failed += write
         }
         return failed
+    }
+
+    /**
+     * Una escritura con confirmación por lectura: primero directo
+     * con el permiso ya concedido vía Shizuku (la vía que usan el
+     * límite y los Hz), y si no se confirma, por shell de Shizuku
+     * con la lista blanca. La lectura espera un instante: hay
+     * marcas que reescriben la clave justo después de escribirla.
+     */
+    private suspend fun writeOne(
+        context: Context,
+        write: StatusBarBattery.SettingWrite
+    ): Boolean {
+        try {
+            val cr = context.contentResolver
+            val value = write.value
+            when (write.namespace) {
+                SettingNamespace.GLOBAL ->
+                    if (value == null) {
+                        Settings.Global.putString(cr, write.key, null)
+                    } else {
+                        Settings.Global.putString(cr, write.key, value)
+                    }
+                SettingNamespace.SECURE ->
+                    Settings.Secure.putString(cr, write.key, value)
+                SettingNamespace.SYSTEM ->
+                    Settings.System.putString(cr, write.key, value)
+            }
+        } catch (e: Exception) { /* se intenta por shell abajo */ }
+        delay(250)
+        if (StatusBarBattery.matchesExpected(
+                write, readSetting(context, write.namespace, write.key)
+            )
+        ) return true
+        val command = StatusBarBattery.shellCommand(write) ?: return false
+        val out = WakelockReader.shell(context, command)
+        if (out.startsWith("ERROR")) return false
+        delay(250)
+        return StatusBarBattery.matchesExpected(
+            write, readSetting(context, write.namespace, write.key)
+        )
     }
 
     private fun readSetting(

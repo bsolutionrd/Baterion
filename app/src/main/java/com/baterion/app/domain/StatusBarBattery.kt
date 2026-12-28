@@ -64,8 +64,9 @@ object StatusBarBattery {
     ) {
         SAMSUNG(
             label = "Samsung",
-            percentKeys = listOf(KEY_PERCENT_SAMSUNG),
-            systemGuide = "Ajustes → Notificaciones → Barra de estado",
+            percentKeys = listOf(KEY_PERCENT_SAMSUNG, KEY_PERCENT_AOSP),
+            systemGuide = "Ajustes → Notificaciones → Barra de estado → " +
+                "Mostrar fondo de batería",
             honestNote = "En Samsung con One UI nuevo el número puede " +
                 "quedar siempre visible aunque se apague el porcentaje: " +
                 "lo que sí suele quitarse es el fondo/icono. Si el " +

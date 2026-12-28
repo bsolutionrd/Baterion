@@ -135,11 +135,15 @@ fun InfoRow(label: String, value: String, valueColor: Color? = null) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Etiqueta y valor con peso: sin peso en el valor, un valor
+        // largo aplastaba la etiqueta a unos pocos px y la fila
+        // crecía con un hueco enorme (Extras 2.6.1, S25+).
         Text(label, color = p.textSecondary, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(14.dp))
         Text(
             value, color = valueColor ?: p.text, fontSize = 14.5.sp,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
+            modifier = Modifier.weight(1.3f)
         )
     }
 }

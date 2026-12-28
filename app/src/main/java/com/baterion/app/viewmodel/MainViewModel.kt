@@ -158,7 +158,10 @@ data class UiState(
     val modsApplied: Mods250Logic.AppliedMods? = null,
     val limitAppliedHistory: String = "",
     // ---- 2.6.1 Batería en la barra ----
-    val modsStatusBarBattery: StatusBarBatteryControl.State? = null
+    val modsStatusBarBattery: StatusBarBatteryControl.State? = null,
+    /** Resultado de «Batería en la barra» en su propia tarjeta (2.6.2):
+     *  el mensaje general de Mods queda arriba y no se veía al tocar. */
+    val modsStatusBarMessage: String? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -1044,7 +1047,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Acción de Mods con mensaje honesto y refresco de lecturas. */
     fun modsAction(block: suspend (android.content.Context) -> String) {
-        if (_state.value.modsBusy) return
+        if (_state.value.modsBusy) {
+            _state.update {
+                it.copy(modsMessage = "Espera un momento: se está " +
+                    "aplicando el cambio anterior.")
+            }
+            return
+        }
         _state.update { it.copy(modsBusy = true, modsMessage = null) }
         viewModelScope.launch(Dispatchers.IO) {
             val ctx = getApplication<Application>()
@@ -1108,7 +1117,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** «Batería en la barra» (2.6.1): la elección solo se guarda
      *  si las claves se confirmaron por lectura. */
-    fun setStatusBarBattery(option: StatusBarBattery.Option) =
+    fun setStatusBarBattery(option: StatusBarBattery.Option) {
+        _state.update {
+            it.copy(modsStatusBarMessage = "Aplicando «${option.label}»…")
+        }
         modsAction { ctx ->
             val result = StatusBarBatteryControl.apply(ctx, option)
             if (result.confirmed) {
@@ -1116,17 +1128,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     it.copy(statusBarBatteryOption = option.name)
                 }
             }
+            _state.update { it.copy(modsStatusBarMessage = result.message) }
             result.message
         }
+    }
 
-    fun restoreStatusBarBattery() = modsAction { ctx ->
-        val result = StatusBarBatteryControl.restoreOriginal(ctx)
-        if (result.confirmed) {
-            repo.prefsStore.update {
-                it.copy(statusBarBatteryOption = "")
-            }
+    fun restoreStatusBarBattery() {
+        _state.update {
+            it.copy(modsStatusBarMessage = "Restaurando tu barra original…")
         }
-        result.message
+        modsAction { ctx ->
+            val result = StatusBarBatteryControl.restoreOriginal(ctx)
+            if (result.confirmed) {
+                repo.prefsStore.update {
+                    it.copy(statusBarBatteryOption = "")
+                }
+            }
+            _state.update { it.copy(modsStatusBarMessage = result.message) }
+            result.message
+        }
     }
 
     fun restoreResolution() = modsAction { ctx ->

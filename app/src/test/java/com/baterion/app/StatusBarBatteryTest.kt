@@ -60,7 +60,10 @@ class StatusBarBatteryTest {
     @Test
     fun brandKeysAndGuides() {
         assertEquals(
-            listOf("display_battery_percentage"),
+            listOf(
+                "display_battery_percentage",
+                "status_bar_show_battery_percent"
+            ),
             StatusBarBattery.Brand.SAMSUNG.percentKeys
         )
         for (brand in StatusBarBattery.Brand.entries) {
@@ -140,6 +143,7 @@ class StatusBarBatteryTest {
             StatusBarBattery.Option.SOLO_ICONO, "battery,rotate"
         )
         assertEquals("0", iconOnly["display_battery_percentage"])
+        assertEquals("0", iconOnly["status_bar_show_battery_percent"])
         assertEquals("rotate", iconOnly["icon_blacklist"])
 
         val none = planValues(
