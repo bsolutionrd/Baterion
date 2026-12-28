@@ -124,11 +124,11 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     battery.watts == null ->
                         "Este teléfono no reporta la potencia ahora mismo; " +
                             "no se inventa. Mira la corriente abajo."
-                    battery.charging && battery.watts >= 15 ->
+                    battery.charging && (battery.watts ?: 0.0) >= 15 ->
                         "Carga rápida y sana. Al pasar de 80% baja sola para cuidar la batería."
                     battery.charging ->
                         "Está cargando. Cerca del límite o del 100% la potencia baja sola, es normal."
-                    kotlin.math.abs(battery.watts) < 1.5 ->
+                    kotlin.math.abs(battery.watts ?: 0.0) < 1.5 ->
                         "Es poco: el teléfono está tranquilo. Usándolo fuerte puede pasar de 3 W."
                     else ->
                         "Gasto normal usando el teléfono. Si baja mucho más rápido, mira Drenaje."

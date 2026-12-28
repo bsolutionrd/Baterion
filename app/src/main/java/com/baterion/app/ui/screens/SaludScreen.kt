@@ -98,7 +98,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     health.realPercent?.let { Calc.fmt1(it) } ?: "—",
                     color = when {
                         health.realPercent == null -> p.textSecondary
-                        health.realPercent >= 80 -> p.ok
+                        (health.realPercent ?: 0.0) >= 80 -> p.ok
                         else -> p.danger
                     },
                     fontSize = 52.sp, lineHeight = 56.sp,
@@ -177,7 +177,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
                     battery.charging -> "Cargando ahora (${battery.plugged})."
                     battery.pluggedIn -> "Conectado, sin cargar ahora."
                     state.prediction != null ->
-                        "Sin cargar. A este ritmo se acaba ~${Calc.fmtTime(state.prediction.emptyAt)}."
+                        "Sin cargar. A este ritmo se acaba ~${Calc.fmtTime(state.prediction!!.emptyAt)}."
                     else -> "Sin cargar. Aún aprendiendo tu ritmo de uso."
                 },
                 modifier = Modifier.weight(1f)

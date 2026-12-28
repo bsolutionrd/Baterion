@@ -184,7 +184,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                 "Es el tiempo con la pantalla apagada en que el teléfono durmió de verdad. Lo normal es 85% o más; es una estimación, no una lectura directa.",
                 when {
                     session?.deepSleepPercent == null -> "Sin medición"
-                    session.deepSleepPercent >= 85 -> "Bien"
+                    (session?.deepSleepPercent ?: 0) >= 85 -> "Bien"
                     else -> "Regular"
                 },
                 session?.deepSleepPercent?.let { it >= 85 }
