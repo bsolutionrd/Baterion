@@ -582,7 +582,7 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
     // ---------------------------------------------------------------- 6
     TutorialTopic(
         title = "Mods: Hz, AOD, doze, perfiles y ultra ahorro",
-        summary = "Ajustes fuertes, batería en la barra, con vuelta atrás.",
+        summary = "Ajustes fuertes, con vuelta atrás.",
         intro = "Mods vive en Ajustes, botón «Abrir Mods». Todo viene " +
             "apagado por defecto, salvo el interruptor principal. Varios " +
             "mods necesitan Shizuku; si el sistema rechaza un cambio, la " +
@@ -665,36 +665,20 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Si algo no se puede leer o cambiar, Baterion no lo apaga " +
                         "a ciegas: te lo dice y sigue."
                 )
-            ),
-            TutorialSection(
-                heading = "Batería en la barra (nuevo en 2.6.1)",
-                steps = listOf(
-                    "En Mods, busca «Batería en la barra»: Baterion detecta " +
-                        "tu marca y modelo y te muestra la vía que usará.",
-                    "Elige qué quieres ver en la barra de estado: " +
-                        "«Icono+número», «Solo número», «Solo icono» o " +
-                        "«Ninguno».",
-                    "Al tocar una opción, primero se guarda tu valor " +
-                        "original y luego se escribe vía Shizuku, " +
-                        "confirmando por lectura de las claves del sistema.",
-                    "Mira tu barra de estado: la confirmación visual es " +
-                        "tuya, porque cada marca puede ignorar la clave " +
-                        "aunque quede guardada.",
-                    "Con «Restaurar original» vuelves a como estaba antes " +
-                        "de Baterion; apagar el interruptor maestro " +
-                        "también lo restaura."
-                ),
-                note = "Sin Shizuku, la tarjeta te guía al ajuste del " +
-                    "sistema de tu marca (por ejemplo, Samsung: Ajustes, " +
-                    "Notificaciones, Barra de estado; Xiaomi: " +
-                    "Notificaciones y barra de estado, Indicador de " +
-                    "batería). En Samsung con One UI 8.5 o 9 el " +
-                    "número siempre se ve: «Icono+número» pone el " +
-                    "fondo de la píldora y «Solo número» lo quita. " +
-                    "«Solo icono» no se puede. Para quitar la " +
-                    "píldora: Good Lock → QuickStar → Visibility " +
-                    "of Indicator Icons → Battery icon OFF."
             )
+n OFF."
+            )            ,
+            TutorialSection(
+                heading = "Novedades 2.6.6 en Ajustes",
+                steps = listOf(
+                    "Iconos de la barra: oculta alarma, NFC, Bluetooth y otros iconos del sistema vía Shizuku, con original guardado; tu marca puede ignorar alguno y la app lo dice.",
+                    "No molestar al cargar de noche: horario configurable y se restaura al desconectar.",
+                    "Apps que despiertan, historial de carga por día, cargador lento contra tu mejor carga y aviso si la salud baja rápido en un mes.",
+                    "Widget salud+límite para pantalla de inicio, copia automática verificada en tu archivo, prueba guiada de drenaje antes/después y modo viaje de un toque reversible.",
+                    "Busca cualquiera en el buscador de Ajustes."
+                )
+            )
+
         )
     ),
     // ---------------------------------------------------------------- 7
