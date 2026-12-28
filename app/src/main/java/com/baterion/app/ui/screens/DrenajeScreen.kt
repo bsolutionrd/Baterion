@@ -15,6 +15,13 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,6 +44,12 @@ import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.WeekBars
 import com.baterion.app.ui.components.QuestionHeader
 import com.baterion.app.ui.components.VerMasSection
+import com.baterion.app.ui.components.BigMetricCard
+import com.baterion.app.ui.components.ToggleRow
+import com.baterion.app.ui.components.SegmentBar
+import com.baterion.app.ui.components.StatusPill
+import com.baterion.app.ui.components.MeaningText
+import com.baterion.app.ui.components.InnerTabs
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -66,6 +79,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
     val drainOff = session?.drainOffPerHour
     val verdict = Calc.drainVerdict(drainOff)
     val prefs = state.prefs
+    var drenTab271 by remember { mutableStateOf("Resumen") }
 
     val steps = listOf(
         ChecklistStep(
@@ -121,7 +135,160 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        QuestionHeader("Drenaje", "¿Por qué baja sin usarlo?", "Cuánto pierdes por hora con la pantalla apagada y si eso es normal. Pruebas y guía están en «Ver más».")
+        QuestionHeader("Drenaje", "¿Qué bajó la batería?", "Sobre todo mientras no usabas el teléfono.")
+        InnerTabs(listOf("Resumen", "Apps", "Sueño profundo"), drenTab271) { drenTab271 = it }
+
+        if (drenTab271 == "Resumen") {
+        // ===== Vista previa: héroe de la noche / reposo =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    state.nightReports.firstOrNull()?.let { "Anoche, con la pantalla apagada" }
+                        ?: "Con la pantalla apagada",
+                    color = p.textSecondary, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    when {
+                        drainOff == null -> "Sin medición"
+                        drainOff < 1.0 -> "Bien"
+                        drainOff < 1.5 -> "Regular"
+                        else -> "Mal"
+                    },
+                    when {
+                        drainOff == null -> null
+                        drainOff < 1.0 -> true
+                        drainOff < 1.5 -> null
+                        else -> false
+                    }
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    drainOff?.let { Calc.fmt1(it) } ?: "—",
+                    color = if (drainOff == null) p.textSecondary else verdictColor(verdict),
+                    fontSize = 52.sp, lineHeight = 56.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp
+                )
+                Text(" % por hora", color = p.textSecondary, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            MeaningText(
+                when {
+                    drainOff == null ->
+                        "Todavía no hay medición: deja el teléfono quieto con " +
+                            "la pantalla apagada y sin cargar un rato, o haz la " +
+                            "prueba manual en «Ver más». No se inventa el número."
+                    drainOff < 1.0 ->
+                        "Menos de 1% por hora es lo normal: no hay ninguna app " +
+                            "robando batería con la pantalla apagada."
+                    drainOff < 1.5 ->
+                        "Un poco alto. Lo normal es 0,3–0,5 %/h; revisa la " +
+                            "pestaña Apps por si algo despierta el teléfono."
+                    else ->
+                        "Alto: 1,5 %/h o más es un problema. Algo mantiene el " +
+                            "teléfono despierto; mira Apps y Sueño profundo."
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            DividerLine()
+            state.nightReports.firstOrNull()?.let { night ->
+                InfoRow("Horario", "${Calc.fmtTime(night.start)} → ${Calc.fmtTime(night.end)}")
+                InfoRow("Bajó", "${night.fromLevel}% → ${night.toLevel}%")
+            } ?: session?.let {
+                InfoRow("Desde que desconectaste", "${Calc.fmtTime(it.unplugTime)} · ${it.unplugLevel}%")
+            }
+            InfoRow("Temperatura ahora", "${Calc.fmt1(state.battery.tempC)} °C")
+            InfoRow(
+                "Durmió profundo",
+                session?.deepSleepPercent?.let { "$it% del reposo (estimado)" } ?: "Sin datos aún",
+                valueColor = session?.deepSleepPercent?.let { if (it >= 85) p.ok else p.warning }
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // ===== Vista previa: cómo pasó el reposo (segmentos) =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text("Cómo pasó el reposo el teléfono", color = p.textSecondary,
+                fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val off = session?.screenOffMin ?: 0L
+            val on = session?.screenOnMin ?: 0L
+            val deepPct = session?.deepSleepPercent
+            if (session == null || (off == 0L && on == 0L)) {
+                Spacer(Modifier.height(8.dp))
+                MeaningText(
+                    "Sin sesión registrada todavía. Desconecta el cargador, " +
+                        "usa el teléfono y déjalo reposar: aquí verás cuánto " +
+                        "durmió profundo, ligero y despierto (estimado)."
+                )
+            } else {
+                val deepMin = if (deepPct != null) off * deepPct / 100 else 0L
+                val lightMin = (off - deepMin).coerceAtLeast(0)
+                Spacer(Modifier.height(12.dp))
+                SegmentBar(listOf(
+                    deepMin.toFloat() to p.ok,
+                    lightMin.toFloat() to p.primary,
+                    on.toFloat() to p.danger
+                ))
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple("SUEÑO PROFUNDO", Calc.fmtDuration(deepMin), p.ok),
+                        Triple("SUEÑO LIGERO", Calc.fmtDuration(lightMin), p.primary),
+                        Triple("DESPIERTO", Calc.fmtDuration(on), p.danger)
+                    ).forEach { (label, value, color) ->
+                        Column(
+                            Modifier.weight(1f)
+                                .background(p.surfaceAlt, RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(label, color = color, fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold)
+                            Text(value, color = p.text, fontSize = 17.sp,
+                                fontWeight = FontWeight.ExtraBold)
+                            Text(
+                                when (label) {
+                                    "SUEÑO PROFUNDO" -> "Casi no gasta. Esto es lo bueno."
+                                    "SUEÑO LIGERO" -> "Revisa mensajes de vez en cuando."
+                                    else -> "Pantalla encendida o apps trabajando."
+                                },
+                                color = p.textSecondary, fontSize = 11.5.sp, lineHeight = 15.sp
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                NoteText("Estimado desde el drenaje en reposo, no lectura directa de Android.")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text(
+                "Desde que desconectaste" + (session?.let { " (${Calc.fmtDuration(it.totalMin)})" } ?: ""),
+                color = p.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold
+            )
+            if (session == null) {
+                Spacer(Modifier.height(8.dp))
+                MeaningText("Sin sesión todavía: carga, desconecta y vuelve aquí.")
+            } else {
+                InfoRow("Pantalla encendida", Calc.fmtDuration(session.screenOnMin))
+                InfoRow("Pantalla apagada", Calc.fmtDuration(session.screenOffMin))
+                InfoRow("Batería usada", "${session.usedPercent}%")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        VerMasSection(
+            "Ver más de Drenaje",
+            "Explicación honesta, medir en reposo, antes/después, guía paso a paso y consumo nocturno. Nada se quitó."
+        ) {
+
 
         // 1. Explicación honesta del problema.
         BCard {
@@ -214,7 +381,6 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(14.dp))
 
-        VerMasSection("Ver más de Drenaje", "Medir en reposo, antes/después, guía paso a paso y consumo nocturno.") {
         // 3. Prueba manual.
         SectionTitle("Medir drenaje en reposo")
         BCard {
@@ -519,6 +685,156 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         }
 
         Drenaje240(state, vm)
+        }
+        } else if (drenTab271 == "Apps") {
+        // ===== Vista previa: apps que más gastaron =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text("Apps que más gastaron", color = p.text, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            NoteText("Desde la última carga, estimación por tiempo de uso. Toca una app en Uso para limitarla.")
+            when {
+                !state.usageAccess -> {
+                    Spacer(Modifier.height(10.dp))
+                    MeaningText("Falta el Acceso de uso: sin ese permiso Android no deja ver qué apps gastan, y no se inventa la lista.")
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton("Dar Acceso de uso") { AppActions.openUsageAccess(context) }
+                }
+                state.apps.isEmpty() -> {
+                    Spacer(Modifier.height(10.dp))
+                    MeaningText("Todavía no hay uso registrado en esta sesión. Usa el teléfono un rato y vuelve.")
+                }
+                else -> state.apps.take(8).forEach { app ->
+                    DividerLine()
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(40.dp)
+                                .background(p.primarySoft, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                app.label.trim().firstOrNull()?.uppercase() ?: "?",
+                                color = p.primary, fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, color = p.text, fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold)
+                            Text(
+                                "Pantalla ${Calc.fmtDuration(app.fgMinutes)}" +
+                                    if (app.bgMinutes > 0) " · Fondo ${Calc.fmtDuration(app.bgMinutes)}" else "",
+                                color = p.textSecondary, fontSize = 12.5.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${Calc.fmt1(app.estPercent)}%", color = p.primary,
+                                fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${Calc.fmtInt(app.estMah)} mAh est.",
+                                color = p.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text("Aviso automático", color = p.textSecondary, fontSize = 13.sp,
+                fontWeight = FontWeight.Bold)
+            ToggleRow(
+                title = "Avísame si el drenaje es anormal",
+                detail = "Si con la pantalla apagada supera 1,5 %/h sostenido, " +
+                    "te avisa con la app sospechosa (estimación).",
+                checked = prefs.abnormalDrainAlertOn,
+                onChange = { vm.setAbnormalDrainAlert(it) }
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        } else {
+        // ===== Vista previa: sueño profundo =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text("Estado ahora", color = p.textSecondary, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold)
+                StatusPill(
+                    session?.deepSleepPercent?.let {
+                        if (it >= 85) "Duerme profundo" else "Sueño ligero"
+                    } ?: "Sin medición",
+                    session?.deepSleepPercent?.let { it >= 85 }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            MeaningText(
+                "El sueño profundo (en Android se llama Doze) es cuando el " +
+                    "teléfono casi se apaga por dentro para no gastar. " +
+                    "Baterion puede forzarlo en cuanto apagas la pantalla, " +
+                    "vía Shizuku y sin root."
+            )
+            session?.deepSleepPercent?.let {
+                Spacer(Modifier.height(10.dp))
+                SegmentBar(listOf(it.toFloat() to p.ok, (100 - it).toFloat() to p.primary))
+                Spacer(Modifier.height(6.dp))
+                NoteText("Durmió profundo el $it% del reposo (estimado). Lo normal es 85% o más.")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            ToggleRow(
+                title = "Forzar sueño profundo al apagar la pantalla",
+                detail = "Ahorra más de noche. Algunas notificaciones pueden " +
+                    "tardar unos minutos. Necesita Shizuku activo y autorizado.",
+                checked = prefs.quickDozeOn,
+                onChange = { on -> vm.editMods { it.copy(quickDozeOn = on) } }
+            )
+            DividerLine()
+            ToggleRow(
+                title = "También mientras carga",
+                detail = "Duerme profundo aunque esté enchufado.",
+                checked = !prefs.dozeIgnoreCharging,
+                onChange = { on -> vm.editMods { it.copy(dozeIgnoreCharging = !on) } }
+            )
+            DividerLine()
+            Text("Ventanas de mantenimiento", color = p.text, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            NoteText("Cada cuánto puede despertar un momento a sincronizar.")
+            Spacer(Modifier.height(10.dp))
+            com.baterion.app.ui.components.FilterChips(
+                options = listOf("Cada intervalo", "Sin mantenimiento"),
+                selected = if (prefs.dozeMaintenanceMode == "SIN_MANTENIMIENTO")
+                    "Sin mantenimiento" else "Cada intervalo",
+                onSelect = { choice ->
+                    vm.editMods {
+                        it.copy(dozeMaintenanceMode =
+                            if (choice == "Sin mantenimiento") "SIN_MANTENIMIENTO" else "INTERVALO")
+                    }
+                }
+            )
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton("Dormir profundo ahora") {
+                vm.modsAction {
+                    com.baterion.app.data.DozeControl.forceIdleNow(
+                        it, com.baterion.app.data.Mods250.dozeConfig(prefs)
+                    ).message
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Si Shizuku no está activo o no autorizaste a Baterion, el " +
+                    "sistema puede rechazarlo y Baterion lo dirá, sin fingir. " +
+                    "Todo el detalle sigue en Ajustes → Mods."
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(96.dp))
     }

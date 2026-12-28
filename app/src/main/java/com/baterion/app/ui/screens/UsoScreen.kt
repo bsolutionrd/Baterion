@@ -59,6 +59,12 @@ import com.baterion.app.ui.components.SimpleLineChart
 import com.baterion.app.ui.components.QuestionHeader
 import com.baterion.app.ui.components.InnerTabs
 import com.baterion.app.ui.components.BigMetricCard
+import com.baterion.app.ui.components.WhyText
+import com.baterion.app.ui.components.VerMasSection
+import com.baterion.app.ui.components.SegmentBar
+import com.baterion.app.ui.components.StatusPill
+import com.baterion.app.ui.components.MiniMetricCard
+import com.baterion.app.ui.components.MeaningText
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -73,6 +79,20 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
     val session = state.session
 
     var appFilter by remember { mutableStateOf("Hoy") }
+    val usoCsvLauncher271 = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(
+                        com.baterion.app.domain.Redesign270.appsCsv(state.apps)
+                            .toByteArray()
+                    )
+                }
+            }
+        }
+    }
     var usoTab270 by remember { mutableStateOf("Resumen") }
 
     // Al entrar en «Sin uso» por primera vez, carga la lista con el rango actual.
@@ -151,18 +171,180 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        QuestionHeader("Uso", "¿Qué gastó mi batería?", "Resumen primero. En Apps ves qué gastó (estimación) y en Sueño profundo cuánto durmió de verdad el teléfono.")
+        QuestionHeader(
+            "Uso", "Tu uso de hoy",
+            session?.let { "Desde que desconectaste el cargador, hace ${Calc.fmtDuration(it.totalMin)}." }
+                ?: "Resumen, apps y sueño profundo, en palabras simples."
+        )
         InnerTabs(listOf("Resumen", "Apps", "Sueño profundo"), usoTab270) { usoTab270 = it }
         if (usoTab270 == "Sueño profundo") {
             BigMetricCard(
                 "Sueño profundo estimado",
                 session?.deepSleepPercent?.toString() ?: "—", "%",
                 "Es el tiempo con la pantalla apagada en que el teléfono durmió de verdad. Lo normal es 85% o más; es una estimación, no una lectura directa.",
-                if ((session?.deepSleepPercent ?: 0) >= 85) "Bien" else null
+                when {
+                    session?.deepSleepPercent == null -> "Sin medición"
+                    session.deepSleepPercent >= 85 -> "Bien"
+                    else -> "Regular"
+                },
+                session?.deepSleepPercent?.let { it >= 85 }
             )
+            BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+                Text("Cómo durmió el teléfono", color = p.textSecondary,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                val deep271 = session?.deepSleepPercent
+                if (deep271 == null) {
+                    Spacer(Modifier.height(8.dp))
+                    MeaningText(
+                        "Sin medición todavía: hace falta un rato con la " +
+                            "pantalla apagada sin cargar. El sueño profundo " +
+                            "(Doze) es cuando casi se apaga por dentro para no gastar."
+                    )
+                } else {
+                    Spacer(Modifier.height(12.dp))
+                    SegmentBar(listOf(deep271.toFloat() to p.ok, (100 - deep271).toFloat() to p.primary))
+                    Spacer(Modifier.height(8.dp))
+                    MeaningText(
+                        "Durmió profundo el $deep271% del reposo (estimado). " +
+                            if (deep271 >= 85) "Bien: casi no gasta así."
+                            else "Por debajo del 85% normal: algo lo mantiene despierto; mira Drenaje → Apps."
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
         if (usoTab270 == "Resumen") {
+        // ===== Vista previa: batería usada + rejilla + qué usó =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text("Batería usada", color = p.textSecondary, fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold)
+                StatusPill(
+                    session?.let { "Desde ${it.unplugLevel}%" } ?: "Sin sesión",
+                    if (session != null) true else null
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(session?.usedPercent?.toString() ?: "—",
+                    color = if (session == null) p.textSecondary else p.primary,
+                    fontSize = 52.sp, lineHeight = 56.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp)
+                Text("%", color = p.textSecondary, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            MeaningText(
+                session?.let {
+                    "De ${it.unplugLevel}% a ${state.battery.level}%. " +
+                        (it.drainOnPerHour?.let { r ->
+                            "La pantalla es lo que más gasta, como casi siempre: ${Calc.fmt1(r)}% por hora encendida."
+                        } ?: "Aún calculando tu ritmo con la pantalla encendida.")
+                } ?: if (state.battery.pluggedIn)
+                    "Estás cargando. Al desconectar empezará la cuenta de hoy, sin inventar números."
+                else
+                    "Sin sesión registrada todavía. Carga, desconecta y usa el teléfono un rato."
+            )
+            if (state.levelSeries.size >= 2) {
+                Spacer(Modifier.height(10.dp))
+                SimpleLineChart(values = state.levelSeries.map { it.level.toFloat() })
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(Calc.fmtTime(state.levelSeries.first().time),
+                        color = p.textSecondary, fontSize = 12.sp)
+                    Text("ahora · ${state.battery.level}%",
+                        color = p.textSecondary, fontSize = 12.sp)
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                NoteText("La gráfica de hoy aparecerá con suficientes lecturas del monitor.")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MiniMetricCard(
+                label = "Pantalla encendida",
+                value = session?.let { Calc.fmtDuration(it.screenOnMin) } ?: "—",
+                unit = "",
+                phrase = "Tiempo que estuviste usando el teléfono.",
+                modifier = Modifier.weight(1f)
+            )
+            MiniMetricCard(
+                label = "Te queda",
+                value = state.prediction?.let { Calc.fmtDuration((it.hoursLeft * 60).toLong()) } ?: "—",
+                unit = "",
+                phrase = state.prediction?.let {
+                    "Si sigues usándolo como hasta ahora, hasta ~${Calc.fmtTime(it.emptyAt)}."
+                } ?: "Se calcula con tu ritmo real tras desconectar.",
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Qué usó tu batería", color = p.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                SecondaryButton("Exportar CSV", enabled = state.apps.isNotEmpty()) {
+                    usoCsvLauncher271.launch("baterion-uso-apps.csv")
+                }
+            }
+            when {
+                !state.usageAccess -> {
+                    Spacer(Modifier.height(8.dp))
+                    MeaningText("Falta el Acceso de uso para ver qué apps gastaron. Sin ese permiso no se inventa la lista.")
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton("Dar Acceso de uso") { AppActions.openUsageAccess(context) }
+                }
+                state.apps.isEmpty() -> {
+                    Spacer(Modifier.height(8.dp))
+                    MeaningText("Todavía no hay tiempos de uso registrados para hoy.")
+                }
+                else -> state.apps.take(5).forEach { app ->
+                    DividerLine()
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(40.dp)
+                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .background(p.primarySoft),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(app.label.trim().firstOrNull()?.uppercase() ?: "?",
+                                color = p.primary, fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, color = p.text, fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold)
+                            Text("Pantalla ${Calc.fmtDuration(app.fgMinutes)}",
+                                color = p.textSecondary, fontSize = 12.5.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("${Calc.fmt1(app.estPercent)}%", color = p.primary,
+                                fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${Calc.fmtInt(app.estMah)} mAh est.",
+                                color = p.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            WhyText("¿Qué significa mAh?  Es la cantidad de carga: más mAh, más batería guardada.")
+        }
+        Spacer(Modifier.height(12.dp))
 
+        VerMasSection(
+            "Ver más de Uso",
+            "Sesión completa, pantalla por carga, historial por sesión y permiso. Nada se quitó."
+        ) {
         // 2. Permiso de acceso de uso.
         if (!state.usageAccess) {
             BCard {
@@ -391,11 +573,11 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         }
 
         Spacer(Modifier.height(14.dp))
-
+        }
         }
         if (usoTab270 == "Apps") {
         // 6. Qué gastó tu batería (estimado) / apps sin uso.
-        SectionTitle("Qué gastó tu batería")
+        SectionTitle("Apps que más gastaron")
         FilterChips(
             options = listOf("Hoy", "Sin uso"),
             selected = appFilter,
@@ -411,10 +593,8 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             )
             Spacer(Modifier.height(4.dp))
             NoteText(
-                "Android no expone el consumo exacto por app a aplicaciones normales. " +
-                    "Baterion reparte el porcentaje usado según el tiempo de pantalla " +
-                    "de cada app (y algo del tiempo en segundo plano). Sirve para " +
-                    "detectar culpables, no es una lectura exacta."
+                "Estimación por tiempo de uso: sirve para detectar " +
+                    "culpables, no es una lectura exacta de Android."
             )
 
             if (appFilter == "Hoy") {
@@ -434,7 +614,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                                     .background(p.primarySoft),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -540,7 +720,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                                     .background(p.surfaceAlt),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -586,7 +766,10 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(14.dp))
 
-        // Apps olvidadas con costo: 30+ días sin uso y tamaño que ocupan.
+        VerMasSection(
+            "Apps olvidadas y sin uso",
+            "Apps que no abres hace 30 días o más y el espacio que ocupan."
+        ) {
         SectionTitle("Apps olvidadas con costo")
         BCard {
             NoteText(
@@ -631,7 +814,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(CircleShape)
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
                                     .background(p.primarySoft),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -683,10 +866,13 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
         Spacer(Modifier.height(14.dp))
-
+        }
         }
         if (usoTab270 == "Sueño profundo") {
-        // 7. Wakelocks reales con Shizuku (sin root), o estado honesto.
+        VerMasSection(
+            "Qué mantuvo despierto el teléfono",
+            "Wakelocks reales con Shizuku (sin root) y motivos de activación. Sin Shizuku no se inventa la lista."
+        ) {
         SectionTitle("Mantuvo el teléfono despierto")
         BCard {
             NoteText(
@@ -839,9 +1025,13 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
         Spacer(Modifier.height(14.dp))
-
+        }
         }
         if (usoTab270 == "Resumen") {
+        VerMasSection(
+            "Pruebas y consejos",
+            "Prueba de capacidad, prueba de autonomía y 50 consejos para gastar menos."
+        ) {
         // 8. Prueba de capacidad por descarga completa.
         SectionTitle("Prueba de capacidad por descarga completa")
         BCard {
@@ -973,6 +1163,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         Spacer(Modifier.height(14.dp))
 
         Uso240(state, vm)
+        }
         }
         Spacer(Modifier.height(96.dp))
     }

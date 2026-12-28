@@ -107,12 +107,19 @@ fun BCard(
     )
 }
 
+/** Título de grupo de la vista previa: naranja, mayúsculas, chiquito. */
 @Composable
 fun SectionTitle(text: String) {
     val p = LocalPalette.current
-    Text(text, color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(10.dp))
+    Text(
+        text.uppercase(), color = p.primary, fontSize = 13.sp,
+        fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp
+    )
+    Spacer(Modifier.height(8.dp))
 }
+
+@Composable
+fun GroupTitle(text: String) = SectionTitle(text)
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
@@ -281,10 +288,10 @@ fun PrimaryButton(
         modifier = if (fillWidth) Modifier.fillMaxWidth().height(48.dp) else Modifier.height(48.dp),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = p.primaryStrong, contentColor = p.onPrimary,
+            containerColor = p.primary, contentColor = if (p.dark) Color(0xFF1A0E00) else Color.White,
             disabledContainerColor = p.surfaceAlt, disabledContentColor = p.textSecondary
         )
-    ) { Text(text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold) }
+    ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
 }
 
 @Composable
@@ -310,16 +317,16 @@ fun FilterChips(options: List<String>, selected: String, onSelect: (String) -> U
         options.forEach { opt ->
             val active = opt == selected
             Box(
-                Modifier.clip(CardShape)
-                    .background(if (active) p.primary else p.surfaceAlt)
-                    .border(1.dp, if (active) p.primary else p.border, CardShape)
+                Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(if (active) p.ok.copy(alpha = if (p.dark) 0.18f else 0.14f) else Color.Transparent)
+                    .border(1.5.dp, if (active) p.ok else p.border, RoundedCornerShape(999.dp))
                     .clickable { onSelect(opt) }
-                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                    .padding(horizontal = 15.dp, vertical = 8.dp)
             ) {
                 Text(
                     opt,
-                    color = if (active) p.onPrimary else p.textSecondary,
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    color = if (active) p.ok else p.textSecondary,
+                    fontSize = 13.5.sp, fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -456,39 +463,140 @@ fun ProgressBar(fraction: Float, color: Color? = null) {
 }
 
 
-/** 2.7.0: cada pantalla responde una pregunta simple. */
+/** Vista previa aprobada: pregunta grande (25/900) + frase corta debajo.
+ *  [title] queda como nombre de pantalla para accesibilidad/compatibilidad;
+ *  en pantalla manda la pregunta, igual que en la vista previa. */
 @Composable
 fun QuestionHeader(title: String, question: String, phrase: String) {
     val p = LocalPalette.current
-    Spacer(Modifier.height(6.dp))
-    Text(title.uppercase(), color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+    Spacer(Modifier.height(8.dp))
+    Text(question, color = p.text, fontSize = 25.sp, lineHeight = 29.sp,
+        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp)
     Spacer(Modifier.height(4.dp))
-    Text(question, color = p.text, fontSize = 30.sp, lineHeight = 34.sp,
-        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
-    Spacer(Modifier.height(6.dp))
-    Text(phrase, color = p.textSecondary, fontSize = 15.sp, lineHeight = 21.sp)
+    Text(phrase, color = p.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
     Spacer(Modifier.height(16.dp))
 }
 
-/** 2.7.0: una tarjeta, un número grande y qué significa. */
+/** Pastilla de estado de la vista previa: punto + «Muy bien» / «Bien» / aviso. */
 @Composable
-fun BigMetricCard(label: String, value: String, unit: String, phrase: String, status: String? = null) {
+fun StatusPill(text: String, good: Boolean? = true) {
     val p = LocalPalette.current
-    BCard {
-        Text(label, color = p.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = p.primary, fontSize = 56.sp, lineHeight = 60.sp,
-                fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.6).sp)
-            if (unit.isNotEmpty()) Text(" $unit", color = p.primary, fontSize = 24.sp,
-                fontWeight = FontWeight.ExtraBold, lineHeight = 60.sp)
-        }
-        if (status != null) Text(status, color = p.ok, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        NoteText(phrase)
+    val fg = when (good) { true -> p.ok; false -> p.danger; null -> p.amber }
+    Row(
+        Modifier.clip(RoundedCornerShape(999.dp))
+            .background(fg.copy(alpha = if (p.dark) 0.16f else 0.13f))
+            .padding(horizontal = 11.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(7.dp).clip(RoundedCornerShape(999.dp)).background(fg))
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = fg, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.height(14.dp))
 }
 
-/** Pestañas internas claras (Uso: Resumen / Apps / Sueño profundo). */
+/** Frase «qué significa» de la vista previa: texto principal, no gris chiquito. */
+@Composable
+fun MeaningText(text: String) {
+    val p = LocalPalette.current
+    Text(text, color = p.text, fontSize = 14.5.sp, lineHeight = 21.5.sp)
+}
+
+/** Enlace «¿Qué es…?» naranja de la vista previa. */
+@Composable
+fun WhyText(text: String, onClick: (() -> Unit)? = null) {
+    val p = LocalPalette.current
+    Text(
+        text, color = p.primary, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .padding(top = 6.dp, bottom = 2.dp)
+    )
+}
+
+/** Tarjeta de la vista previa: etiqueta, número grande protagonista,
+ *  pastilla bien/mal arriba a la derecha y frase de qué significa. */
+@Composable
+fun BigMetricCard(
+    label: String, value: String, unit: String, phrase: String,
+    status: String? = null, statusGood: Boolean? = true,
+    valueColor: Color? = null
+) {
+    val p = LocalPalette.current
+    BCard(contentPadding = PaddingValues(16.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Text(label, color = p.textSecondary, fontSize = 13.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (status != null) StatusPill(status, statusGood)
+        }
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = valueColor ?: p.primary, fontSize = 52.sp,
+                lineHeight = 56.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-1.5).sp)
+            if (unit.isNotEmpty()) Text(unit, color = p.textSecondary,
+                fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        MeaningText(phrase)
+    }
+    Spacer(Modifier.height(12.dp))
+}
+
+/** Tarjeta mitad de la rejilla 2×2 de la vista previa (grid2). */
+@Composable
+fun MiniMetricCard(
+    label: String, value: String, unit: String, phrase: String,
+    why: String? = null, modifier: Modifier = Modifier,
+    valueColor: Color? = null
+) {
+    val p = LocalPalette.current
+    BCard(modifier = modifier, contentPadding = PaddingValues(16.dp)) {
+        Text(label, color = p.textSecondary, fontSize = 13.sp,
+            fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = valueColor ?: p.text, fontSize = 29.sp,
+                lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.6).sp)
+            if (unit.isNotEmpty()) Text(unit, color = p.textSecondary,
+                fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        MeaningText(phrase)
+        if (why != null) WhyText(why)
+    }
+}
+
+/** Estado vacío como la vista previa: número «—», qué falta y qué hacer,
+ *  sin inventar datos. */
+@Composable
+fun EmptyPreviewCard(label: String, phrase: String, status: String = "Sin medición") {
+    BigMetricCard(label, "—", "", phrase, status = status, statusGood = null)
+}
+
+/** Barra segmentada (sueño profundo / ligero / despierto) de la vista previa. */
+@Composable
+fun SegmentBar(parts: List<Pair<Float, Color>>) {
+    val total = parts.sumOf { it.first.toDouble() }.toFloat()
+    Row(
+        Modifier.fillMaxWidth().height(14.dp)
+            .clip(RoundedCornerShape(999.dp)),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        parts.forEach { (v, c) ->
+            if (v > 0f && total > 0f) {
+                Box(Modifier.weight(v / total).height(14.dp).background(c))
+            }
+        }
+        if (total <= 0f) Box(Modifier.fillMaxWidth().height(14.dp).background(LocalPalette.current.track))
+    }
+}
+
+/** Pestañas internas tipo pastilla de la vista previa (tabs):
+ *  borde fino, activa naranja con texto oscuro. */
 @Composable
 fun InnerTabs(options: List<String>, selected: String, onSelect: (String) -> Unit) {
     val p = LocalPalette.current
@@ -496,42 +604,57 @@ fun InnerTabs(options: List<String>, selected: String, onSelect: (String) -> Uni
         options.forEach { opt ->
             val active = opt == selected
             Box(
-                Modifier.weight(1f).clip(CardShape)
-                    .background(if (active) p.primary else p.surfaceAlt)
-                    .border(1.dp, if (active) p.primary else p.border, CardShape)
+                Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                    .background(if (active) p.primary else Color.Transparent)
+                    .border(1.5.dp, if (active) p.primary else p.border, RoundedCornerShape(999.dp))
                     .clickable { onSelect(opt) }
-                    .padding(horizontal = 8.dp, vertical = 11.dp),
+                    .padding(horizontal = 6.dp, vertical = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(opt, color = if (active) p.onPrimary else p.textSecondary,
+                Text(opt, color = if (active) {
+                        if (p.dark) Color(0xFF1A0E00) else Color.White
+                    } else p.textSecondary,
                     fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
         }
     }
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(16.dp))
 }
 
-/** Detalle completo sin perder funciones: se abre con «Ver más». */
+/** Detalle completo sin perder funciones: tarjeta desplegable «+ / –»
+ *  como los «Detalles técnicos» de la vista previa. */
 @Composable
-fun VerMasSection(title: String, phrase: String, content: @Composable ColumnScope.() -> Unit) {
+fun VerMasSection(
+    title: String, phrase: String,
+    expandedState: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val p = LocalPalette.current
-    var expanded by remember { mutableStateOf(false) }
-    BCard {
+    var internalExpanded by remember { mutableStateOf(false) }
+    val expanded = expandedState ?: internalExpanded
+    fun setExpanded(v: Boolean) {
+        internalExpanded = v
+        onExpandedChange?.invoke(v)
+    }
+    BCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 15.dp)) {
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            Modifier.fillMaxWidth().clickable { setExpanded(!expanded) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Text(phrase, color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+                Text(title, color = p.text, fontSize = 15.5.sp, fontWeight = FontWeight.Bold)
+                if (phrase.isNotEmpty()) Text(phrase, color = p.textSecondary,
+                    fontSize = 13.sp, lineHeight = 18.sp)
             }
-            Text(if (expanded) "Ocultar" else "Ver más", color = p.primary,
-                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Text(if (expanded) "–" else "+", color = p.primary,
+                fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
     if (expanded) {
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Column { content() }
     }
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(12.dp))
 }

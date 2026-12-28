@@ -1,5 +1,6 @@
 package com.baterion.app
 
+import com.baterion.app.domain.AppUsage
 import com.baterion.app.domain.ChargeSessionInfo
 import com.baterion.app.domain.Redesign270
 import org.junit.Assert.assertEquals
@@ -16,6 +17,13 @@ class Redesign270Test {
     }
     @Test fun csvEmptyOnlyHeader() {
         assertEquals(1, Redesign270.chargeHistoryCsv(emptyList()).trim().lines().size)
+    }
+    @Test fun appsCsvHasHeaderAndRow() {
+        val csv = Redesign270.appsCsv(listOf(
+            AppUsage("com.ejemplo", "Ejemplo", 60, 10, 0L, false, 5.5, 270)
+        ))
+        assertTrue(csv.startsWith("app,porcentaje_estimado"))
+        assertTrue(csv.contains("\"Ejemplo\",5.5,270,60,10"))
     }
     @Test fun notificationExtraOnlyEnabledWithData() {
         assertEquals("", Redesign270.notificationExtra(false, 1.0, false, 500, false, 4.1, false, 60))

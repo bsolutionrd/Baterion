@@ -42,6 +42,9 @@ import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.SimpleLineChart
 import com.baterion.app.ui.components.QuestionHeader
 import com.baterion.app.ui.components.VerMasSection
+import com.baterion.app.ui.components.StatusPill
+import com.baterion.app.ui.components.MeaningText
+import com.baterion.app.ui.components.InnerTabs
 import com.baterion.app.domain.Redesign270
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
@@ -58,6 +61,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
     @Suppress("UNUSED_EXPRESSION") vm
     val context270 = LocalContext.current
     var selectedCharge270 by remember { mutableStateOf<Int?>(null) }
+    var cargaTab271 by remember { mutableStateOf("Ahora") }
     val csvLauncher270 = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri ->
@@ -77,8 +81,168 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         // 1. Título + tarjeta principal de potencia
-        QuestionHeader("Cargando", "¿Está cargando bien?", "Potencia en vivo y tiempo restante primero. Horarios, pruebas e historial están en «Ver más».")
+        QuestionHeader("Cargando", "Carga", "Qué está pasando ahora y cómo han sido tus cargas.")
+        InnerTabs(listOf("Ahora", "Historial"), cargaTab271) { cargaTab271 = it }
 
+        if (cargaTab271 == "Ahora") {
+        // ===== Vista previa: tarjeta principal de energía =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(
+                    "${battery.level}% · " + when {
+                        battery.charging -> "Cargando"
+                        battery.pluggedIn -> "Conectado"
+                        else -> "Sin cargar"
+                    },
+                    if (battery.charging) true else null
+                )
+                val w = battery.watts
+                if (battery.charging && w != null) {
+                    StatusPill(
+                        when { w >= 15 -> "Carga rápida"; w >= 7 -> "Carga normal"; else -> "Carga lenta" },
+                        w >= 7
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                if (battery.charging) "Energía que está entrando" else "Energía que está saliendo",
+                color = p.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    battery.watts?.let { Calc.fmt1(kotlin.math.abs(it)) } ?: "—",
+                    color = p.primary, fontSize = 52.sp, lineHeight = 56.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp
+                )
+                Text(" W", color = p.textSecondary, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            MeaningText(
+                when {
+                    battery.watts == null ->
+                        "Este teléfono no reporta la potencia ahora mismo; " +
+                            "no se inventa. Mira la corriente abajo."
+                    battery.charging && battery.watts >= 15 ->
+                        "Carga rápida y sana. Al pasar de 80% baja sola para cuidar la batería."
+                    battery.charging ->
+                        "Está cargando. Cerca del límite o del 100% la potencia baja sola, es normal."
+                    kotlin.math.abs(battery.watts) < 1.5 ->
+                        "Es poco: el teléfono está tranquilo. Usándolo fuerte puede pasar de 3 W."
+                    else ->
+                        "Gasto normal usando el teléfono. Si baja mucho más rápido, mira Drenaje."
+                }
+            )
+            Spacer(Modifier.height(6.dp))
+            DividerLine()
+            val etaMin271 = if (battery.pluggedIn) Calc.chargeEtaMinutes(
+                level = battery.level,
+                targetPct = state.effectiveLimitPct ?: 100,
+                currentRatePerHour = state.charger?.currentRatePerHour,
+                watts = battery.watts, voltageV = battery.voltageV,
+                capacityMah = state.prefs.capacityMah,
+                typicalRatePerHour = state.charger?.medianRatePerHour
+            ) else state.prediction?.let {
+                ((it.emptyAt - System.currentTimeMillis()) / 60000L).coerceAtLeast(0)
+            }
+            InfoRow(
+                if (battery.pluggedIn) "Listo en" else "Tiempo que te queda",
+                etaMin271?.let { Calc.fmtDuration(it) } ?: "Sin datos aún"
+            )
+            val ritmo271 = state.session?.drainOnPerHour
+                ?: battery.currentMa?.let {
+                    if (state.prefs.capacityMah > 0)
+                        kotlin.math.abs(it).toDouble() / state.prefs.capacityMah * 100.0
+                    else null
+                }
+            InfoRow(
+                if (battery.charging) "Ritmo de subida" else "Ritmo de bajada",
+                ritmo271?.let { "${Calc.fmt1(it)}% por hora" } ?: "Sin datos aún"
+            )
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" } ?: "—"
+            )
+            if (state.currentSeries.size >= 2) {
+                Spacer(Modifier.height(6.dp))
+                SimpleLineChart(values = state.currentSeries)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("hace unos minutos", color = p.textSecondary, fontSize = 12.sp)
+                    Text("ahora", color = p.textSecondary, fontSize = 12.sp)
+                }
+            } else {
+                NoteText("La gráfica de corriente aparecerá con unas lecturas más del monitor.")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // ===== Vista previa: límite de carga simple =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text("Límite de carga", color = p.textSecondary,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                StatusPill(
+                    if (state.prefs.chargeLimitOn) "Activo · ${state.prefs.chargeLimitPct}%"
+                    else "Sin límite",
+                    if (state.prefs.chargeLimitOn) true else null
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${state.prefs.chargeLimitPct}", color = p.text,
+                    fontSize = 29.sp, lineHeight = 34.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+                Text("% y se detiene", color = p.textSecondary, fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+            }
+            SliderRow(
+                title = "Detener la carga en",
+                detail = "Al llegar ahí, deja de cargar aunque siga enchufado.",
+                value = state.prefs.chargeLimitPct.toFloat(),
+                range = 40f..100f,
+                valueLabel = "${state.prefs.chargeLimitPct}%",
+                onChange = {
+                    vm.setChargeLimitPrefs(
+                        state.prefs.chargeLimitOn, it.roundToInt(),
+                        state.prefs.rechargeLevelPct,
+                        state.prefs.rechargeApplyAfterMax,
+                        state.prefs.passThroughOn, state.prefs.passThroughPct
+                    )
+                }
+            )
+            ToggleRow(
+                title = "Limitar carga",
+                detail = "Usa el limitador de Samsung. Horario de noche y " +
+                    "modo de paso están en «Ver más».",
+                checked = state.prefs.chargeLimitOn,
+                onChange = { on ->
+                    vm.setChargeLimitPrefs(
+                        on, state.prefs.chargeLimitPct,
+                        state.prefs.rechargeLevelPct,
+                        state.prefs.rechargeApplyAfterMax,
+                        state.prefs.passThroughOn, state.prefs.passThroughPct
+                    )
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton(
+                if (state.chargeLimitBusy) "Aplicando…" else "Aplicar límite",
+                enabled = !state.chargeLimitBusy
+            ) { vm.applyChargeLimit() }
+            state.chargeLimitMessage?.let {
+                Spacer(Modifier.height(8.dp)); NoteText(it)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        VerMasSection(
+            "Ver más de Cargando",
+            "Tiempo restante detallado, recarga y modo de paso, horario, calor, carga completa a tu hora, corriente y pruebas de cargador. Nada se quitó."
+        ) {
         BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -399,8 +563,6 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(14.dp))
 
-        // ---- 2.3.0: horario, cargador, calor, hora objetivo, historial ----
-        VerMasSection("Ver más de Cargando", "Horario, calor, carga completa a tu hora, corriente, pruebas de cargador e historial tocable.") {
         SectionTitle("Horario y cargador")
         BCard {
             val prefs = state.prefs
@@ -824,70 +986,96 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(14.dp))
 
-        // 6. Historial de carga
-        SectionTitle("Historial de carga")
-        NoteText("Toca una carga para ver su detalle. Puedes exportar todo a CSV.")
-        Spacer(Modifier.height(8.dp))
-        SecondaryButton("Exportar CSV", enabled = state.chargeHistory.isNotEmpty()) {
-            csvLauncher270.launch("baterion-historial-carga.csv")
+        Features260Cards(state, vm)
+        Cargando240(state, vm)
         }
-        Spacer(Modifier.height(10.dp))
-        BCard {
+        } else {
+        // ===== Vista previa: historial tocable con gráfica y CSV =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Tus últimas cargas", color = p.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                SecondaryButton("Exportar CSV", enabled = state.chargeHistory.isNotEmpty()) {
+                    csvLauncher270.launch("baterion-historial-carga.csv")
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            NoteText("Toca una carga para ver su gráfica.")
             if (state.chargeHistory.isEmpty()) {
-                NoteText(
+                Spacer(Modifier.height(10.dp))
+                MeaningText(
                     "Todavía no hay cargas registradas. Cuando cargues con " +
                         "Baterion vigilando, cada carga quedará aquí con su " +
-                        "duración, potencia máxima y temperatura."
+                        "duración, potencia y temperatura."
                 )
             } else {
                 state.chargeHistory.forEachIndexed { index, charge ->
-                    if (index > 0) DividerLine()
+                    DividerLine()
                     Row(
                         Modifier.fillMaxWidth().clickable {
                             selectedCharge270 = if (selectedCharge270 == index) null else index
-                        },
+                        }.padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 "${charge.fromLevel}% → ${charge.toLevel}%",
-                                color = p.text, fontSize = 16.sp,
-                                fontWeight = FontWeight.SemiBold
+                                color = if (selectedCharge270 == index) p.primary else p.text,
+                                fontSize = 15.sp, fontWeight = FontWeight.Bold
                             )
                             Text(
                                 Calc.fmtDateTime(charge.start),
-                                color = p.textSecondary, fontSize = 13.sp
+                                color = p.textSecondary, fontSize = 12.5.sp
                             )
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            Calc.fmtDuration(charge.durationMin),
-                            color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold
-                        )
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "${Calc.fmt1(charge.maxWatts)} W",
+                                color = p.primary, fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                Calc.fmtDuration(charge.durationMin),
+                                color = p.textSecondary, fontSize = 12.sp
+                            )
+                        }
                     }
                     if (selectedCharge270 == index) {
-                        Spacer(Modifier.height(4.dp))
+                        // Gráfica honesta de máximos registrados (no hay
+                        // serie por minuto guardada de esa sesión).
+                        Text("Potencia máxima", color = p.textSecondary,
+                            fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        ProgressBar((charge.maxWatts / 45.0).toFloat().coerceIn(0f, 1f), color = p.primary)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Temperatura máxima", color = p.textSecondary,
+                            fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        ProgressBar(
+                            (charge.maxTempC / 50.0).toFloat().coerceIn(0f, 1f),
+                            color = if (charge.maxTempC >= 42) p.danger else p.amber
+                        )
+                        Spacer(Modifier.height(6.dp))
                         InfoRow("Duración", Calc.fmtDuration(charge.durationMin))
                         InfoRow("Potencia máxima", "${Calc.fmt1(charge.maxWatts)} W")
                         InfoRow("Temperatura máxima", "${Calc.fmt1(charge.maxTempC)} °C")
                         charge.estCapacityMah?.let { est ->
-                            InfoRow(
-                                "Capacidad estimada",
-                                "${Calc.fmtInt(est)} mAh",
-                                valueColor = p.primary
-                            )
+                            InfoRow("Capacidad estimada", "${Calc.fmtInt(est)} mAh",
+                                valueColor = p.primary)
                         }
-                        NoteText("Detalle de esta sesión registrada por Baterion.")
-                    } else {
-                        NoteText("Toca para ver potencia, temperatura y capacidad estimada.")
+                        NoteText(
+                            "Gráfica de los máximos de esta sesión registrada " +
+                                "por Baterion; no se inventa la curva minuto a minuto."
+                        )
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
         }
-
-        Features260Cards(state, vm)
-        Cargando240(state, vm)
+        Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(96.dp))
     }

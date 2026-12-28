@@ -65,6 +65,9 @@ import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.components.SliderRow
 import com.baterion.app.ui.components.ToggleRow
 import com.baterion.app.ui.components.QuestionHeader
+import com.baterion.app.ui.components.MeaningText
+import com.baterion.app.ui.components.VerMasSection
+import com.baterion.app.ui.components.GroupTitle
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.ui.theme.ThemeMode
 import com.baterion.app.viewmodel.MainViewModel
@@ -121,6 +124,7 @@ fun AjustesScreen(
     // Buscador (2.6.4): filtra funciones reales sin acentos y cada
     // resultado lleva a su tarjeta (scroll) o a Mods/Tutorial/pestaña.
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var infoExpanded271 by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     // Posición Y de cada tarjeta dentro de la columna con scroll.
@@ -130,12 +134,16 @@ fun AjustesScreen(
     }
     fun openEntry(entry: SettingsSearch.Entry) {
         when (entry.destination) {
-            SettingsSearch.Destination.AJUSTES ->
+            SettingsSearch.Destination.AJUSTES -> {
+                if (entry.section in listOf("info_bateria", "temperatura_telefono", "telefono")) {
+                    infoExpanded271 = true
+                }
                 entry.section?.let { sectionPositions[it] }?.let { y ->
                     scope.launch {
                         scrollState.animateScrollTo((y - 12).coerceAtLeast(0))
                     }
                 }
+            }
             SettingsSearch.Destination.MODS -> onOpenMods()
             SettingsSearch.Destination.TUTORIAL -> onOpenTutorial()
             SettingsSearch.Destination.SALUD -> onOpenTab(0)
@@ -151,14 +159,13 @@ fun AjustesScreen(
             .verticalScroll(scrollState)
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        QuestionHeader("Ajustes", "¿Qué puedo cambiar?", "Busca por nombre o baja por secciones. Todo lo de antes sigue aquí.")
+        QuestionHeader("Ajustes", "Ajustes", "Busca lo que necesitas, sin recorrer toda la lista.")
         // ---------- Buscador de funciones (2.6.4) ----------
-        BCard {
-            SectionTitle("Buscar en Baterion")
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Buscar función o ajuste") },
+                placeholder = { Text("Busca: límite, noche, aviso, tema…") },
                 leadingIcon = {
                     Icon(
                         Icons.Filled.Search,
@@ -182,21 +189,13 @@ fun AjustesScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             if (searchQuery.isBlank()) {
-                Spacer(Modifier.height(8.dp))
-                NoteText(
-                    "Escribe sin acentos si quieres: límite, Hz, iconos, " +
-                        "respaldo, widget, comunidad… Toca un resultado " +
-                        "y te llevo directo a esa función."
-                )
+                // Vista previa: solo el buscador, sin texto extra.
             } else {
                 val results = SettingsSearch.search(searchQuery)
                 Spacer(Modifier.height(10.dp))
                 if (results.isEmpty()) {
-                    NoteText(
-                        "Sin resultados para «${searchQuery.trim()}». " +
-                            "Prueba con otra palabra: límite, Hz, iconos, " +
-                            "respaldo o widget."
-                    )
+                    MeaningText("No encontré eso.")
+                    NoteText("Prueba con «carga», «noche» o «aviso».")
                 } else {
                     results.forEach { entry ->
                         Row(
@@ -239,239 +238,7 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- Info de la batería ----------
-        BCard(sectionModifier("info_bateria")) {
-            SectionTitle("Info de la batería")
-            InfoRow("Nivel", "${battery.level}%")
-            InfoRow("Estado", battery.status)
-            InfoRow("Indicador de salud", battery.health)
-            InfoRow("Tecnología", battery.technology)
-            InfoRow(
-                "Contador de carga",
-                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow("Capacidad original", "${Calc.fmtInt(prefs.capacityMah)} mAh")
-            InfoRow(
-                "Ciclos contados por la app",
-                buildString {
-                    append("${Calc.fmt1(prefs.cyclesCounted)} ciclos")
-                    if (prefs.cyclesSince > 0) {
-                        append(" · desde ${Calc.fmtDateTime(prefs.cyclesSince)}")
-                    }
-                }
-            )
-            NoteText(
-                "Un ciclo es usar el 100% de la batería acumulado: por ejemplo, bajar " +
-                    "del 100% al 50% dos veces suma 1 ciclo. Baterion los cuenta desde " +
-                    "que empezó a registrar en este teléfono, no desde que el teléfono " +
-                    "era nuevo."
-            )
-            Spacer(Modifier.height(4.dp))
-            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
-            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
-            InfoRow(
-                "Corriente",
-                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow("Tipo de batería", "Una celda (detectada)")
-            InfoRow("Fuente", battery.plugged)
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Temperatura del teléfono ----------
-        BCard(sectionModifier("temperatura_telefono")) {
-            SectionTitle("Temperatura del teléfono")
-            InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
-            InfoRow(
-                "Procesador (CPU)",
-                phone?.cpuTempC?.let { "${Calc.fmt1(it)} °C" }
-                    ?: "No disponible en este teléfono"
-            )
-            InfoRow(
-                "Nivel de calor",
-                phone?.thermalStatus ?: "No disponible en este teléfono"
-            )
-            InfoRow(
-                "Margen antes de ralentizarse",
-                phone?.thermalHeadroomPercent?.let { "$it%" } ?: "No disponible"
-            )
-            NoteText(
-                "No todos los teléfonos exponen la temperatura del procesador a las " +
-                    "apps. Cuando no está disponible, Baterion lo dice así y no inventa " +
-                    "un número; el nivel de calor es el que reporta Android."
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Teléfono ----------
-        BCard(sectionModifier("telefono")) {
-            SectionTitle("Teléfono")
-            if (phone == null) {
-                NoteText("No se pudo leer la información del teléfono todavía.")
-            } else {
-                InfoRow("Nombre", phone.name)
-                InfoRow("Modelo", phone.model)
-                InfoRow("Android", phone.androidVersion)
-                InfoRow("SDK", phone.sdk.toString())
-                InfoRow("Compilación", phone.build)
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        SectionTitle("Más ajustes")
-        NoteText("Todo se guarda en tu teléfono. Sin cuentas y sin anuncios.")
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Mods 2.5.0 ----------
-        BCard(sectionModifier("mods")) {
-            SectionTitle("Mods")
-            NoteText(
-                "Hz por app y AOD, doze rápido, horarios múltiples de " +
-                    "límite, perfiles Casa/Trabajo/Juego/Viaje, radios " +
-                    "al dormir, ultra ahorro, respaldo automático y más. " +
-                    "Todo apagado por defecto salvo el interruptor maestro."
-            )
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Abrir Mods") { onOpenMods() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Tutorial 2.6.0 ----------
-        BCard(sectionModifier("tutorial")) {
-            SectionTitle("Tutorial")
-            NoteText(
-                "Cómo usar Baterion, tema por tema: salud, carga, " +
-                    "drenaje, uso, Mods, Shizuku, respaldo y más. " +
-                    "Queda guardado aquí para repetirlo cuando quieras."
-            )
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Abrir tutorial") { onOpenTutorial() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Idioma ----------
-        BCard(sectionModifier("idioma")) {
-            SectionTitle("Idioma")
-            InfoRow("Idioma actual", prefs.language)
-            Spacer(Modifier.height(4.dp))
-            listOf("Idioma del teléfono", "Español").forEach { lang ->
-                SelectableRow(
-                    label = lang,
-                    selected = prefs.language == lang,
-                    onClick = { vm.setLanguage(lang) }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            DividerLine()
-            NoteText(
-                "Repetir la configuración vuelve a mostrar el asistente inicial. " +
-                    "No borra tus registros ni tu historial."
-            )
-            Spacer(Modifier.height(10.dp))
-            SecondaryButton("Repetir configuración") { vm.repeatSetup() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Tema ----------
-        BCard(sectionModifier("tema")) {
-            SectionTitle("Tema")
-            ThemeMode.entries.forEach { mode ->
-                SelectableRow(
-                    label = mode.label,
-                    selected = prefs.themeMode == mode,
-                    onClick = { vm.setTheme(mode) }
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-            NoteText(
-                "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
-                    "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
-            )
-            Spacer(Modifier.height(8.dp))
-            NoteText(
-                "Liquid Glass usa tarjetas de cristal y menú esmerilado, con desenfoque " +
-                    "real del fondo en tarjetas y menú. El desenfoque necesita " +
-                    "Android 12 o más nuevo; en versiones anteriores se ve " +
-                    "translúcido sin desenfoque."
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Enviar comentarios / diagnóstico ----------
-        BCard(sectionModifier("diagnostico")) {
-            SectionTitle("Enviar comentarios / diagnóstico")
-            NoteText(
-                "La app no envía nada por su cuenta (internet solo para " +
-                    "actualizaciones y, si lo activas, la comunidad/" +
-                    "estadísticas anónimas). El diagnóstico se prepara en este " +
-                    "teléfono y se comparte " +
-                    "con el selector del sistema: tú eliges por dónde enviarlo. " +
-                    "Incluye solo datos de batería y del teléfono (modelo, Android, " +
-                    "nivel, salud, temperatura y drenaje en reposo), nada personal."
-            )
-            Spacer(Modifier.height(10.dp))
-            PrimaryButton("Compartir diagnóstico") { vm.shareDiagnostic() }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // ---------- Modo avanzado ----------
-        BCard(sectionModifier("modo_avanzado")) {
-            SectionTitle("Modo avanzado (opcional)")
-            NoteText(
-                "Android no deja que una app normal vea las estadísticas reales de " +
-                    "consumo por app ni los wakelocks (qué mantiene el teléfono " +
-                    "despierto con la pantalla apagada). Esos datos requieren un " +
-                    "permiso único que se concede una sola vez, vía Wireless " +
-                    "Debugging (depuración inalámbrica) o con la app Shizuku. " +
-                    "También sirve para limitar la carga a tu gusto y el " +
-                    "modo de paso en la pestaña Cargando."
-            )
-            Spacer(Modifier.height(8.dp))
-            NoteText(
-                "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
-                    "los finge: esa parte simplemente queda sin datos. Activar esta " +
-                    "opción no concede el permiso por sí sola. Como todo en Baterion, " +
-                    "se trabaja solo en este teléfono y nunca se envía nada."
-            )
-            Spacer(Modifier.height(8.dp))
-            InfoRow(
-                "Shizuku en este teléfono",
-                if (state.shizukuInstalled) "Instalado" else "No instalado",
-                valueColor = if (state.shizukuInstalled) p.ok else p.textSecondary
-            )
-            if (!state.shizukuInstalled) {
-                NoteText(
-                    "Shizuku no está instalado. Sin Shizuku (o sin el permiso vía " +
-                        "Wireless Debugging) el modo avanzado no puede leer esas " +
-                        "estadísticas."
-                )
-            } else {
-                NoteText(
-                    "Shizuku está instalado; aun así hace falta autorizar el permiso " +
-                        "para que haya datos avanzados."
-                )
-            }
-            ToggleRow(
-                title = "Activar modo avanzado",
-                detail = "Solo tendrá datos si el permiso único está concedido vía " +
-                    "Wireless Debugging o Shizuku.",
-                checked = prefs.advancedOn,
-                onChange = { vm.setAdvanced(it) }
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
+        GroupTitle("Avisos")
         // ---------- Monitor de batería ----------
         BCard(sectionModifier("monitor")) {
             SectionTitle("Monitor de batería")
@@ -544,6 +311,9 @@ fun AjustesScreen(
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+
+        LiveNotificationCard(state, vm)
         Spacer(Modifier.height(12.dp))
 
         // ---------- Alertas ----------
@@ -646,34 +416,6 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- Acceso al uso ----------
-        BCard(sectionModifier("acceso_uso")) {
-            SectionTitle("Acceso al uso")
-            InfoRow(
-                "Estado",
-                if (state.usageAccess) "Concedido" else "No concedido",
-                valueColor = if (state.usageAccess) p.ok else p.danger
-            )
-            NoteText(
-                "Con este permiso Android deja ver cuánto tiempo usas cada app, y con " +
-                    "eso Baterion estima qué apps consumen más. Es una estimación por " +
-                    "tiempo de uso: Android no expone el consumo exacto por app. Los " +
-                    "datos se leen y se quedan en este teléfono y nunca se envían."
-            )
-            Spacer(Modifier.height(10.dp))
-            if (state.usageAccess) {
-                SecondaryButton("Revisar acceso al uso") {
-                    AppActions.openUsageAccess(context)
-                }
-            } else {
-                PrimaryButton("Conceder acceso al uso") {
-                    AppActions.openUsageAccess(context)
-                }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
         // ---------- Consumo nocturno ----------
         BCard(sectionModifier("consumo_nocturno")) {
             SectionTitle("Consumo nocturno")
@@ -715,6 +457,149 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        GroupTitle("Sueño profundo")
+        // ---------- Mods 2.5.0 ----------
+        BCard(sectionModifier("mods")) {
+            SectionTitle("Mods")
+            NoteText(
+                "Hz por app y AOD, doze rápido, horarios múltiples de " +
+                    "límite, perfiles Casa/Trabajo/Juego/Viaje, radios " +
+                    "al dormir, ultra ahorro, respaldo automático y más. " +
+                    "Todo apagado por defecto salvo el interruptor maestro."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Abrir Mods") { onOpenMods() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Modo avanzado ----------
+        BCard(sectionModifier("modo_avanzado")) {
+            SectionTitle("Modo avanzado (opcional)")
+            NoteText(
+                "Android no deja que una app normal vea las estadísticas reales de " +
+                    "consumo por app ni los wakelocks (qué mantiene el teléfono " +
+                    "despierto con la pantalla apagada). Esos datos requieren un " +
+                    "permiso único que se concede una sola vez, vía Wireless " +
+                    "Debugging (depuración inalámbrica) o con la app Shizuku. " +
+                    "También sirve para limitar la carga a tu gusto y el " +
+                    "modo de paso en la pestaña Cargando."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Sin ese permiso no hay datos avanzados, y Baterion no los inventa ni " +
+                    "los finge: esa parte simplemente queda sin datos. Activar esta " +
+                    "opción no concede el permiso por sí sola. Como todo en Baterion, " +
+                    "se trabaja solo en este teléfono y nunca se envía nada."
+            )
+            Spacer(Modifier.height(8.dp))
+            InfoRow(
+                "Shizuku en este teléfono",
+                if (state.shizukuInstalled) "Instalado" else "No instalado",
+                valueColor = if (state.shizukuInstalled) p.ok else p.textSecondary
+            )
+            if (!state.shizukuInstalled) {
+                NoteText(
+                    "Shizuku no está instalado. Sin Shizuku (o sin el permiso vía " +
+                        "Wireless Debugging) el modo avanzado no puede leer esas " +
+                        "estadísticas."
+                )
+            } else {
+                NoteText(
+                    "Shizuku está instalado; aun así hace falta autorizar el permiso " +
+                        "para que haya datos avanzados."
+                )
+            }
+            ToggleRow(
+                title = "Activar modo avanzado",
+                detail = "Solo tendrá datos si el permiso único está concedido vía " +
+                    "Wireless Debugging o Shizuku.",
+                checked = prefs.advancedOn,
+                onChange = { vm.setAdvanced(it) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Acceso al uso ----------
+        BCard(sectionModifier("acceso_uso")) {
+            SectionTitle("Acceso al uso")
+            InfoRow(
+                "Estado",
+                if (state.usageAccess) "Concedido" else "No concedido",
+                valueColor = if (state.usageAccess) p.ok else p.danger
+            )
+            NoteText(
+                "Con este permiso Android deja ver cuánto tiempo usas cada app, y con " +
+                    "eso Baterion estima qué apps consumen más. Es una estimación por " +
+                    "tiempo de uso: Android no expone el consumo exacto por app. Los " +
+                    "datos se leen y se quedan en este teléfono y nunca se envían."
+            )
+            Spacer(Modifier.height(10.dp))
+            if (state.usageAccess) {
+                SecondaryButton("Revisar acceso al uso") {
+                    AppActions.openUsageAccess(context)
+                }
+            } else {
+                PrimaryButton("Conceder acceso al uso") {
+                    AppActions.openUsageAccess(context)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        GroupTitle("Pantalla y apariencia")
+        // ---------- Tema ----------
+        BCard(sectionModifier("tema")) {
+            SectionTitle("Tema")
+            ThemeMode.entries.forEach { mode ->
+                SelectableRow(
+                    label = mode.label,
+                    selected = prefs.themeMode == mode,
+                    onClick = { vm.setTheme(mode) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            NoteText(
+                "El negro AMOLED usa negro puro: en pantallas OLED/AMOLED esos píxeles " +
+                    "se apagan y ahorra batería. En pantallas LCD el ahorro es mínimo."
+            )
+            Spacer(Modifier.height(8.dp))
+            NoteText(
+                "Liquid Glass usa tarjetas de cristal y menú esmerilado, con desenfoque " +
+                    "real del fondo en tarjetas y menú. El desenfoque necesita " +
+                    "Android 12 o más nuevo; en versiones anteriores se ve " +
+                    "translúcido sin desenfoque."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Idioma ----------
+        BCard(sectionModifier("idioma")) {
+            SectionTitle("Idioma")
+            InfoRow("Idioma actual", prefs.language)
+            Spacer(Modifier.height(4.dp))
+            listOf("Idioma del teléfono", "Español").forEach { lang ->
+                SelectableRow(
+                    label = lang,
+                    selected = prefs.language == lang,
+                    onClick = { vm.setLanguage(lang) }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            DividerLine()
+            NoteText(
+                "Repetir la configuración vuelve a mostrar el asistente inicial. " +
+                    "No borra tus registros ni tu historial."
+            )
+            Spacer(Modifier.height(10.dp))
+            SecondaryButton("Repetir configuración") { vm.repeatSetup() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         // ---------- Widget ----------
         BCard(sectionModifier("widget")) {
             SectionTitle("Widget")
@@ -736,6 +621,7 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        GroupTitle("Datos")
         // ---------- Actualizaciones ----------
         BCard(sectionModifier("actualizaciones")) {
             SectionTitle("Actualizaciones")
@@ -860,6 +746,129 @@ fun AjustesScreen(
             )
         }
 
+        // ---------- Enviar comentarios / diagnóstico ----------
+        BCard(sectionModifier("diagnostico")) {
+            SectionTitle("Enviar comentarios / diagnóstico")
+            NoteText(
+                "La app no envía nada por su cuenta (internet solo para " +
+                    "actualizaciones y, si lo activas, la comunidad/" +
+                    "estadísticas anónimas). El diagnóstico se prepara en este " +
+                    "teléfono y se comparte " +
+                    "con el selector del sistema: tú eliges por dónde enviarlo. " +
+                    "Incluye solo datos de batería y del teléfono (modelo, Android, " +
+                    "nivel, salud, temperatura y drenaje en reposo), nada personal."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Compartir diagnóstico") { vm.shareDiagnostic() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Tutorial 2.6.0 ----------
+        BCard(sectionModifier("tutorial")) {
+            SectionTitle("Tutorial")
+            NoteText(
+                "Cómo usar Baterion, tema por tema: salud, carga, " +
+                    "drenaje, uso, Mods, Shizuku, respaldo y más. " +
+                    "Queda guardado aquí para repetirlo cuando quieras."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Abrir tutorial") { onOpenTutorial() }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        VerMasSection(
+            "Información de la batería y el teléfono",
+            "Nivel, contador, ciclos, voltaje, temperatura y modelo. Nada se quitó.",
+            expandedState = infoExpanded271,
+            onExpandedChange = { infoExpanded271 = it }
+        ) {
+        // ---------- Info de la batería ----------
+        BCard(sectionModifier("info_bateria")) {
+            SectionTitle("Info de la batería")
+            InfoRow("Nivel", "${battery.level}%")
+            InfoRow("Estado", battery.status)
+            InfoRow("Indicador de salud", battery.health)
+            InfoRow("Tecnología", battery.technology)
+            InfoRow(
+                "Contador de carga",
+                battery.chargeCounterMah?.let { "${Calc.fmtInt(it)} mAh" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Capacidad original", "${Calc.fmtInt(prefs.capacityMah)} mAh")
+            InfoRow(
+                "Ciclos contados por la app",
+                buildString {
+                    append("${Calc.fmt1(prefs.cyclesCounted)} ciclos")
+                    if (prefs.cyclesSince > 0) {
+                        append(" · desde ${Calc.fmtDateTime(prefs.cyclesSince)}")
+                    }
+                }
+            )
+            NoteText(
+                "Un ciclo es usar el 100% de la batería acumulado: por ejemplo, bajar " +
+                    "del 100% al 50% dos veces suma 1 ciclo. Baterion los cuenta desde " +
+                    "que empezó a registrar en este teléfono, no desde que el teléfono " +
+                    "era nuevo."
+            )
+            Spacer(Modifier.height(4.dp))
+            InfoRow("Voltaje", "${Calc.fmt2(battery.voltageV)} V")
+            InfoRow("Temperatura", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Corriente",
+                battery.currentMa?.let { "${Calc.fmtInt(it)} mA" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow("Tipo de batería", "Una celda (detectada)")
+            InfoRow("Fuente", battery.plugged)
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Temperatura del teléfono ----------
+        BCard(sectionModifier("temperatura_telefono")) {
+            SectionTitle("Temperatura del teléfono")
+            InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
+            InfoRow(
+                "Procesador (CPU)",
+                phone?.cpuTempC?.let { "${Calc.fmt1(it)} °C" }
+                    ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Nivel de calor",
+                phone?.thermalStatus ?: "No disponible en este teléfono"
+            )
+            InfoRow(
+                "Margen antes de ralentizarse",
+                phone?.thermalHeadroomPercent?.let { "$it%" } ?: "No disponible"
+            )
+            NoteText(
+                "No todos los teléfonos exponen la temperatura del procesador a las " +
+                    "apps. Cuando no está disponible, Baterion lo dice así y no inventa " +
+                    "un número; el nivel de calor es el que reporta Android."
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Teléfono ----------
+        BCard(sectionModifier("telefono")) {
+            SectionTitle("Teléfono")
+            if (phone == null) {
+                NoteText("No se pudo leer la información del teléfono todavía.")
+            } else {
+                InfoRow("Nombre", phone.name)
+                InfoRow("Modelo", phone.model)
+                InfoRow("Android", phone.androidVersion)
+                InfoRow("SDK", phone.sdk.toString())
+                InfoRow("Compilación", phone.build)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        }
         // ---------- Apoya el proyecto ----------
         BCard(sectionModifier("apoya")) {
             SectionTitle("Apoya el proyecto")

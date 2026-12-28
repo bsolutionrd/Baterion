@@ -27,17 +27,21 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
-## Diseño claro (2.7.0)
+## Diseño claro (2.7.1)
 
-Cada pantalla responde una pregunta simple — Salud: «¿Mi batería está
-bien?»; Cargando: «¿Está cargando bien?»; Drenaje: «¿Por qué baja sin
-usarlo?»; Uso: «¿Qué gastó mi batería?»; Ajustes: «¿Qué puedo cambiar?» —
-con un número grande y una frase de qué significa. El menú inferior es el
-mismo de siempre y **ninguna función se quitó**: el detalle completo vive
-en «Ver más» de cada pantalla. Uso se divide en Resumen / Apps / Sueño
-profundo, el historial de carga es tocable con Exportar CSV y la
-notificación en vivo deja elegir nivel, límite, Hz, temperatura, drenaje,
-corriente, voltaje y tiempo restante.
+Igual que la vista previa aprobada, pantalla por pantalla: Salud abre con
+«¿Cómo está tu batería?», la salud en un número grande verde con su pastilla
+«Muy bien», la barra 0–100% y la rejilla capacidad/ciclos/temperatura/ahora
+mismo; Carga tiene pestañas Ahora / Historial (energía que entra o sale en
+grande, límite simple e historial tocable con gráfica de máximos y CSV);
+Drenaje, Resumen / Apps / Sueño profundo con el %/h en grande y la barra de
+sueño; Uso, Resumen / Apps / Sueño profundo tipo pastilla con la batería
+usada en grande; y Ajustes, buscador que filtra y grupos Avisos / Sueño
+profundo / Pantalla y apariencia / Datos, con el aviso fijo en vivo
+configurable y su vista previa. Cada tarjeta: un número grande, una frase de
+qué significa y si está bien o mal. El menú inferior flotante de cristal con
+la pastilla naranja es el mismo de siempre y **ninguna función se quitó**:
+todo el detalle anterior vive en «Ver más» de cada pantalla.
 
 ## Capturas
 

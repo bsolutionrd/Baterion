@@ -22,6 +22,18 @@ object Redesign270 {
         return sb.toString()
     }
 
+    fun appsCsv(apps: List<AppUsage>): String {
+        val sb = StringBuilder()
+        sb.append("app,porcentaje_estimado,mah_estimado,pantalla_min,fondo_min\n")
+        apps.forEach { a ->
+            sb.append('"').append(a.label.replace('"', ' ')).append('"').append(',')
+                .append(String.format(Locale.US, "%.1f", a.estPercent)).append(',')
+                .append(a.estMah).append(',')
+                .append(a.fgMinutes).append(',').append(a.bgMinutes).append('\n')
+        }
+        return sb.toString()
+    }
+
     /** Texto extra de la notificación según interruptores; vacío si no hay dato. */
     fun notificationExtra(
         showDrain: Boolean, drainPerHour: Double?,
