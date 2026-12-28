@@ -235,6 +235,67 @@ object SettingsSearch {
             "versiones atajos rutinas bixby icono privacidad"
         ),
 
+        ajustes(
+            "iconos_barra_266", "Iconos de la barra",
+            "Ocultar alarma, NFC, Bluetooth y más iconos del sistema",
+            "iconos_barra_266",
+            "iconos barra estado alarma nfc bluetooth wifi ocultar"
+        ),
+        ajustes(
+            "dnd_noche_266", "No molestar al cargar de noche",
+            "Horario configurable, restaura al desconectar",
+            "dnd_noche_266",
+            "no molestar noche cargar silencio horario dnd"
+        ),
+        ajustes(
+            "despertares_266", "Apps que despiertan el teléfono",
+            "Wakelocks reales o estimación etiquetada",
+            "despertares_266",
+            "despierta wakelock reposo app noche"
+        ),
+        ajustes(
+            "historial_carga_266", "Historial de carga por día",
+            "Gráfica de cargas, temperatura y vatios por día",
+            "historial_carga_266",
+            "historial carga dia grafica sesiones"
+        ),
+        ajustes(
+            "cargador_lento_266", "Cargador lento",
+            "Compara esta carga con tu mejor carga",
+            "cargador_lento_266",
+            "cargador lento vatios mejor carga aviso"
+        ),
+        ajustes(
+            "widget_salud_limite_266", "Widget salud y límite",
+            "Salud real y límite vigente en pantalla de inicio",
+            "widget_salud_limite_266",
+            "widget salud limite inicio bloqueo"
+        ),
+        ajustes(
+            "copia_saf_266", "Copia automática verificada",
+            "Archivo tuyo vía SAF, leído de vuelta al escribir",
+            "copia_saf_266",
+            "copia respaldo saf archivo drive automatica verificada"
+        ),
+        ajustes(
+            "prueba_drenaje_266", "Prueba guiada de drenaje",
+            "Antes y después con condiciones y margen",
+            "prueba_drenaje_266",
+            "prueba drenaje antes despues reposo guiada"
+        ),
+        ajustes(
+            "salud_rapida_266", "Salud que baja rápido",
+            "Aviso si la salud cae en un mes",
+            "salud_rapida_266",
+            "salud baja rapido mes aviso caida"
+        ),
+        ajustes(
+            "modo_viaje_266", "Modo viaje de un toque",
+            "Límite 100 y radios, reversible",
+            "modo_viaje_266",
+            "viaje un toque limite radios datos reversible"
+        ),
+
         // ---------- Mods (navegación existente) ----------
         mods(
             "mods", "Mods",
@@ -280,11 +341,6 @@ object SettingsSearch {
             "extras", "Extras de Mods",
             "Animaciones, brillo extra, resolución y velocidad de red",
             "animaciones brillo extra resolucion qhd fhd velocidad red actividades redimensionables pantalla dividida"
-        ),
-        mods(
-            "bateria_barra", "Batería en la barra",
-            "Icono, número, los dos o ninguno en la barra de estado",
-            "barra estado icono numero pildora fondo porcentaje ocultar status bar quickstar good lock"
         ),
         mods(
             "perfiles", "Perfiles Casa, Trabajo, Juego y Viaje",
