@@ -72,33 +72,15 @@ class TutorialGate263Test {
     }
 
     @Test
-    fun `samsung moderno solo icono y ninguno no se fingen`() {
-        assertFalse(
-            StatusBarBattery.optionSupported(
-                StatusBarBattery.Brand.SAMSUNG, 37,
-                StatusBarBattery.Option.SOLO_ICONO
-            )
-        )
-        assertFalse(
-            StatusBarBattery.optionSupported(
-                StatusBarBattery.Brand.SAMSUNG, 37,
-                StatusBarBattery.Option.NINGUNO
-            )
-        )
-        assertFalse(
-            StatusBarBattery.optionSupported(
-                StatusBarBattery.Brand.SAMSUNG, 37,
-                StatusBarBattery.Option.SOLO_NUMERO
-            )
-        )
-        assertTrue(
-            StatusBarBattery.optionSupported(
-                StatusBarBattery.Brand.SAMSUNG, 37,
-                StatusBarBattery.Option.ICONO_Y_NUMERO
-            )
-        )
-        // Samsung anterior y otras marcas: las cuatro opciones.
+    fun `samsung moderno las cuatro opciones se intentan 264`() {
+        // 2.6.4: ya no se declara imposible; fondo de la píldora,
+        // icon_blacklist e icono propio en «Solo icono».
         for (option in StatusBarBattery.Option.entries) {
+            assertTrue(
+                StatusBarBattery.optionSupported(
+                    StatusBarBattery.Brand.SAMSUNG, 37, option
+                )
+            )
             assertTrue(
                 StatusBarBattery.optionSupported(
                     StatusBarBattery.Brand.SAMSUNG, 35, option
@@ -110,10 +92,14 @@ class TutorialGate263Test {
                 )
             )
         }
-        val msg = StatusBarBattery.unsupportedMessage(
-            StatusBarBattery.Option.SOLO_ICONO
+        assertTrue(
+            StatusBarBattery.overlayNeeded(
+                StatusBarBattery.Brand.SAMSUNG, 37,
+                StatusBarBattery.Option.SOLO_ICONO
+            )
         )
-        assertTrue(msg.contains("no permite quitar el número"))
-        assertTrue(msg.contains("No se aplicó"))
+        val msg = StatusBarBattery.overlayPermissionMessage()
+        assertTrue(msg.contains("mostrar sobre otras apps"))
+        assertTrue(msg.contains("no se guardó tu elección"))
     }
 }

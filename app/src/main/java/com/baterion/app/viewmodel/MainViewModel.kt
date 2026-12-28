@@ -1162,8 +1162,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         result.message
     }
 
-    /** «Batería en la barra» (2.6.1): la elección solo se guarda
-     *  si las claves se confirmaron por lectura. */
+    /** «Batería en la barra» (2.6.1; Samsung moderno 2.6.4): la
+     *  elección solo se guarda si se confirmó por lectura y, en
+     *  «Solo icono» moderno, si el icono propio quedó activo. Sin
+     *  permiso de overlay se abre su ajuste y no se guarda nada:
+     *  el usuario vuelve y toca la opción otra vez. */
     fun setStatusBarBattery(option: StatusBarBattery.Option) {
         _state.update {
             it.copy(modsStatusBarMessage = "Aplicando «${option.label}»…")
@@ -1176,7 +1179,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _state.update { it.copy(modsStatusBarMessage = result.message) }
+            if (result.needsOverlayPermission) {
+                openOverlayPermissionSettings(ctx)
+            }
             result.message
+        }
+    }
+
+    /** Abre «mostrar sobre otras apps» para Baterion (2.6.4). */
+    fun openStatusBarOverlayPermission() {
+        openOverlayPermissionSettings(getApplication<Application>())
+    }
+
+    private fun openOverlayPermissionSettings(
+        ctx: android.content.Context
+    ) {
+        runCatching {
+            val intent = android.content.Intent(
+                android.provider.Settings
+                    .ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:${ctx.packageName}")
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+        }.onFailure {
+            _state.update {
+                it.copy(
+                    modsStatusBarMessage =
+                        "No se pudo abrir el ajuste de permiso. " +
+                            "Hazlo a mano: Ajustes → Aplicaciones → " +
+                            "Baterion → Mostrar sobre otras apps, " +
+                            "actívalo y vuelve a tocar «Solo icono»."
+                )
+            }
         }
     }
 

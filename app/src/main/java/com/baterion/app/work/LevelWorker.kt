@@ -72,6 +72,16 @@ class BootReceiver : BroadcastReceiver() {
                                 com.baterion.app.data.Mods250.Trigger.ARRANQUE
                             )
                         }
+                        // «Solo icono» moderno (2.6.4): rearrancar el
+                        // icono propio si estaba elegido y el permiso
+                        // de overlay sigue concedido. El reconcile de
+                        // arriba ya lo intenta; esto lo deja explícito
+                        // tras reiniciar/actualizar.
+                        runCatching {
+                            com.baterion.app.data
+                                .StatusBarBatteryControl
+                                .restartOverlayIfWanted(appContext)
+                        }
                         // Tras reiniciar/actualizar, reaplicar el límite
                         // guardado si Samsung lo reinició (2.2.1).
                         Repository(appContext).ensureChargeLimit()

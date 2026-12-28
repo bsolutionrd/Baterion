@@ -21,15 +21,29 @@ package com.baterion.app.domain
  * porcentaje + `icon_blacklist` y se guía al menú de HyperOS, que es
  * quien manda de verdad en esa marca.
  *
+ * Samsung moderno (One UI 8.5/9, Android 16/17, SDK >= 36): Samsung
+ * quitó el interruptor de porcentaje; el número va siempre dentro
+ * de la píldora y el ajuste nativo solo muestra u oculta el fondo.
+ * Desde 2.6.4 las cuatro opciones se intentan de verdad con vías
+ * públicas, sin fingir que son nativas:
+ *  - «Icono+número»: quitar «battery» de `icon_blacklist` y
+ *    `display_battery_percentage=1`, interpretada como fondo de la
+ *    píldora encendido. Incertidumbre documentada: esa clave era la
+ *    del porcentaje; que en moderno gobierne el fondo es la lectura
+ *    que encaja con el ajuste nativo que queda, no una garantía.
+ *  - «Solo número»: quitar «battery» de la lista y la clave a 0
+ *    (fondo apagado; el número sin píldora).
+ *  - «Ninguno»: añadir «battery» a `icon_blacklist` para ocultar
+ *    la píldora entera. Si Samsung lo ignora, la vía es QuickStar
+ *    (Good Lock): Visibility of Indicator Icons > Battery Icon.
+ *  - «Solo icono»: añadir «battery» a la lista y dibujar un icono
+ *    propio de Baterion (overlay, sin número) en la esquina de la
+ *    barra. No es el icono nativo de Samsung; si la lista se
+ *    ignora pueden verse los dos y el mensaje lo dice.
+ *
  * Honestidad: que la clave quede escrita y se lea de vuelta NO
- * garantiza que la barra cambie. En Samsung One UI 8.5/9 (Android
- * 16/17) Samsung quitó el interruptor de porcentaje: el número va
- * siempre dentro de la píldora y el único ajuste nativo es mostrar
- * u ocultar el fondo (soporte oficial de Samsung). Ahí «Solo
- * icono» y «Ninguno» no existen de forma nativa y Baterion lo dice
- * claro en vez de fingir que aplicó; «Solo número» es quitar el
- * fondo en el ajuste del sistema. En el resto, la confirmación
- * visual es del usuario mirando su barra.
+ * garantiza que la barra cambie. La confirmación visual es del
+ * usuario mirando su barra.
  */
 object StatusBarBattery {
 
@@ -71,11 +85,12 @@ object StatusBarBattery {
             percentKeys = listOf(KEY_PERCENT_SAMSUNG, KEY_PERCENT_AOSP),
             systemGuide = "Ajustes → Notificaciones → Barra de estado → " +
                 "Mostrar fondo de batería",
-            honestNote = "En Samsung con One UI 8.5 o 9 el número " +
-                "siempre se ve dentro de la píldora: Samsung quitó " +
-                "el interruptor de porcentaje y solo deja mostrar " +
-                "u ocultar el fondo. «Solo icono» y «Ninguno» no " +
-                "se pueden de forma nativa en esos modelos."
+            honestNote = "En Samsung moderno (One UI 8.5/9) el " +
+                "número nativo siempre va dentro de la píldora. " +
+                "Baterion intenta las cuatro opciones: fondo de " +
+                "la píldora, ocultar la píldora con " +
+                "icon_blacklist y, en «Solo icono», un icono " +
+                "propio de Baterion sin número (no el nativo)."
         ),
         PIXEL(
             label = "Pixel (Google)",
@@ -145,42 +160,70 @@ object StatusBarBattery {
         }
     }
 
-    // ---- Samsung moderno: el número no se puede quitar ----
+    // ---- Samsung moderno (SDK >= 36): las 4 opciones se intentan ----
+
+    /** SDK desde el que Samsung es «moderno» (Android 16). */
+    const val SAMSUNG_MODERN_SDK = 36
 
     /**
-     * Samsung con Android 16+ (One UI 8.5/9): el porcentaje va
-     * siempre dentro de la píldora. Comprobado en S25+ Android 17:
-     * las claves de porcentaje quedan a 0 y el número sigue visible.
+     * Samsung con Android 16+ (One UI 8.5/9): el porcentaje nativo
+     * va siempre dentro de la píldora. Comprobado en S25+ Android
+     * 17: las claves de porcentaje quedan a 0 y el número sigue
+     * visible. Esto describe la píldora nativa, no lo que Baterion
+     * puede intentar alrededor (fondo, blacklist, icono propio).
      */
     fun samsungNumberAlways(brand: Brand, sdkInt: Int): Boolean =
-        brand == Brand.SAMSUNG && sdkInt >= 36
+        brand == Brand.SAMSUNG && sdkInt >= SAMSUNG_MODERN_SDK
+
+    /** Alias claro de [samsungNumberAlways] para el plan moderno. */
+    fun samsungModern(brand: Brand, sdkInt: Int): Boolean =
+        samsungNumberAlways(brand, sdkInt)
 
     /**
-     * ¿La opción existe de verdad en este teléfono? En Samsung
-     * moderno solo «Icono+número» se puede dejar desde Baterion;
-     * «Solo número» es quitar el fondo en el ajuste del sistema y
-     * «Solo icono»/«Ninguno» no existen de forma nativa.
+     * ¿La opción se puede intentar en este teléfono? Desde 2.6.4
+     * sí, las cuatro en todas las marcas: en Samsung moderno
+     * «Solo icono»/«Ninguno» van por `icon_blacklist` (más el
+     * icono propio en «Solo icono») y «Solo número» por el fondo
+     * de la píldora. Intentable no es garantizado: la marca puede
+     * ignorar la clave y el mensaje lo dice.
      */
     fun optionSupported(brand: Brand, sdkInt: Int, option: Option): Boolean =
-        !samsungNumberAlways(brand, sdkInt) ||
-            option == Option.ICONO_Y_NUMERO
+        true
 
-    /** Explicación clara cuando Samsung no permite la opción. */
-    fun unsupportedMessage(option: Option): String = when (option) {
-        Option.SOLO_NUMERO ->
-            "«Solo número» en tu Samsung es quitar el fondo de la " +
-                "píldora, y eso solo lo hace el ajuste del sistema: " +
-                "Ajustes → Notificaciones → Barra de estado → " +
-                "Mostrar fondo de batería (apágalo). No se aplicó " +
-                "nada desde Baterion para no fingir el cambio."
-        else ->
-            "«${option.label}» no se puede en tu Samsung: desde " +
-                "One UI 8.5 Samsung no permite quitar el número de " +
-                "la píldora, ni con Shizuku. Lo que sí puedes: " +
-                "dejar «Icono+número», o quitar solo el fondo en " +
-                "Ajustes → Notificaciones → Barra de estado → " +
-                "Mostrar fondo de batería. No se aplicó nada y tu " +
-                "elección no se guardó como aplicada."
+    /**
+     * ¿Esta opción necesita el icono propio sobre la barra? Solo
+     * «Solo icono» en Samsung moderno: en el resto el icono nativo
+     * se muestra quitando «battery» de la lista.
+     */
+    fun overlayNeeded(brand: Brand, sdkInt: Int, option: Option): Boolean =
+        samsungModern(brand, sdkInt) && option == Option.SOLO_ICONO
+
+    /** Guía QuickStar cuando Samsung ignora `icon_blacklist`. */
+    const val QUICKSTAR_GUIDE =
+        "Good Lock → QuickStar → Visibility of Indicator Icons → " +
+            "Battery Icon (apágalo)"
+
+    /**
+     * Mensaje cuando falta el permiso de mostrar sobre otras apps
+     * para el icono propio. La elección NO se guarda hasta que el
+     * overlay esté activo.
+     */
+    fun overlayPermissionMessage(): String =
+        "«Solo icono» en tu Samsung necesita un permiso más: " +
+            "mostrar sobre otras apps, para dibujar el icono de " +
+            "Baterion (sin número) donde estaba la píldora. Te " +
+            "abro ese ajuste ahora: actívalo para Baterion, " +
+            "vuelve aquí y toca «Solo icono» otra vez. Todavía " +
+            "no se aplicó nada ni se guardó tu elección."
+
+    /**
+     * Fracción de relleno del icono propio desde el nivel crudo de
+     * ACTION_BATTERY_CHANGED. Sin dato válido devuelve 0: nunca se
+     * inventa un nivel.
+     */
+    fun overlayFillFraction(level: Int, scale: Int): Float {
+        if (level < 0 || scale <= 0) return 0f
+        return (level.toFloat() / scale.toFloat()).coerceIn(0f, 1f)
     }
 
     // ---- icon_blacklist: preservar el resto de la lista ----
@@ -228,7 +271,22 @@ object StatusBarBattery {
         brand: Brand,
         option: Option,
         currentBlacklist: String?
+    ): List<SettingWrite> = plan(brand, option, currentBlacklist, 0)
+
+    /**
+     * Plan según marca y SDK. En Samsung moderno el plan es el de
+     * [modernSamsungPlan]; en el resto (incluido Samsung anterior)
+     * el de siempre, sin cambio funcional.
+     */
+    fun plan(
+        brand: Brand,
+        option: Option,
+        currentBlacklist: String?,
+        sdkInt: Int
     ): List<SettingWrite> {
+        if (samsungModern(brand, sdkInt)) {
+            return modernSamsungPlan(option, currentBlacklist)
+        }
         val percentValue = if (option.percentOn) "1" else "0"
         return brand.percentKeys.map { key ->
             SettingWrite(SettingNamespace.SYSTEM, key, percentValue)
@@ -238,10 +296,72 @@ object StatusBarBattery {
         )
     }
 
+    /**
+     * Plan Samsung moderno (2.6.4), solo claves públicas:
+     *  - Icono+número: píldora visible (fuera de la lista) y
+     *    `display_battery_percentage=1` como fondo encendido.
+     *  - Solo número: píldora visible y la clave a 0 (sin fondo).
+     *  - Ninguno: «battery» a la lista (ocultar la píldora entera);
+     *    el fondo no se toca.
+     *  - Solo icono: «battery» a la lista y el icono lo pone el
+     *    overlay propio ([overlayNeeded]); el fondo no se toca.
+     * No se escribe la clave AOSP de porcentaje: en moderno no
+     * gobierna nada y tocarla solo ensucia el original a restaurar.
+     */
+    fun modernSamsungPlan(
+        option: Option,
+        currentBlacklist: String?
+    ): List<SettingWrite> = when (option) {
+        Option.ICONO_Y_NUMERO -> listOf(
+            SettingWrite(
+                SettingNamespace.SYSTEM, KEY_PERCENT_SAMSUNG, "1"
+            ),
+            SettingWrite(
+                SettingNamespace.SECURE, KEY_ICON_BLACKLIST,
+                blacklistFor(currentBlacklist, iconVisible = true)
+            )
+        )
+        Option.SOLO_NUMERO -> listOf(
+            SettingWrite(
+                SettingNamespace.SYSTEM, KEY_PERCENT_SAMSUNG, "0"
+            ),
+            SettingWrite(
+                SettingNamespace.SECURE, KEY_ICON_BLACKLIST,
+                blacklistFor(currentBlacklist, iconVisible = true)
+            )
+        )
+        Option.SOLO_ICONO, Option.NINGUNO -> listOf(
+            SettingWrite(
+                SettingNamespace.SECURE, KEY_ICON_BLACKLIST,
+                blacklistFor(currentBlacklist, iconVisible = false)
+            )
+        )
+    }
+
     /** Claves cuyo original hay que guardar antes del primer cambio. */
     fun trackedKeys(brand: Brand): List<Pair<SettingNamespace, String>> =
-        brand.percentKeys.map { SettingNamespace.SYSTEM to it } +
-            (SettingNamespace.SECURE to KEY_ICON_BLACKLIST)
+        trackedKeys(brand, 0)
+
+    /**
+     * Originales a guardar según SDK. En Samsung moderno solo la
+     * clave Samsung (fondo) y la lista: son las únicas que el plan
+     * moderno toca. Si un original viejo guardó también la clave
+     * AOSP (2.6.1-2.6.3), restaurar la devuelve igual: el plan de
+     * restauración sale de lo guardado, no de esta lista.
+     */
+    fun trackedKeys(
+        brand: Brand,
+        sdkInt: Int
+    ): List<Pair<SettingNamespace, String>> =
+        if (samsungModern(brand, sdkInt)) {
+            listOf(
+                SettingNamespace.SYSTEM to KEY_PERCENT_SAMSUNG,
+                SettingNamespace.SECURE to KEY_ICON_BLACKLIST
+            )
+        } else {
+            brand.percentKeys.map { SettingNamespace.SYSTEM to it } +
+                (SettingNamespace.SECURE to KEY_ICON_BLACKLIST)
+        }
 
     /**
      * Plan de restauración desde los originales guardados: cada clave
@@ -322,6 +442,21 @@ object StatusBarBattery {
 
     // ---- Textos honestos ----
 
+    /**
+     * Guía sin Shizuku en Samsung moderno: sin Shizuku no se puede
+     * escribir `icon_blacklist` ni la clave del fondo, así que ni
+     * «Ninguno» ni «Solo icono» se fingen; queda QuickStar para
+     * ocultar la píldora y el ajuste nativo para el fondo.
+     */
+    fun modernGuideText(option: Option): String =
+        "Sin Shizuku activo y autorizado Baterion no puede " +
+            "escribir icon_blacklist ni la clave del fondo, y no " +
+            "finge «${option.label}». Activa Shizuku y autoriza a " +
+            "Baterion y vuelve a tocar la opción. A mano: el fondo " +
+            "se cambia en Ajustes → Notificaciones → Barra de " +
+            "estado → Mostrar fondo de batería, y la píldora " +
+            "entera se oculta en $QUICKSTAR_GUIDE."
+
     /** Guía sin Shizuku (o si la marca ignora las claves). */
     fun guideText(brand: Brand): String =
         "Sin Shizuku activo y autorizado Baterion no puede escribir " +
@@ -334,7 +469,22 @@ object StatusBarBattery {
      * «aplicado» a secas: la clave quedó confirmada, la barra la
      * confirma el usuario mirándola.
      */
-    fun appliedMessage(brand: Brand, option: Option): String {
+    fun appliedMessage(brand: Brand, option: Option): String =
+        appliedMessage(brand, option, 0)
+
+    /**
+     * Mensaje tras confirmar por lectura, según marca y SDK. En
+     * Samsung moderno cada opción explica su mecanismo real y su
+     * límite; nunca «aplicado» a secas.
+     */
+    fun appliedMessage(
+        brand: Brand,
+        option: Option,
+        sdkInt: Int
+    ): String {
+        if (samsungModern(brand, sdkInt)) {
+            return modernAppliedMessage(option)
+        }
         val base = "«${option.label}» escrito y confirmado por " +
             "lectura en las claves de tu ${brand.label}. Mira tu " +
             "barra de estado: la confirmación visual es tuya, " +
@@ -350,6 +500,41 @@ object StatusBarBattery {
             else -> ""
         }
         return base + extra
+    }
+
+    /** Mensaje Samsung moderno con todo confirmado por lectura. */
+    fun modernAppliedMessage(option: Option): String = when (option) {
+        Option.ICONO_Y_NUMERO ->
+            "«Icono+número» confirmado por lectura: la píldora de " +
+                "Samsung queda visible y su fondo encendido " +
+                "(display_battery_percentage=1, que en tu Samsung " +
+                "interpretamos como el fondo; si el fondo no " +
+                "cambia, manda el ajuste nativo: Ajustes → " +
+                "Notificaciones → Barra de estado → Mostrar fondo " +
+                "de batería). Mira tu barra de estado."
+        Option.SOLO_NUMERO ->
+            "«Solo número» confirmado por lectura: la píldora " +
+                "queda visible sin fondo " +
+                "(display_battery_percentage=0), así que se ve " +
+                "solo el número. Si el fondo sigue ahí, apágalo " +
+                "en Ajustes → Notificaciones → Barra de estado → " +
+                "Mostrar fondo de batería. Mira tu barra de estado."
+        Option.NINGUNO ->
+            "«Ninguno» confirmado por lectura: «battery» quedó " +
+                "en icon_blacklist para ocultar la píldora entera " +
+                "de Samsung. Mira tu barra de estado: si la " +
+                "píldora sigue visible, Samsung ignoró la lista y " +
+                "la vía que sí la oculta es $QUICKSTAR_GUIDE."
+        Option.SOLO_ICONO ->
+            "«Solo icono» activo: se ocultó la píldora de " +
+                "Samsung con icon_blacklist (confirmado por " +
+                "lectura) y el icono que se ve en la esquina es " +
+                "el de Baterion, sin número y con el nivel real; " +
+                "no es el icono nativo de Samsung. Mira tu barra " +
+                "de estado: si también se ve la píldora con el " +
+                "número, Samsung ignoró la lista y se ven los " +
+                "dos; en ese caso oculta el de Samsung en " +
+                "$QUICKSTAR_GUIDE."
     }
 
     /** Mensaje cuando alguna clave no se confirmó por lectura. */

@@ -7,6 +7,7 @@ import com.baterion.app.domain.Extras250Logic
 import com.baterion.app.domain.OriginalValue
 import com.baterion.app.domain.SettingNamespace
 import com.baterion.app.domain.StatusBarBattery
+import com.baterion.app.service.BatteryIconOverlayService
 import kotlinx.coroutines.delay
 
 /**
@@ -25,14 +26,33 @@ import kotlinx.coroutines.delay
  * ajuste del sistema según la marca. Y aunque la clave se confirme
  * por lectura, la marca puede ignorarla en la barra: el mensaje lo
  * dice y la confirmación visual es del usuario.
+ *
+ * Samsung moderno (2.6.4): las cuatro opciones se intentan. «Solo
+ * icono» además arranca el icono propio
+ * ([BatteryIconOverlayService]) tras ocultar la píldora; sin
+ * permiso de overlay no se toca nada y la elección no se guarda
+ * hasta que el icono esté activo. La elección del overlay se
+ * persiste aquí (`overlay_wanted`) para rearrancarlo tras
+ * reiniciar/actualizar si el permiso sigue concedido; se apaga al
+ * elegir otra opción, restaurar el original o apagar el maestro.
  */
 object StatusBarBatteryControl {
 
     private const val PREFS_NAME = "baterion_statusbar_battery"
     private const val KEY_ORIGINALS = "originals_encoded"
+    private const val KEY_OVERLAY_WANTED = "overlay_wanted"
 
-    /** Resultado listo para la UI; [confirmed] solo con lectura OK. */
-    data class Result(val confirmed: Boolean, val message: String)
+    /**
+     * Resultado listo para la UI; [confirmed] solo con lectura OK
+     * (y, en «Solo icono» moderno, con el overlay activo).
+     * [needsOverlayPermission]: la UI debe abrir el ajuste de
+     * «mostrar sobre otras apps» y el usuario vuelve a tocar.
+     */
+    data class Result(
+        val confirmed: Boolean,
+        val message: String,
+        val needsOverlayPermission: Boolean = false
+    )
 
     /** Estado leído del teléfono, sin tocar nada. */
     data class State(
@@ -45,9 +65,15 @@ object StatusBarBatteryControl {
         val iconHidden: Boolean,
         val originalSaved: Boolean,
         val shizukuReady: Boolean,
-        /** Samsung One UI 8.5/9: el número siempre se ve (2.6.3). */
+        /** Samsung One UI 8.5/9: el número nativo siempre se ve. */
         val samsungNumberAlways: Boolean = false,
-        val sdkInt: Int = Build.VERSION.SDK_INT
+        val sdkInt: Int = Build.VERSION.SDK_INT,
+        /** Permiso «mostrar sobre otras apps» concedido (2.6.4). */
+        val overlayPermissionGranted: Boolean = false,
+        /** Icono propio de Baterion puesto ahora mismo. */
+        val overlayActive: Boolean = false,
+        /** «Solo icono» moderno elegido y persistido. */
+        val overlayWanted: Boolean = false
     )
 
     fun brand(): StatusBarBattery.Brand = StatusBarBattery.detectBrand(
@@ -74,8 +100,51 @@ object StatusBarBatteryControl {
                 WakelockState.LISTO,
             samsungNumberAlways = StatusBarBattery.samsungNumberAlways(
                 brand, Build.VERSION.SDK_INT
-            )
+            ),
+            overlayPermissionGranted =
+                BatteryIconOverlayService.canDraw(context),
+            overlayActive = BatteryIconOverlayService.running,
+            overlayWanted = overlayWanted(context)
         )
+    }
+
+    /** «Solo icono» moderno persistido (para boot/actualización). */
+    fun overlayWanted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_OVERLAY_WANTED, false)
+
+    private fun setOverlayWanted(context: Context, wanted: Boolean) {
+        prefs(context).edit().putBoolean(KEY_OVERLAY_WANTED, wanted)
+            .commit()
+    }
+
+    /** Para el icono propio y olvida la elección persistida. */
+    fun stopOverlay(context: Context) {
+        setOverlayWanted(context, false)
+        BatteryIconOverlayService.stop(context)
+    }
+
+    /**
+     * Rearranca el icono propio si estaba elegido y el permiso
+     * sigue concedido (boot, actualización, reconcile de Mods).
+     * Si el permiso se revocó, para el servicio y lo deja elegido:
+     * al volver a concederlo y tocar «Solo icono» se reactiva.
+     */
+    fun restartOverlayIfWanted(context: Context) {
+        if (!overlayWanted(context)) return
+        if (!StatusBarBattery.samsungModern(
+                brand(), Build.VERSION.SDK_INT
+            )
+        ) {
+            stopOverlay(context)
+            return
+        }
+        if (!BatteryIconOverlayService.canDraw(context)) {
+            BatteryIconOverlayService.stop(context)
+            return
+        }
+        if (!BatteryIconOverlayService.running) {
+            BatteryIconOverlayService.start(context)
+        }
     }
 
     fun originals(context: Context): List<OriginalValue> =
@@ -96,21 +165,35 @@ object StatusBarBatteryControl {
         option: StatusBarBattery.Option
     ): Result {
         val brand = brand()
-        // Samsung moderno: no fingir opciones que Samsung quitó.
-        if (!StatusBarBattery.optionSupported(
-                brand, Build.VERSION.SDK_INT, option
-            )
+        val sdk = Build.VERSION.SDK_INT
+        val modern = StatusBarBattery.samsungModern(brand, sdk)
+        val needsOverlay =
+            StatusBarBattery.overlayNeeded(brand, sdk, option)
+        // «Solo icono» moderno sin permiso de overlay: no tocar
+        // nada (ni ocultar la píldora) y no guardar la elección;
+        // la UI abre el ajuste y el usuario vuelve a tocar.
+        if (needsOverlay &&
+            !BatteryIconOverlayService.canDraw(context)
         ) {
             return Result(
-                false, StatusBarBattery.unsupportedMessage(option)
+                false,
+                StatusBarBattery.overlayPermissionMessage(),
+                needsOverlayPermission = true
             )
         }
         if (WakelockReader.state(context) != WakelockState.LISTO) {
-            return Result(false, StatusBarBattery.guideText(brand))
+            return Result(
+                false,
+                if (modern) {
+                    StatusBarBattery.modernGuideText(option)
+                } else {
+                    StatusBarBattery.guideText(brand)
+                }
+            )
         }
         // Captura previa: originales (primer cambio manda) y foto de
         // antes de esta llamada para la vuelta atrás si algo falla.
-        val tracked = StatusBarBattery.trackedKeys(brand)
+        val tracked = StatusBarBattery.trackedKeys(brand, sdk)
         val preCall = tracked.map { (namespace, key) ->
             OriginalValue(
                 namespace.target, key, readSetting(context, namespace, key)
@@ -134,7 +217,9 @@ object StatusBarBatteryControl {
         if (!ChargeLimit.hasPermission(context)) {
             ChargeLimit.grantViaShizuku(context)
         }
-        val writes = StatusBarBattery.plan(brand, option, currentBlacklist)
+        val writes = StatusBarBattery.plan(
+            brand, option, currentBlacklist, sdk
+        )
         val failed = executeAndVerify(context, writes)
         val percentFailed = failed.any {
             it.key != StatusBarBattery.KEY_ICON_BLACKLIST
@@ -142,12 +227,107 @@ object StatusBarBatteryControl {
         val iconFailed = failed.any {
             it.key == StatusBarBattery.KEY_ICON_BLACKLIST
         }
+        // Samsung moderno: el icono propio manda en «Solo icono» y
+        // se para en cualquier otra opción confirmada (también en
+        // parte: la intención del usuario ya cambió de opción).
+        if (modern && needsOverlay) {
+            val overlayUp = startOverlayAndVerify(context)
+            if (!overlayUp) {
+                // Sin icono propio no se guarda la elección; se
+                // intenta devolver la píldora a como estaba antes
+                // de esta llamada para no dejar la barra sin nada.
+                val previousBlacklist = preCall.firstOrNull {
+                    it.key == StatusBarBattery.KEY_ICON_BLACKLIST
+                }?.value
+                executeAndVerify(
+                    context,
+                    listOf(
+                        StatusBarBattery.SettingWrite(
+                            SettingNamespace.SECURE,
+                            StatusBarBattery.KEY_ICON_BLACKLIST,
+                            previousBlacklist?.takeIf { it.isNotBlank() }
+                        )
+                    )
+                )
+                setOverlayWanted(context, false)
+                return Result(
+                    false,
+                    "«Solo icono» no quedó activo: el icono de " +
+                        "Baterion no se pudo poner sobre la barra " +
+                        "(permiso de mostrar sobre otras apps o " +
+                        "arranque del servicio). Se intentó dejar " +
+                        "la píldora de Samsung como estaba y tu " +
+                        "elección no se guardó. Revisa el permiso " +
+                        "y vuelve a tocar «Solo icono»."
+                )
+            }
+            setOverlayWanted(context, true)
+            return if (failed.isEmpty()) {
+                Result(
+                    true,
+                    StatusBarBattery.appliedMessage(brand, option, sdk)
+                )
+            } else {
+                Result(
+                    true,
+                    "«Solo icono» activo con el icono de Baterion " +
+                        "sin número, pero ocultar la píldora de " +
+                        "Samsung no se confirmó por lectura: si se " +
+                        "ven los dos, Samsung ignoró icon_blacklist " +
+                        "y la vía que sí la oculta es " +
+                        "${StatusBarBattery.QUICKSTAR_GUIDE}. Mira " +
+                        "tu barra de estado."
+                )
+            }
+        }
+        if (modern && failed.size < writes.size) {
+            // Otra opción (confirmada entera o en parte): fuera el
+            // icono propio y su elección persistida.
+            stopOverlay(context)
+        }
+        if (modern && failed.isNotEmpty() &&
+            failed.size < writes.size
+        ) {
+            // Parcial moderno: nombrar fondo/píldora, no número/icono.
+            return Result(
+                true,
+                "«${option.label}» quedó aplicado en parte y se " +
+                    "guardó tu elección. " +
+                    (if (percentFailed) {
+                        "El fondo de la píldora no se confirmó " +
+                            "por lectura; manda el ajuste nativo: " +
+                            "Ajustes → Notificaciones → Barra de " +
+                            "estado → Mostrar fondo de batería. "
+                    } else {
+                        "El fondo de la píldora sí quedó " +
+                            "confirmado por lectura. "
+                    }) +
+                    (if (iconFailed) {
+                        "Mostrar/ocultar la píldora con " +
+                            "icon_blacklist no se confirmó: " +
+                            "Samsung puede ignorar la lista" +
+                            (if (option ==
+                                StatusBarBattery.Option.NINGUNO
+                            ) {
+                                " y la vía que sí la oculta es " +
+                                    "${StatusBarBattery.QUICKSTAR_GUIDE}"
+                            } else {
+                                ""
+                            }) + ". "
+                    } else {
+                        "La píldora sí quedó como pediste según " +
+                            "la lectura de icon_blacklist. "
+                    }) +
+                    "Mira tu barra de estado."
+            )
+        }
         // 2.6.2: lo confirmado NO se deshace porque otra parte falle.
         // En 2.6.1 el todo-o-nada dejaba la barra como estaba y la
         // elección sin guardar: parecía que el botón no hacía nada.
         return when {
             failed.isEmpty() -> Result(
-                true, StatusBarBattery.appliedMessage(brand, option)
+                true,
+                StatusBarBattery.appliedMessage(brand, option, sdk)
             )
             failed.size < writes.size -> Result(
                 true,
@@ -166,7 +346,16 @@ object StatusBarBatteryControl {
                         "El icono sí quedó confirmado. "
                     }) +
                     "Mira tu barra de estado. Si no se ve como " +
-                    "quieres, hazlo en ${brand.systemGuide}."
+                    "quieres, hazlo en ${brand.systemGuide}." +
+                    if (modern &&
+                        option == StatusBarBattery.Option.NINGUNO
+                    ) {
+                        " Si la píldora sigue visible, la vía que " +
+                            "sí la oculta es " +
+                            "${StatusBarBattery.QUICKSTAR_GUIDE}."
+                    } else {
+                        ""
+                    }
             )
             else -> Result(
                 false,
@@ -181,18 +370,47 @@ object StatusBarBatteryControl {
     }
 
     /**
+     * Arranca el icono propio y espera a que la ventana quede
+     * puesta; la elección solo se guarda si esto devuelve true.
+     */
+    private suspend fun startOverlayAndVerify(
+        context: Context
+    ): Boolean {
+        if (BatteryIconOverlayService.running) return true
+        if (!BatteryIconOverlayService.start(context)) return false
+        repeat(12) {
+            delay(100)
+            if (BatteryIconOverlayService.running) return true
+        }
+        return BatteryIconOverlayService.running
+    }
+
+    /**
      * Restaura los originales guardados y los olvida solo si el
      * sistema confirma cada clave por lectura; lo que falle queda
      * registrado para reintentar.
      */
     suspend fun restoreOriginal(context: Context): Result {
         val brand = brand()
+        // Restaurar también apaga el icono propio, haya o no
+        // claves que devolver (maestro de Mods incluido).
+        val hadOverlay = overlayWanted(context) ||
+            BatteryIconOverlayService.running
+        stopOverlay(context)
         val saved = originals(context)
         if (saved.isEmpty()) {
             return Result(
                 true,
-                "No hay original de la barra guardado: Baterion aún " +
-                    "no ha cambiado estas claves en este teléfono."
+                if (hadOverlay) {
+                    "Icono propio de Baterion detenido. No hay " +
+                        "original de claves guardado: Baterion aún " +
+                        "no había cambiado estas claves en este " +
+                        "teléfono."
+                } else {
+                    "No hay original de la barra guardado: Baterion " +
+                        "aún no ha cambiado estas claves en este " +
+                        "teléfono."
+                }
             )
         }
         if (WakelockReader.state(context) != WakelockState.LISTO) {
@@ -212,9 +430,15 @@ object StatusBarBatteryControl {
         return if (remaining.isEmpty()) {
             Result(
                 true,
-                "Barra restaurada a como estaba antes de Baterion y " +
-                    "confirmada por lectura. Mira tu barra de estado " +
-                    "para la confirmación visual."
+                "Barra restaurada a como estaba antes de Baterion " +
+                    "y confirmada por lectura" +
+                    (if (hadOverlay) {
+                        ", con el icono propio de Baterion detenido"
+                    } else {
+                        ""
+                    }) +
+                    ". Mira tu barra de estado para la " +
+                    "confirmación visual."
             )
         } else {
             Result(

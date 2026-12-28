@@ -111,8 +111,11 @@ object Mods250 {
                 getS(context, "profile_data_before") != null,
             limitAppliedByMods = getS(context, "limit_before") != null,
             ultraActive = getS(context, "ultra_snapshot") != null,
+            // Original guardado o icono propio activo/elegido: el
+            // maestro apagado debe restaurar y parar el overlay.
             statusBarOriginalSaved =
-                StatusBarBatteryControl.hasOriginals(context)
+                StatusBarBatteryControl.hasOriginals(context) ||
+                    StatusBarBatteryControl.overlayWanted(context)
         )
 
     // ---- Configuración derivada de Prefs ----
@@ -218,6 +221,12 @@ object Mods250 {
         // maestro real para que sus controles no se bloqueen solos.
         if (!Extras250.masterSwitchOn(context)) {
             runCatching { Extras250.setMasterSwitch(context, true) }
+        }
+        // «Solo icono» moderno: rearrancar el icono propio si
+        // estaba elegido (boot/actualización/monitor) y el permiso
+        // sigue; con el maestro apagado restoreAll ya lo paró.
+        runCatching {
+            StatusBarBatteryControl.restartOverlayIfWanted(context)
         }
         val snap = BatteryReader.read(context)
         val screenOn = BatteryReader.isScreenOn(context)

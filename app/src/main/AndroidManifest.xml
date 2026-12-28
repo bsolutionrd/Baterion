@@ -33,6 +33,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- «Solo icono» en Samsung moderno (2.6.4): icono de batería
+         propio de Baterion, sin número, sobre la esquina de la barra
+         de estado tras ocultar la píldora de Samsung. Solo se pide
+         si el usuario elige esa opción en Mods; ventana no tocable. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Pantalla apagada / perfiles / ultra ahorro (2.5.0): leer y cambiar
@@ -182,6 +187,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_night_info" />
         </receiver>
+
+        <!-- Icono propio «Solo icono» Samsung moderno (2.6.4). -->
+        <service
+            android:name=".service.BatteryIconOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Icono de batería elegido por el usuario en Mods: dibuja el nivel real sin número en la esquina de la barra de estado cuando Samsung no permite quitar el número de su píldora, con notificación permanente visible." />
+        </service>
 
         <!-- Tiles en ajustes rápidos (2.3.0): límite y modo de paso. -->
         <service

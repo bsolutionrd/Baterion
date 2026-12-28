@@ -186,6 +186,17 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.6.4**: «Batería en la barra» en Samsung moderno (One UI
+  8.5/9, Android 16/17) intenta las cuatro opciones de verdad:
+  «Icono+número» deja la píldora con fondo, «Solo número» la deja
+  sin fondo, «Ninguno» oculta la píldora entera con
+  `icon_blacklist` (si Samsung lo ignora, la app guía a QuickStar)
+  y «Solo icono» la oculta y pone un icono propio de Baterion sin
+  número en la esquina de la barra, con el nivel real y rayo al
+  cargar (permiso de mostrar sobre otras apps; no es el icono
+  nativo de Samsung y si la píldora sigue visible se verían los
+  dos, dicho claro en la app). Restaurar el original y apagar el
+  maestro de Mods apagan también el icono propio.
 - **2.6.3**: el tutorial solo sale en la primera instalación (nunca
   al actualizar; quien ya tenía la app se marca visto y lo tiene en
   Ajustes) y «Batería en la barra» dice claro que en Samsung One UI
