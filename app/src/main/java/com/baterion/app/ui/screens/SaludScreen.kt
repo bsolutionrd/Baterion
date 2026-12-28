@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,150 +70,10 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         QuestionHeader("Salud", "¿Cómo está tu batería?", "Resumen de hoy, en palabras simples.")
 
-        // ===== Vista previa aprobada: héroe + rejilla 2×2 + consejo =====
-        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Text("Salud de la batería", color = p.textSecondary,
-                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                val hp = health.realPercent
-                StatusPill(
-                    when {
-                        hp == null -> "Sin medición"
-                        hp >= 90 -> "Muy bien"
-                        hp >= 80 -> "Bien"
-                        else -> "Desgastada"
-                    },
-                    when { hp == null -> null; hp >= 80 -> true; else -> false }
-                )
-            }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    health.realPercent?.let { Calc.fmt1(it) } ?: "—",
-                    color = when {
-                        health.realPercent == null -> p.textSecondary
-                        (health.realPercent ?: 0.0) >= 80 -> p.ok
-                        else -> p.danger
-                    },
-                    fontSize = 52.sp, lineHeight = 56.sp,
-                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp
-                )
-                Text("%", color = p.textSecondary, fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold, lineHeight = 56.sp)
-            }
-            Spacer(Modifier.height(4.dp))
-            MeaningText(
-                health.realPercent?.let {
-                    "De cada 100 partes que tenía nueva, conserva " +
-                        "${Calc.fmt1(it)}. " + when {
-                            it >= 90 -> "Todavía no hay que pensar en cambiarla."
-                            it >= 80 -> "Desgaste normal; sigue cuidándola."
-                            else -> "Ya se nota el desgaste: piensa en cambiarla."
-                        }
-                } ?: "Todavía no hay una medición firme. Carga al 100% una " +
-                    "vez y Baterion guardará la primera, sin inventar el número."
-            )
-            Spacer(Modifier.height(14.dp))
-            ProgressBar(
-                fraction = ((health.realPercent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f),
-                color = if ((health.realPercent ?: 0.0) >= 80) p.ok else p.danger
-            )
-            Spacer(Modifier.height(6.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("0%", color = p.textSecondary, fontSize = 12.sp)
-                Text("80% = ya se nota el desgaste", color = p.textSecondary, fontSize = 12.sp)
-                Text("100%", color = p.textSecondary, fontSize = 12.sp)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MiniMetricCard(
-                label = "Capacidad real hoy",
-                value = health.realMah?.let { Calc.fmtInt(it) } ?: "—",
-                unit = " mAh",
-                phrase = health.realMah?.let {
-                    "Nueva traía ${Calc.fmtInt(prefs.capacityMah)}. " +
-                        "Ha perdido ${Calc.fmtInt((prefs.capacityMah - it).coerceAtLeast(0))}."
-                } ?: "Se mide al cargar al 100% una vez.",
-                why = "¿Qué es mAh?",
-                modifier = Modifier.weight(1f)
-            )
-            MiniMetricCard(
-                label = "Ciclos de carga",
-                value = Calc.fmt1(prefs.cyclesCounted),
-                unit = "",
-                phrase = "Dos cargas de 50% cuentan como 1 ciclo. " +
-                    "Contados desde que Baterion registra en este teléfono.",
-                why = "¿Qué es un ciclo?",
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MiniMetricCard(
-                label = "Temperatura",
-                value = Calc.fmt1(battery.tempC),
-                unit = " °C",
-                phrase = when {
-                    battery.tempC >= 42 -> "Caliente. Preocúpate si pasa de 42 °C cargando: quita el cover."
-                    battery.tempC >= 38 -> "Tibia. Normal cargando; vigila si sigue subiendo."
-                    else -> "Normal. Preocúpate si pasa de 42 °C cargando."
-                },
-                modifier = Modifier.weight(1f),
-                valueColor = if (battery.tempC >= 42) p.danger else null
-            )
-            MiniMetricCard(
-                label = "Ahora mismo",
-                value = "${battery.level}",
-                unit = "%",
-                phrase = when {
-                    battery.charging -> "Cargando ahora (${battery.plugged})."
-                    battery.pluggedIn -> "Conectado, sin cargar ahora."
-                    state.prediction != null ->
-                        "Sin cargar. A este ritmo se acaba ~${Calc.fmtTime(state.prediction!!.emptyAt)}."
-                    else -> "Sin cargar. Aún aprendiendo tu ritmo de uso."
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
-        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-            Text("Consejo para cuidarla", color = p.textSecondary,
-                fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            MeaningText(
-                "De noche, carga solo hasta 85%. La batería sufre más " +
-                    "cuando pasa horas al 100% enchufada."
-            )
-            Spacer(Modifier.height(12.dp))
-            if (prefs.chargeLimitOn && prefs.chargeLimitPct == 85) {
-                StatusPill("Límite de 85% activo", true)
-            } else {
-                PrimaryButton("Usar límite de 85% de noche") {
-                    vm.setChargeLimitPrefs(
-                        true, 85, prefs.rechargeLevelPct,
-                        prefs.rechargeApplyAfterMax, prefs.passThroughOn,
-                        prefs.passThroughPct
-                    )
-                    vm.applyChargeLimit()
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        VerMasSection(
-            "Detalles técnicos y todo lo demás",
-            "Nivel y duración, drenaje en reposo, modo viaje, curva, mayor consumo, cómo se mide, cuidado e historial. Nada se quitó."
-        ) {
         // 1. Anillo de nivel como la vista previa: anillo grande centrado,
         // «te dura hasta» y fila de tres datos con separadores.
         BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -343,6 +204,146 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         }
         Spacer(Modifier.height(14.dp))
 
+        // ===== Vista previa aprobada: héroe + rejilla 2×2 + consejo =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text("Salud de la batería", color = p.textSecondary,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                val hp = health.realPercent
+                StatusPill(
+                    when {
+                        hp == null -> "Sin medición"
+                        hp >= 90 -> "Muy bien"
+                        hp >= 80 -> "Bien"
+                        else -> "Desgastada"
+                    },
+                    when { hp == null -> null; hp >= 80 -> true; else -> false }
+                )
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    health.realPercent?.let { Calc.fmt1(it) } ?: "—",
+                    color = when {
+                        health.realPercent == null -> p.textSecondary
+                        (health.realPercent ?: 0.0) >= 80 -> p.ok
+                        else -> p.danger
+                    },
+                    fontSize = 52.sp, lineHeight = 56.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp
+                )
+                Text("%", color = p.textSecondary, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold, lineHeight = 56.sp)
+            }
+            Spacer(Modifier.height(4.dp))
+            MeaningText(
+                health.realPercent?.let {
+                    "De cada 100 partes que tenía nueva, conserva " +
+                        "${Calc.fmt1(it)}. " + when {
+                            it >= 90 -> "Todavía no hay que pensar en cambiarla."
+                            it >= 80 -> "Desgaste normal; sigue cuidándola."
+                            else -> "Ya se nota el desgaste: piensa en cambiarla."
+                        }
+                } ?: "Todavía no hay una medición firme. Carga al 100% una " +
+                    "vez y Baterion guardará la primera, sin inventar el número."
+            )
+            Spacer(Modifier.height(14.dp))
+            ProgressBar(
+                fraction = ((health.realPercent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f),
+                color = if ((health.realPercent ?: 0.0) >= 80) p.ok else p.danger
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("0%", color = p.textSecondary, fontSize = 12.sp)
+                Text("80% = ya se nota el desgaste", color = p.textSecondary, fontSize = 12.sp)
+                Text("100%", color = p.textSecondary, fontSize = 12.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MiniMetricCard(
+                label = "Capacidad real hoy",
+                value = health.realMah?.let { Calc.fmtInt(it) } ?: "—",
+                unit = " mAh",
+                phrase = health.realMah?.let {
+                    "Nueva traía ${Calc.fmtInt(prefs.capacityMah)}. " +
+                        "Ha perdido ${Calc.fmtInt((prefs.capacityMah - it).coerceAtLeast(0))}."
+                } ?: "Se mide al cargar al 100% una vez.",
+                why = "¿Qué es mAh?",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+            MiniMetricCard(
+                label = "Ciclos de carga",
+                value = Calc.fmt1(prefs.cyclesCounted),
+                unit = "",
+                phrase = "Dos cargas de 50% cuentan como 1 ciclo. " +
+                    "Contados desde que Baterion registra en este teléfono.",
+                why = "¿Qué es un ciclo?",
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MiniMetricCard(
+                label = "Temperatura",
+                value = Calc.fmt1(battery.tempC),
+                unit = " °C",
+                phrase = when {
+                    battery.tempC >= 42 -> "Caliente. Preocúpate si pasa de 42 °C cargando: quita el cover."
+                    battery.tempC >= 38 -> "Tibia. Normal cargando; vigila si sigue subiendo."
+                    else -> "Normal. Preocúpate si pasa de 42 °C cargando."
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                valueColor = if (battery.tempC >= 42) p.danger else null
+            )
+            MiniMetricCard(
+                label = "Ahora mismo",
+                value = "${battery.level}",
+                unit = "%",
+                phrase = when {
+                    battery.charging -> "Cargando ahora (${battery.plugged})."
+                    battery.pluggedIn -> "Conectado, sin cargar ahora."
+                    state.prediction != null ->
+                        "Sin cargar. A este ritmo se acaba ~${Calc.fmtTime(state.prediction!!.emptyAt)}."
+                    else -> "Sin cargar. Aún aprendiendo tu ritmo de uso."
+                },
+                modifier = Modifier.weight(1f).fillMaxHeight()
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text("Consejo para cuidarla", color = p.textSecondary,
+                fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            MeaningText(
+                "De noche, carga solo hasta 85%. La batería sufre más " +
+                    "cuando pasa horas al 100% enchufada."
+            )
+            Spacer(Modifier.height(12.dp))
+            if (prefs.chargeLimitOn && prefs.chargeLimitPct == 85) {
+                StatusPill("Límite de 85% activo", true)
+            } else {
+                PrimaryButton("Usar límite de 85% de noche") {
+                    vm.setChargeLimitPrefs(
+                        true, 85, prefs.rechargeLevelPct,
+                        prefs.rechargeApplyAfterMax, prefs.passThroughOn,
+                        prefs.passThroughPct
+                    )
+                    vm.applyChargeLimit()
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        VerMasSection(
+            "Detalles técnicos y todo lo demás",
+            "Modo viaje, curva, mayor consumo, cómo se mide, cuidado e historial. Nada se quitó."
+        ) {
         // Modo viaje: elige hora objetivo y Baterion estima con tu uso
         // típico si llegas; sugiere qué apagar, sin prometer apagarlo por ti.
         BCard {
@@ -1139,7 +1140,6 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
 
         Salud240(state, vm)
         }
-        Spacer(Modifier.height(96.dp))
     }
 }
 

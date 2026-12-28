@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -169,7 +170,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         QuestionHeader(
             "Uso", "Tu uso de hoy",
@@ -263,13 +264,13 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             MiniMetricCard(
                 label = "Pantalla encendida",
                 value = session?.let { Calc.fmtDuration(it.screenOnMin) } ?: "—",
                 unit = "",
                 phrase = "Tiempo que estuviste usando el teléfono.",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
             MiniMetricCard(
                 label = "Te queda",
@@ -278,7 +279,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
                 phrase = state.prediction?.let {
                     "Si sigues usándolo como hasta ahora, hasta ~${Calc.fmtTime(it.emptyAt)}."
                 } ?: "Se calcula con tu ritmo real tras desconectar.",
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).fillMaxHeight()
             )
         }
         Spacer(Modifier.height(12.dp))
@@ -1165,6 +1166,5 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         Uso240(state, vm)
         }
         }
-        Spacer(Modifier.height(96.dp))
     }
 }

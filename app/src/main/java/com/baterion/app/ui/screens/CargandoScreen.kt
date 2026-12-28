@@ -78,7 +78,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         // 1. Título + tarjeta principal de potencia
         QuestionHeader("Cargando", "Carga", "Qué está pasando ahora y cómo han sido tus cargas.")
@@ -1077,6 +1077,5 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(96.dp))
     }
 }

@@ -321,12 +321,15 @@ fun FilterChips(options: List<String>, selected: String, onSelect: (String) -> U
                     .background(if (active) p.ok.copy(alpha = if (p.dark) 0.18f else 0.14f) else Color.Transparent)
                     .border(1.5.dp, if (active) p.ok else p.border, RoundedCornerShape(999.dp))
                     .clickable { onSelect(opt) }
-                    .padding(horizontal = 15.dp, vertical = 8.dp)
+                    .height(36.dp)
+                    .padding(horizontal = 15.dp)
             ) {
                 Text(
                     opt,
                     color = if (active) p.ok else p.textSecondary,
-                    fontSize = 13.5.sp, fontWeight = FontWeight.Bold
+                    fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }
@@ -566,7 +569,10 @@ fun MiniMetricCard(
         }
         Spacer(Modifier.height(4.dp))
         MeaningText(phrase)
-        if (why != null) WhyText(why)
+        if (why != null) {
+            Spacer(Modifier.weight(1f))
+            WhyText(why)
+        }
     }
 }
 
@@ -604,17 +610,19 @@ fun InnerTabs(options: List<String>, selected: String, onSelect: (String) -> Uni
         options.forEach { opt ->
             val active = opt == selected
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(999.dp))
                     .background(if (active) p.primary else Color.Transparent)
                     .border(1.5.dp, if (active) p.primary else p.border, RoundedCornerShape(999.dp))
                     .clickable { onSelect(opt) }
-                    .padding(horizontal = 6.dp, vertical = 9.dp),
+                    .padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(opt, color = if (active) {
                         if (p.dark) Color(0xFF1A0E00) else Color.White
                     } else p.textSecondary,
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    fontSize = if (opt.length > 10) 12.5.sp else 14.sp,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    maxLines = 1, softWrap = false)
             }
         }
     }

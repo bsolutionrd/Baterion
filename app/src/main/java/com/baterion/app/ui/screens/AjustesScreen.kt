@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -157,15 +158,30 @@ fun AjustesScreen(
         Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         QuestionHeader("Ajustes", "Ajustes", "Busca lo que necesitas, sin recorrer toda la lista.")
         // ---------- Buscador de funciones (2.6.4) ----------
-        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Busca: límite, noche, aviso, tema…") },
+                shape = RoundedCornerShape(999.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = p.surfaceAlt,
+                    unfocusedContainerColor = p.surfaceAlt,
+                    focusedBorderColor = p.primary,
+                    unfocusedBorderColor = p.border,
+                    focusedTextColor = p.text,
+                    unfocusedTextColor = p.text,
+                    cursorColor = p.primary
+                ),
+                placeholder = {
+                    Text(
+                        "Busca: límite, noche, aviso, tema…",
+                        maxLines = 1, softWrap = false
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         Icons.Filled.Search,
@@ -186,7 +202,7 @@ fun AjustesScreen(
                 } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(56.dp)
             )
             if (searchQuery.isBlank()) {
                 // Vista previa: solo el buscador, sin texto extra.
@@ -201,9 +217,9 @@ fun AjustesScreen(
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(p.surfaceAlt)
-                                .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                                .border(1.dp, p.border, RoundedCornerShape(16.dp))
                                 .clickable { openEntry(entry) }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1102,6 +1118,5 @@ fun AjustesScreen(
         Spacer(Modifier.height(12.dp))
 
         Ajustes240(state, vm, cardModifier = { sectionModifier(it) })
-        Spacer(Modifier.height(96.dp))
     }
 }

@@ -134,7 +134,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         QuestionHeader("Drenaje", "¿Qué bajó la batería?", "Sobre todo mientras no usabas el teléfono.")
         InnerTabs(listOf("Resumen", "Apps", "Sueño profundo"), drenTab271) { drenTab271 = it }
@@ -837,6 +837,5 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(96.dp))
     }
 }

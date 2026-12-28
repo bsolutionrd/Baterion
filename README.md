@@ -27,10 +27,11 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
-## Diseño claro (2.7.1)
+## Diseño claro (2.7.2)
 
 Igual que la vista previa aprobada, pantalla por pantalla: Salud abre con
-«¿Cómo está tu batería?», la salud en un número grande verde con su pastilla
+lo principal (anillo de nivel, a qué hora se acaba y drenaje en reposo) y
+después la salud en un número grande verde con su pastilla
 «Muy bien», la barra 0–100% y la rejilla capacidad/ciclos/temperatura/ahora
 mismo; Carga tiene pestañas Ahora / Historial (energía que entra o sale en
 grande, límite simple e historial tocable con gráfica de máximos y CSV);
