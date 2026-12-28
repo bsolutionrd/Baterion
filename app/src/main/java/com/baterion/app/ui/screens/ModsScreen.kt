@@ -1062,14 +1062,32 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             }
             val selectedBar = StatusBarBattery.Option
                 .fromName(prefs.statusBarBatteryOption)
+            val barSdk = bar?.sdkInt ?: 0
+            val selectedSupported = selectedBar != null && bar != null &&
+                StatusBarBattery.optionSupported(
+                    bar.brand, barSdk, selectedBar
+                )
             InfoRow(
                 "Tu elección",
-                selectedBar?.label ?: "Sin elegir (como está)"
+                when {
+                    selectedBar == null -> "Sin elegir (como está)"
+                    selectedSupported -> selectedBar.label
+                    else -> "${selectedBar.label} (no se puede en " +
+                        "tu Samsung; no está aplicado)"
+                }
             )
+            if (bar?.samsungNumberAlways == true) {
+                NoteText(
+                    "En tu Samsung el número siempre se ve dentro " +
+                        "de la píldora. «Solo icono» y «Ninguno» no " +
+                        "existen de forma nativa; al tocarlos te lo " +
+                        "explico aquí mismo, sin fingir que aplicó."
+                )
+            }
             val barOptions = StatusBarBattery.Option.entries
             ChipRow(
                 barOptions.take(2).map { it.label },
-                selectedBar?.label ?: ""
+                if (selectedSupported) selectedBar?.label ?: "" else ""
             ) { label ->
                 vm.setStatusBarBattery(
                     barOptions.first { it.label == label }
@@ -1077,7 +1095,7 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             }
             ChipRow(
                 barOptions.drop(2).map { it.label },
-                selectedBar?.label ?: ""
+                if (selectedSupported) selectedBar?.label ?: "" else ""
             ) { label ->
                 vm.setStatusBarBattery(
                     barOptions.first { it.label == label }

@@ -186,6 +186,10 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.6.3**: el tutorial solo sale en la primera instalación (nunca
+  al actualizar; quien ya tenía la app se marca visto y lo tiene en
+  Ajustes) y «Batería en la barra» dice claro que en Samsung One UI
+  8.5/9 el número siempre se ve: «Solo icono»/«Ninguno» no se fingen.
 - **2.6.2**: correcciones S25+: sin hueco enorme en Extras (fila
   etiqueta/valor con peso) y «Batería en la barra» responde en su
   tarjeta, escribe directo + shell, no deshace lo confirmado y en
@@ -193,7 +197,7 @@ teléfono:
 - **2.6.1**: «Batería en la barra» en Mods (icono+número, solo número,
   solo icono o ninguno) multi-marca vía Shizuku, con original guardado
   y restauración; la marca puede ignorar la clave y la app lo dice.
-- **2.6.0**: tutorial completo por temas (primera vez, tras actualizar y
+- **2.6.0**: tutorial completo por temas (primera instalación y
   guardado en Ajustes) y 20 funciones: presets de un toque, despertador
   inteligente, aviso de olvido, modo avión nocturno, no molestar por
   batería, carga por Wi-Fi, comparación con ayer, cargador inestable,

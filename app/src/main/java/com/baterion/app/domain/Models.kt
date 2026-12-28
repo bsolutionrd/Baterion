@@ -187,7 +187,7 @@ data class Prefs(
     // Estadísticas anónimas: reutiliza communityOn como opt-in.
     val statsIntervalDays: Int = 7,
     // ---- 2.6.0 ----
-    /** Tutorial ya visto en esta versión (800): primera vez o tras actualizar. */
+    /** Tutorial visto (803): solo sale solo en la primera instalación. */
     val tutorialSeenVersion: Int = 0,
     val smartAlarmOn: Boolean = false,
     val forgetPlugOn: Boolean = false,

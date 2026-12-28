@@ -234,11 +234,20 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
         var showMods by rememberSaveable { mutableStateOf(false) }
         var showTutorial by rememberSaveable { mutableStateOf(false) }
         var tutorialAutoShown by rememberSaveable { mutableStateOf(false) }
-        // Tutorial 2.6.0: primera vez y una vez tras actualizar, saltable.
-        LaunchedEffect(state.prefs.tutorialSeenVersion) {
-            if (!tutorialAutoShown && state.prefs.tutorialSeenVersion < 800) {
+        // Tutorial 2.6.3: solo primera instalación, nunca al
+        // actualizar. Se decide con las preferencias ya cargadas;
+        // antes se miraba el estado inicial (flag 0) y salía siempre.
+        LaunchedEffect(state.prefsLoaded, state.prefs.tutorialSeenVersion) {
+            if (!tutorialAutoShown &&
+                com.baterion.app.domain.TutorialGate.shouldAutoShow(
+                    prefsLoaded = state.prefsLoaded,
+                    tutorialSeenVersion = state.prefs.tutorialSeenVersion,
+                    freshInstall = vm.isFreshInstall()
+                )
+            ) {
                 tutorialAutoShown = true
                 showTutorial = true
+                vm.markTutorialSeen()
             }
         }
         var dismissedUpdate by rememberSaveable { mutableIntStateOf(0) }

@@ -44,7 +44,10 @@ object StatusBarBatteryControl {
         val iconBlacklist: String?,
         val iconHidden: Boolean,
         val originalSaved: Boolean,
-        val shizukuReady: Boolean
+        val shizukuReady: Boolean,
+        /** Samsung One UI 8.5/9: el número siempre se ve (2.6.3). */
+        val samsungNumberAlways: Boolean = false,
+        val sdkInt: Int = Build.VERSION.SDK_INT
     )
 
     fun brand(): StatusBarBattery.Brand = StatusBarBattery.detectBrand(
@@ -68,7 +71,10 @@ object StatusBarBatteryControl {
             iconHidden = StatusBarBattery.iconHidden(blacklist),
             originalSaved = originals(context).isNotEmpty(),
             shizukuReady = WakelockReader.state(context) ==
-                WakelockState.LISTO
+                WakelockState.LISTO,
+            samsungNumberAlways = StatusBarBattery.samsungNumberAlways(
+                brand, Build.VERSION.SDK_INT
+            )
         )
     }
 
@@ -90,6 +96,15 @@ object StatusBarBatteryControl {
         option: StatusBarBattery.Option
     ): Result {
         val brand = brand()
+        // Samsung moderno: no fingir opciones que Samsung quitó.
+        if (!StatusBarBattery.optionSupported(
+                brand, Build.VERSION.SDK_INT, option
+            )
+        ) {
+            return Result(
+                false, StatusBarBattery.unsupportedMessage(option)
+            )
+        }
         if (WakelockReader.state(context) != WakelockState.LISTO) {
             return Result(false, StatusBarBattery.guideText(brand))
         }

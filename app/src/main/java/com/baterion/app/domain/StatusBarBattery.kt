@@ -22,10 +22,14 @@ package com.baterion.app.domain
  * quien manda de verdad en esa marca.
  *
  * Honestidad: que la clave quede escrita y se lea de vuelta NO
- * garantiza que la barra cambie: cada fabricante puede ignorar la
- * clave (en Samsung One UI nuevo el número puede quedar siempre y
- * solo se quita el fondo/icono). La confirmación visual es del
- * usuario mirando su barra; los textos de aquí lo dicen así.
+ * garantiza que la barra cambie. En Samsung One UI 8.5/9 (Android
+ * 16/17) Samsung quitó el interruptor de porcentaje: el número va
+ * siempre dentro de la píldora y el único ajuste nativo es mostrar
+ * u ocultar el fondo (soporte oficial de Samsung). Ahí «Solo
+ * icono» y «Ninguno» no existen de forma nativa y Baterion lo dice
+ * claro en vez de fingir que aplicó; «Solo número» es quitar el
+ * fondo en el ajuste del sistema. En el resto, la confirmación
+ * visual es del usuario mirando su barra.
  */
 object StatusBarBattery {
 
@@ -67,10 +71,11 @@ object StatusBarBattery {
             percentKeys = listOf(KEY_PERCENT_SAMSUNG, KEY_PERCENT_AOSP),
             systemGuide = "Ajustes → Notificaciones → Barra de estado → " +
                 "Mostrar fondo de batería",
-            honestNote = "En Samsung con One UI nuevo el número puede " +
-                "quedar siempre visible aunque se apague el porcentaje: " +
-                "lo que sí suele quitarse es el fondo/icono. Si el " +
-                "número sigue, no es que no se aplicara: es One UI."
+            honestNote = "En Samsung con One UI 8.5 o 9 el número " +
+                "siempre se ve dentro de la píldora: Samsung quitó " +
+                "el interruptor de porcentaje y solo deja mostrar " +
+                "u ocultar el fondo. «Solo icono» y «Ninguno» no " +
+                "se pueden de forma nativa en esos modelos."
         ),
         PIXEL(
             label = "Pixel (Google)",
@@ -138,6 +143,44 @@ object StatusBarBattery {
             "google" in all || modelo.startsWith("pixel") -> Brand.PIXEL
             else -> Brand.GENERICO
         }
+    }
+
+    // ---- Samsung moderno: el número no se puede quitar ----
+
+    /**
+     * Samsung con Android 16+ (One UI 8.5/9): el porcentaje va
+     * siempre dentro de la píldora. Comprobado en S25+ Android 17:
+     * las claves de porcentaje quedan a 0 y el número sigue visible.
+     */
+    fun samsungNumberAlways(brand: Brand, sdkInt: Int): Boolean =
+        brand == Brand.SAMSUNG && sdkInt >= 36
+
+    /**
+     * ¿La opción existe de verdad en este teléfono? En Samsung
+     * moderno solo «Icono+número» se puede dejar desde Baterion;
+     * «Solo número» es quitar el fondo en el ajuste del sistema y
+     * «Solo icono»/«Ninguno» no existen de forma nativa.
+     */
+    fun optionSupported(brand: Brand, sdkInt: Int, option: Option): Boolean =
+        !samsungNumberAlways(brand, sdkInt) ||
+            option == Option.ICONO_Y_NUMERO
+
+    /** Explicación clara cuando Samsung no permite la opción. */
+    fun unsupportedMessage(option: Option): String = when (option) {
+        Option.SOLO_NUMERO ->
+            "«Solo número» en tu Samsung es quitar el fondo de la " +
+                "píldora, y eso solo lo hace el ajuste del sistema: " +
+                "Ajustes → Notificaciones → Barra de estado → " +
+                "Mostrar fondo de batería (apágalo). No se aplicó " +
+                "nada desde Baterion para no fingir el cambio."
+        else ->
+            "«${option.label}» no se puede en tu Samsung: desde " +
+                "One UI 8.5 Samsung no permite quitar el número de " +
+                "la píldora, ni con Shizuku. Lo que sí puedes: " +
+                "dejar «Icono+número», o quitar solo el fondo en " +
+                "Ajustes → Notificaciones → Barra de estado → " +
+                "Mostrar fondo de batería. No se aplicó nada y tu " +
+                "elección no se guardó como aplicada."
     }
 
     // ---- icon_blacklist: preservar el resto de la lista ----

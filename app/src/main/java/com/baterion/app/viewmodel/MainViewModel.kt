@@ -79,6 +79,9 @@ import kotlin.math.roundToInt
 data class UiState(
     val battery: BatterySnapshot = BatterySnapshot(),
     val prefs: Prefs = Prefs(),
+    /** Preferencias ya leídas de disco (2.6.3): antes de esto el
+     *  estado inicial no debe decidir nada, como el tutorial. */
+    val prefsLoaded: Boolean = false,
     val usageAccess: Boolean = false,
     val apps: List<AppUsage> = emptyList(),
     val unusedApps: List<AppUsage> = emptyList(),
@@ -181,7 +184,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(repo.prefsStore.prefs, repo.prefsStore.session) { p, s -> p to s }
                 .collect { (p, s) ->
-                    prefsCache = p; sessionCache = s; recompute()
+                    prefsCache = p; sessionCache = s
+                    _state.update { it.copy(prefsLoaded = true) }
+                    migrateTutorialFlag(p)
+                    recompute()
                 }
         }
         viewModelScope.launch { repo.readings().collect { readingsCache = it; recompute() } }
@@ -773,7 +779,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setTheme(mode: ThemeMode) = editPrefs { it.copy(themeMode = mode) }
     // ---- 2.6.0 ----
-    fun markTutorialSeen() = editPrefs { it.copy(tutorialSeenVersion = 800) }
+    fun markTutorialSeen() = editPrefs {
+        it.copy(
+            tutorialSeenVersion =
+                com.baterion.app.domain.TutorialGate.SEEN_VERSION
+        )
+    }
+    private var tutorialMigrationDone = false
+
+    /**
+     * 2.6.3: si la app ya existía antes (actualización), el tutorial
+     * se marca visto sin mostrarse nunca solo. Solo una instalación
+     * nueva lo ve, una vez; queda en Ajustes.
+     */
+    private fun migrateTutorialFlag(p: Prefs) {
+        if (tutorialMigrationDone) return
+        tutorialMigrationDone = true
+        val fresh = runCatching {
+            val ctx = getApplication<Application>()
+            val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            com.baterion.app.domain.TutorialGate.isFreshInstall(
+                info.firstInstallTime, info.lastUpdateTime
+            )
+        }.getOrDefault(false)
+        if (com.baterion.app.domain.TutorialGate.shouldMigrateSeen(
+                prefsLoaded = true,
+                tutorialSeenVersion = p.tutorialSeenVersion,
+                freshInstall = fresh
+            )
+        ) {
+            markTutorialSeen()
+        }
+    }
+
+    /** ¿Instalación nueva de verdad? Para el tutorial (2.6.3). */
+    fun isFreshInstall(): Boolean = runCatching {
+        val ctx = getApplication<Application>()
+        val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+        com.baterion.app.domain.TutorialGate.isFreshInstall(
+            info.firstInstallTime, info.lastUpdateTime
+        )
+    }.getOrDefault(false)
+
     fun applyPreset260(preset: com.baterion.app.domain.Features260.ChargePreset) {
         editPrefs { com.baterion.app.domain.Features260.applyPreset(it, preset) }
         viewModelScope.launch {

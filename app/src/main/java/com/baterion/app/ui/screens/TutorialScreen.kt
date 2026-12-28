@@ -688,8 +688,10 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "sistema de tu marca (por ejemplo, Samsung: Ajustes, " +
                     "Notificaciones, Barra de estado; Xiaomi: " +
                     "Notificaciones y barra de estado, Indicador de " +
-                    "batería). En Samsung con One UI nuevo el número " +
-                    "puede quedar siempre y solo se quita el fondo/icono."
+                    "batería). En Samsung con One UI 8.5 o 9 el " +
+                    "número siempre se ve dentro de la píldora: " +
+                    "«Solo icono» y «Ninguno» no se pueden de forma " +
+                    "nativa y Baterion te lo dice claro."
             )
         )
     ),
