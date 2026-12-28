@@ -25,13 +25,16 @@ import com.baterion.app.data.HzControl
 import com.baterion.app.data.Mods250
 import com.baterion.app.data.RadioControl
 import com.baterion.app.data.ResolutionState
-import com.baterion.app.data.StatusBarBatteryControl
+import com.baterion.app.data.Features266AData
+import com.baterion.app.data.Features266BData
+import com.baterion.app.data.StatusBarIcons266Data
 import com.baterion.app.data.WhitelistResult
 import com.baterion.app.domain.BatterySystemInfo
 import com.baterion.app.domain.Mods250Logic
 import com.baterion.app.domain.Profiles250
 import com.baterion.app.domain.ResolutionPreset
-import com.baterion.app.domain.StatusBarBattery
+import com.baterion.app.domain.Features266B
+import com.baterion.app.domain.StatusBarIcons266
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
 import com.baterion.app.db.LevelSample
@@ -160,11 +163,12 @@ data class UiState(
     val modsRadioState: Profiles250.RadioState? = null,
     val modsApplied: Mods250Logic.AppliedMods? = null,
     val limitAppliedHistory: String = "",
-    // ---- 2.6.1 Batería en la barra ----
-    val modsStatusBarBattery: StatusBarBatteryControl.State? = null,
-    /** Resultado de «Batería en la barra» en su propia tarjeta (2.6.2):
-     *  el mensaje general de Mods queda arriba y no se veía al tocar. */
-    val modsStatusBarMessage: String? = null
+    // ---- 2.6.6 ----
+    val icons266: StatusBarIcons266Data.State? = null,
+    val icons266Message: String? = null,
+    val wake266: Features266AData.WakeCheck? = null,
+    val dayHistory266: List<Features266B.DayChargeHistory> = emptyList(),
+    val features266Message: String? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -1077,31 +1081,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val extra = runCatching { Extras250.readExtraBrightness(ctx) }.getOrNull()
             val radio = runCatching { RadioControl.readState(ctx) }.getOrNull()
             val applied = runCatching { Mods250.appliedMods(ctx) }.getOrNull()
-            val statusBar = runCatching {
-                StatusBarBatteryControl.readState(ctx)
-            }.getOrNull()
-            // 2.6.5: una elección guardada que Baterion ya no puede
-            // aplicar en este teléfono se olvida (no se finge).
-            if (statusBar != null) {
-                val saved = StatusBarBattery.Option.fromName(
-                    _state.value.prefs.statusBarBatteryOption
-                )
-                if (saved != null && !StatusBarBattery.optionSupported(
-                        statusBar.brand, statusBar.sdkInt, saved
-                    )
-                ) {
-                    repo.prefsStore.update {
-                        it.copy(statusBarBatteryOption = "")
-                    }
-                }
-            }
             _state.update {
                 it.copy(
                     modsHzState = hzState, modsHzMonitor = hzMonitor,
                     modsBatteryInfo = batteryInfo, modsResolution = resolution,
                     modsAnimState = anim, modsExtraBrightness = extra,
-                    modsRadioState = radio, modsApplied = applied,
-                    modsStatusBarBattery = statusBar
+                    modsRadioState = radio, modsApplied = applied
                 )
             }
         }
@@ -1177,67 +1162,176 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         result.message
     }
 
-    /** «Batería en la barra»: la elección solo se guarda si se
-     *  confirmó por lectura. En Samsung moderno «Solo icono» no
-     *  se puede y «Ninguno» va por QuickStar: no se guardan. */
-    fun setStatusBarBattery(option: StatusBarBattery.Option) {
-        _state.update {
-            it.copy(modsStatusBarMessage = "Aplicando «${option.label}»…")
-        }
-        modsAction { ctx ->
-            val result = StatusBarBatteryControl.apply(ctx, option)
-            if (result.confirmed) {
-                repo.prefsStore.update {
-                    it.copy(statusBarBatteryOption = option.name)
-                }
+    // ---- 2.6.6 ----
+    fun load266() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val icons = runCatching {
+                StatusBarIcons266Data.readState(ctx)
+            }.getOrNull()
+            val days = runCatching {
+                Features266BData.dayHistory(ctx)
+            }.getOrDefault(emptyList())
+            _state.update {
+                it.copy(icons266 = icons, dayHistory266 = days)
             }
-            _state.update { it.copy(modsStatusBarMessage = result.message) }
-            result.message
         }
     }
 
-    /** Abre QuickStar (o Good Lock) con su intent público. */
-    fun openQuickStar() {
-        val ctx = getApplication<Application>()
-        val intent = listOf(
-            StatusBarBattery.QUICKSTAR_PACKAGE,
-            StatusBarBattery.GOOD_LOCK_PACKAGE
-        ).firstNotNullOfOrNull { pkg ->
-            runCatching {
-                ctx.packageManager.getLaunchIntentForPackage(pkg)
-            }.getOrNull()
-        }
-        val opened = intent != null && runCatching {
-            ctx.startActivity(
-                intent.addFlags(
-                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                )
-            )
-        }.isSuccess
-        if (!opened) {
+    fun toggleIcon266(id: String, visible: Boolean) {
+        val icon = StatusBarIcons266.Icon.fromName(id) ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val current = StatusBarIcons266.decodeSelection(
+                prefsCache.statusBarIconsHidden
+            ).toMutableSet()
+            if (visible) current.remove(icon) else current.add(icon)
+            val result = StatusBarIcons266Data.apply(ctx, current)
+            if (result.confirmed) {
+                repo.prefsStore.update {
+                    it.copy(
+                        statusBarIconsHidden =
+                            StatusBarIcons266.encodeSelection(result.hiddenNow)
+                    )
+                }
+            }
             _state.update {
                 it.copy(
-                    modsStatusBarMessage =
-                        "No se pudo abrir QuickStar. Hazlo a mano: " +
-                            StatusBarBattery.QUICKSTAR_GUIDE + "."
+                    icons266 = runCatching {
+                        StatusBarIcons266Data.readState(ctx)
+                    }.getOrNull(),
+                    icons266Message = result.message
                 )
             }
         }
     }
 
-    fun restoreStatusBarBattery() {
-        _state.update {
-            it.copy(modsStatusBarMessage = "Restaurando tu barra original…")
-        }
-        modsAction { ctx ->
-            val result = StatusBarBatteryControl.restoreOriginal(ctx)
+    fun restoreIcons266() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val result = StatusBarIcons266Data.restoreOriginal(ctx)
             if (result.confirmed) {
                 repo.prefsStore.update {
-                    it.copy(statusBarBatteryOption = "")
+                    it.copy(statusBarIconsHidden = "")
                 }
             }
-            _state.update { it.copy(modsStatusBarMessage = result.message) }
-            result.message
+            _state.update {
+                it.copy(
+                    icons266 = runCatching {
+                        StatusBarIcons266Data.readState(ctx)
+                    }.getOrNull(),
+                    icons266Message = result.message
+                )
+            }
+        }
+    }
+
+    fun refreshWake266() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val check = runCatching {
+                Features266AData.checkWakeSuspects(getApplication())
+            }.getOrNull()
+            _state.update { it.copy(wake266 = check) }
+        }
+    }
+
+    fun edit266(transform: (Prefs) -> Prefs) {
+        viewModelScope.launch { repo.prefsStore.update(transform) }
+    }
+
+    fun travel266(on: Boolean, limitPct: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val prefs = prefsCache
+            val result = if (on) {
+                Features266BData.enableTravelOneTouch(
+                    ctx,
+                    Features266B.TravelOneTouchConfig(),
+                    prefs.travel266State.ifBlank { null }
+                ) { encoded ->
+                    repo.prefsStore.update {
+                        it.copy(travel266State = encoded ?: "")
+                    }
+                }
+            } else {
+                Features266BData.disableTravelOneTouch(
+                    ctx, prefs.travel266State.ifBlank { null }
+                ) { encoded ->
+                    repo.prefsStore.update {
+                        it.copy(travel266State = encoded ?: "")
+                    }
+                }
+            }
+            repo.prefsStore.update {
+                it.copy(
+                    travel266State = result.stateEncoded ?: "",
+                    travel266LimitPct = limitPct
+                )
+            }
+            _state.update {
+                it.copy(features266Message = result.message)
+            }
+        }
+    }
+
+    fun startDrain266() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val slot = if (prefsCache.drainBeforeMeasurement.isBlank()) {
+                Features266B.DrainSlot.ANTES
+            } else {
+                Features266B.DrainSlot.DESPUES
+            }
+            val r = Features266BData.startGuidedNow(
+                ctx, slot, Features266B.GuidedStep.entries.toSet()
+            )
+            if (r.state != null) {
+                repo.prefsStore.update {
+                    it.copy(
+                        guidedDrainState =
+                            Features266B.encodeGuidedState(r.state)
+                    )
+                }
+            }
+            _state.update { it.copy(features266Message = r.error ?: "Listo.") }
+        }
+    }
+
+    fun finishDrain266() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val guided = Features266B.decodeGuidedState(
+                prefsCache.guidedDrainState
+            ) ?: return@launch
+            val r = Features266BData.finishGuidedNow(ctx, guided)
+            repo.prefsStore.update { p ->
+                var next = p.copy(guidedDrainState = "")
+                val m = r.measurement
+                if (m != null) {
+                    next = if (m.slot == Features266B.DrainSlot.ANTES) {
+                        next.copy(
+                            drainBeforeMeasurement =
+                                Features266B.encodeMeasurement(m)
+                        )
+                    } else {
+                        next.copy(
+                            drainAfterMeasurement =
+                                Features266B.encodeMeasurement(m)
+                        )
+                    }
+                }
+                next
+            }
+            _state.update { it.copy(features266Message = r.error ?: "Listo.") }
+        }
+    }
+
+    fun cancelDrain266() {
+        viewModelScope.launch {
+            repo.prefsStore.update { it.copy(guidedDrainState = "") }
+            _state.update {
+                it.copy(features266Message = "Prueba de drenaje cancelada.")
+            }
         }
     }
 
