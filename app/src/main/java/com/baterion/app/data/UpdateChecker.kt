@@ -206,10 +206,16 @@ object UpdateChecker {
         onProgress: (Int) -> Unit
     ): File? {
         if (!url.startsWith("https://baterion.perezsystems.com/")) return null
+        // Actualización dentro de la app: se marca para que el contador
+        // de la web solo cuente descargas del botón «Descargar app»,
+        // nunca actualizaciones (aunque update.json venga de caché).
+        val downloadUrl = if (url.contains("descargar.php") && !url.contains("actualizacion=")) {
+            url + (if (url.contains("?")) "&" else "?") + "actualizacion=1"
+        } else url
         var conn: HttpURLConnection? = null
         return try {
             dest.parentFile?.mkdirs()
-            conn = URL(url).openConnection() as HttpURLConnection
+            conn = URL(downloadUrl).openConnection() as HttpURLConnection
             conn.connectTimeout = 10000
             conn.readTimeout = 30000
             conn.instanceFollowRedirects = true
