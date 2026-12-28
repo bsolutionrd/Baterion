@@ -824,26 +824,21 @@ class Repository(context: Context) {
             )
             calibrationAlertedAt = now
         }
-        // Caída rápida de salud: aviso de revisión, sin diagnosticar.
+        // Caída rápida de salud (2.6.6): medianas, sin diagnosticar.
         var healthDropAt = s.healthDropAlertedAt
-        run {
-            val readings = dao.readingsOnce()
-            val recent = readings.firstOrNull()
-            val monthAgo = readings.firstOrNull { it.time <= now - 20L * 24 * 3600_000L }
-            if (recent != null && monthAgo != null &&
-                now - healthDropAt >= 30L * 24 * 3600_000L
+        if (prefs.healthDropAlertOn) {
+            val hd = Features266AData.assessHealthDrop(
+                dao.readingsOnce().map { it.time to it.mah },
+                prefs.capacityMah, now
+            )
+            if (com.baterion.app.domain.Features266A
+                    .shouldAlertHealthDrop(hd, healthDropAt, now)
             ) {
-                val dropPct = (monthAgo.mah - recent.mah) * 100.0 / prefs.capacityMah
-                if (dropPct >= 3.0) {
-                    alerts += AlertEvent(
-                        ID_HEALTH_DROP, "Tu salud bajó rápido",
-                        "Cayó ${Calc.fmt1(dropPct)} puntos en cerca de un mes. " +
-                            "No es un diagnóstico: si notas hinchazón, calor raro " +
-                            "o apagones, llévalo a revisión.",
-                        urgent = false
-                    )
-                    healthDropAt = now
-                }
+                alerts += AlertEvent(
+                    ID_HEALTH_DROP, "Tu salud bajó rápido", hd.text,
+                    urgent = false
+                )
+                healthDropAt = now
             }
         }
         // Cargador degradado: vatios máximos recientes vs históricos.
@@ -910,6 +905,11 @@ class Repository(context: Context) {
         var unstableAlertedAt = s.unstableAlertedAt
         var limitAppliedHistory = s.limitAppliedHistory
         var swollenAlertedAt = s.swollenAlertedAt
+        var dndNightSession = s.dndNightSession
+        var wakeAlertHistory = s.wakeAlertHistory
+        var wakeLastCheckAt = s.wakeLastCheckAt
+        var slowAlertedSession = s.slowChargeAlertedSessionStart
+        var slowAlertedAt = s.slowChargeAlertedAt
         run {
             val cal260 = Calendar.getInstance().apply { timeInMillis = now }
             val hour260 = cal260.get(Calendar.HOUR_OF_DAY)
@@ -1069,6 +1069,62 @@ class Repository(context: Context) {
                     )
                 }
             }
+
+            // ---- 2.6.6: DND noche, despertares, cargador lento ----
+            runCatching {
+                val r = Features266AData.evaluateDndNight(
+                    appContext, prefs.dndNightOn, snap.pluggedIn,
+                    prefs.dndNightStartMinute, prefs.dndNightEndMinute,
+                    dndNightSession, otherOwnerApplied = dndApplied,
+                    nowMinute = hour260 * 60 + min260
+                )
+                dndNightSession = r.sessionEncoded
+            }
+            if (prefs.wakeAlertOn && now - wakeLastCheckAt >= 6L * 3600_000L) {
+                wakeLastCheckAt = now
+                runCatching {
+                    val check = Features266AData.checkWakeSuspects(appContext)
+                    val suspect = check.suspects.firstOrNull()
+                    if (suspect != null && com.baterion.app.domain.Features266A
+                            .shouldAlertWake(suspect, wakeAlertHistory, now)
+                    ) {
+                        Features266AData.showWakeAlert(appContext, suspect)
+                        wakeAlertHistory = com.baterion.app.domain.Features266A
+                            .markWakeAlerted(suspect, wakeAlertHistory, now)
+                    }
+                }
+            }
+            if (prefs.slowChargeAlertOn && snap.pluggedIn) {
+                runCatching {
+                    val samples = unstableSamples.split(";").mapNotNull {
+                        it.split(":").getOrNull(2)?.toDoubleOrNull()
+                    }
+                    val assess = Features266AData.assessSlowCharge(
+                        appContext,
+                        dao.chargeSessionsOnce().map {
+                            com.baterion.app.domain.ChargeSessionInfo(
+                                it.start, it.end, it.fromLevel, it.toLevel,
+                                it.maxWatts, it.maxTempC, it.estCapacityMah
+                            )
+                        },
+                        chargeStart, chargeStartLevel,
+                        if (prefs.chargeLimitOn) prefs.chargeLimitPct else 100, samples
+                    )
+                    if (com.baterion.app.domain.Features266A
+                            .shouldAlertSlowCharge(
+                                assess, chargeStart, slowAlertedSession,
+                                slowAlertedAt, now
+                            )
+                    ) {
+                        alerts += AlertEvent(
+                            ID_SLOW_CHARGE266, "Carga más lenta que tu mejor",
+                            assess.text, urgent = false
+                        )
+                        slowAlertedSession = chargeStart
+                        slowAlertedAt = now
+                    }
+                }
+            }
         }
 
         prefsStore.updateSession {
@@ -1115,7 +1171,12 @@ class Repository(context: Context) {
                 unstableSamples = unstableSamples,
                 unstableAlertedAt = unstableAlertedAt,
                 limitAppliedHistory = limitAppliedHistory,
-                swollenAlertedAt = swollenAlertedAt
+                swollenAlertedAt = swollenAlertedAt,
+                dndNightSession = dndNightSession,
+                wakeAlertHistory = wakeAlertHistory,
+                wakeLastCheckAt = wakeLastCheckAt,
+                slowChargeAlertedSessionStart = slowAlertedSession,
+                slowChargeAlertedAt = slowAlertedAt
             )
         }
         return alerts
@@ -1151,6 +1212,7 @@ class Repository(context: Context) {
         const val ID_WIRELESS_HEAT = 2018
         const val ID_UNSTABLE = 2019
         const val ID_SWOLLEN = 2020
+        const val ID_SLOW_CHARGE266 = 2663
         // Monitor, worker y UI pueden llamar a tick() a la vez: sin esto, dos
         // pasos simultáneos podrían disparar la misma alerta dos veces o
         // pisarse el estado de sesión.
