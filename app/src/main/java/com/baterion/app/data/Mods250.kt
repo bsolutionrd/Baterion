@@ -211,6 +211,20 @@ object Mods250 {
         val alerts = mutableListOf<AlertEvent>()
         val store = PrefsStore(context)
         val prefs = store.prefs.first()
+        // 2.6.6: «Batería en la barra» retirado. Si una versión
+        // anterior cambió claves, restaurar el original guardado
+        // (reintenta en cada reconcile hasta confirmar; sin Shizuku
+        // el original queda guardado, no se pierde).
+        if (StatusBarBatteryControl.hasOriginals(context) ||
+            prefs.statusBarBatteryOption.isNotBlank()
+        ) {
+            val restored = runCatching {
+                StatusBarBatteryControl.restoreOriginal(context)
+            }.getOrNull()
+            if (restored?.confirmed == true) {
+                store.update { it.copy(statusBarBatteryOption = "") }
+            }
+        }
         if (!prefs.modsMasterOn) {
             restoreAllLocked(context, prefs)
             return alerts
@@ -1073,29 +1087,6 @@ object Mods250 {
                     Extras250.applyExtraBrightness(context, true).message
                 }.getOrDefault("Brillo extra sin reaplicar.")
             }
-            val statusBarOption = com.baterion.app.domain
-                .StatusBarBattery.Option
-                .fromName(fresh.statusBarBatteryOption)
-            if (statusBarOption != null) {
-                // 2.6.5: una elección vieja que Baterion ya no
-                // puede aplicar (Samsung moderno) se olvida, no
-                // se reaplica ni se finge.
-                val supported = com.baterion.app.domain
-                    .StatusBarBattery.optionSupported(
-                        StatusBarBatteryControl.brand(),
-                        android.os.Build.VERSION.SDK_INT,
-                        statusBarOption
-                    )
-                if (supported) {
-                    messages += runCatching {
-                        StatusBarBatteryControl.apply(
-                            context, statusBarOption
-                        ).message
-                    }.getOrDefault("Batería en la barra sin reaplicar.")
-                } else {
-                    store.update { it.copy(statusBarBatteryOption = "") }
-                }
-            }
             val preset = ResolutionPreset.entries
                 .firstOrNull { it.name == fresh.resolutionPreset }
             if (preset != null) {
@@ -1488,9 +1479,22 @@ object Mods250 {
         }
         return when (outcome) {
             is Backup250.BackupOutcome.Done -> {
-                putL(context, "backup_last_at", outcome.at)
-                putS(context, "backup_last_result", "OK ${outcome.bytes} bytes")
-                "Respaldo automático escrito (${outcome.bytes} bytes)."
+                val v = Features266BData.verifyBackupAt(
+                    context, Uri.parse(prefs.backupUri), outcome.at,
+                    outcome.bytes
+                )
+                recordBackup266(context, v.ok, outcome.bytes, v.message)
+                if (v.ok) {
+                    putL(context, "backup_last_at", outcome.at)
+                    putS(context, "backup_last_result",
+                        "OK verificado ${outcome.bytes} bytes")
+                    "Respaldo automático escrito y verificado " +
+                        "(${outcome.bytes} bytes)."
+                } else {
+                    putS(context, "backup_last_result",
+                        "Sin verificar: ${v.message}")
+                    "Respaldo escrito pero no verificado: ${v.message}"
+                }
             }
             is Backup250.BackupOutcome.Failed -> {
                 putS(
@@ -1503,6 +1507,31 @@ object Mods250 {
             is Backup250.BackupOutcome.Skipped -> null
         }
     }
+
+    private fun recordBackup266(
+        context: Context, ok: Boolean, bytes: Long, detail: String
+    ) {
+        val now = System.currentTimeMillis()
+        val history = com.baterion.app.domain.Features266B
+            .appendBackupHistory(
+                getS(context, "backup_history266"),
+                com.baterion.app.domain.Features266B.BackupHistoryEntry(
+                    now, ok, bytes, detail
+                )
+            )
+        putS(context, "backup_history266", history)
+        if (!ok) {
+            val decision = Features266BData.notifyBackupFailureIfDue(
+                context, history, getL(context, "backup_last_alert266"), now
+            )
+            if (decision.notify) {
+                putL(context, "backup_last_alert266", now)
+            }
+        }
+    }
+
+    fun backupHistory266(context: Context): String =
+        getS(context, "backup_history266") ?: ""
 
     fun backupLastAt(context: Context): Long = getL(context, "backup_last_at")
     fun backupLastResult(context: Context): String? =
@@ -1525,9 +1554,22 @@ object Mods250 {
             backupJson(context, prefs, now)
         }) {
             is Backup250.BackupOutcome.Done -> {
-                putL(context, "backup_last_at", outcome.at)
-                putS(context, "backup_last_result", "OK ${outcome.bytes} bytes")
-                "Respaldo escrito en tu archivo (${outcome.bytes} bytes)."
+                val v = Features266BData.verifyBackupAt(
+                    context, Uri.parse(prefs.backupUri), outcome.at,
+                    outcome.bytes
+                )
+                recordBackup266(context, v.ok, outcome.bytes, v.message)
+                if (v.ok) {
+                    putL(context, "backup_last_at", outcome.at)
+                    putS(context, "backup_last_result",
+                        "OK verificado ${outcome.bytes} bytes")
+                    "Respaldo escrito y verificado en tu archivo " +
+                        "(${outcome.bytes} bytes)."
+                } else {
+                    putS(context, "backup_last_result",
+                        "Sin verificar: ${v.message}")
+                    "Respaldo escrito pero no verificado: ${v.message}"
+                }
             }
             is Backup250.BackupOutcome.Failed ->
                 "No se pudo escribir el respaldo: ${outcome.error.message}. " +
