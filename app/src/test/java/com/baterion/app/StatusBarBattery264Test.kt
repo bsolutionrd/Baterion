@@ -212,7 +212,10 @@ class StatusBarBattery264Test {
         assertTrue(msg.contains("mostrar sobre otras apps"))
         assertTrue(msg.contains("vuelve aquí"))
         assertTrue(msg.contains("toca «Solo icono» otra vez"))
-        assertTrue(msg.contains("no se guardó tu elección"))
+        // Texto exacto del mensaje: «Todavía no se aplicó nada ni
+        // se guardó tu elección» (la negación va con «ni»).
+        assertTrue(msg.contains("no se aplicó nada"))
+        assertTrue(msg.contains("ni se guardó tu elección"))
     }
 
     @Test

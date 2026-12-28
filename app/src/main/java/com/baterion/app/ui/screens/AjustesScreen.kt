@@ -16,11 +16,26 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.SettingsSearch
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
@@ -48,6 +64,7 @@ import com.baterion.app.ui.theme.ThemeMode
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** Fila seleccionable con check (tema e idioma). */
 @Composable
@@ -84,21 +101,139 @@ private fun SelectableRow(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}, onOpenTutorial: () -> Unit = {}) {
+fun AjustesScreen(
+    state: UiState, vm: MainViewModel,
+    onOpenMods: () -> Unit = {}, onOpenTutorial: () -> Unit = {},
+    onOpenTab: (Int) -> Unit = {}
+) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = state.prefs
     val battery = state.battery
     val phone = state.phone
 
+    // Buscador (2.6.4): filtra funciones reales sin acentos y cada
+    // resultado lleva a su tarjeta (scroll) o a Mods/Tutorial/pestaña.
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    // Posición Y de cada tarjeta dentro de la columna con scroll.
+    val sectionPositions = remember { mutableMapOf<String, Int>() }
+    fun sectionModifier(section: String) = Modifier.onGloballyPositioned {
+        sectionPositions[section] = it.positionInParent().y.toInt()
+    }
+    fun openEntry(entry: SettingsSearch.Entry) {
+        when (entry.destination) {
+            SettingsSearch.Destination.AJUSTES ->
+                entry.section?.let { sectionPositions[it] }?.let { y ->
+                    scope.launch {
+                        scrollState.animateScrollTo((y - 12).coerceAtLeast(0))
+                    }
+                }
+            SettingsSearch.Destination.MODS -> onOpenMods()
+            SettingsSearch.Destination.TUTORIAL -> onOpenTutorial()
+            SettingsSearch.Destination.SALUD -> onOpenTab(0)
+            SettingsSearch.Destination.CARGANDO -> onOpenTab(1)
+            SettingsSearch.Destination.DRENAJE -> onOpenTab(2)
+            SettingsSearch.Destination.USO -> onOpenTab(3)
+        }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        // ---------- Info de la batería ----------
+        // ---------- Buscador de funciones (2.6.4) ----------
         BCard {
+            SectionTitle("Buscar en Baterion")
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Buscar función o ajuste") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Filled.Search,
+                        contentDescription = "Buscar",
+                        tint = p.textSecondary
+                    )
+                },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Limpiar búsqueda",
+                                tint = p.textSecondary
+                            )
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (searchQuery.isBlank()) {
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    "Escribe sin acentos si quieres: límite, Hz, barra, " +
+                        "respaldo, widget, comunidad… Toca un resultado " +
+                        "y te llevo directo a esa función."
+                )
+            } else {
+                val results = SettingsSearch.search(searchQuery)
+                Spacer(Modifier.height(10.dp))
+                if (results.isEmpty()) {
+                    NoteText(
+                        "Sin resultados para «${searchQuery.trim()}». " +
+                            "Prueba con otra palabra: límite, Hz, barra, " +
+                            "respaldo o widget."
+                    )
+                } else {
+                    results.forEach { entry ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(p.surfaceAlt)
+                                .border(1.dp, p.border, RoundedCornerShape(8.dp))
+                                .clickable { openEntry(entry) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title, color = p.text,
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    entry.detail, color = p.textSecondary,
+                                    fontSize = 13.sp, lineHeight = 18.sp
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                entry.destination.label, color = p.primary,
+                                fontSize = 12.5.sp, fontWeight = FontWeight.Bold
+                            )
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = "Ir a ${entry.title}",
+                                tint = p.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ---------- Info de la batería ----------
+        BCard(sectionModifier("info_bateria")) {
             SectionTitle("Info de la batería")
             InfoRow("Nivel", "${battery.level}%")
             InfoRow("Estado", battery.status)
@@ -140,7 +275,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Temperatura del teléfono ----------
-        BCard {
+        BCard(sectionModifier("temperatura_telefono")) {
             SectionTitle("Temperatura del teléfono")
             InfoRow("Batería", "${Calc.fmt1(battery.tempC)} °C")
             InfoRow(
@@ -166,7 +301,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Teléfono ----------
-        BCard {
+        BCard(sectionModifier("telefono")) {
             SectionTitle("Teléfono")
             if (phone == null) {
                 NoteText("No se pudo leer la información del teléfono todavía.")
@@ -187,7 +322,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         )
 
         // ---------- Mods 2.5.0 ----------
-        BCard {
+        BCard(sectionModifier("mods")) {
             SectionTitle("Mods")
             NoteText(
                 "Hz por app y AOD, doze rápido, horarios múltiples de " +
@@ -202,7 +337,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Tutorial 2.6.0 ----------
-        BCard {
+        BCard(sectionModifier("tutorial")) {
             SectionTitle("Tutorial")
             NoteText(
                 "Cómo usar Baterion, tema por tema: salud, carga, " +
@@ -216,7 +351,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Idioma ----------
-        BCard {
+        BCard(sectionModifier("idioma")) {
             SectionTitle("Idioma")
             InfoRow("Idioma actual", prefs.language)
             Spacer(Modifier.height(4.dp))
@@ -240,7 +375,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Tema ----------
-        BCard {
+        BCard(sectionModifier("tema")) {
             SectionTitle("Tema")
             ThemeMode.entries.forEach { mode ->
                 SelectableRow(
@@ -266,7 +401,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Enviar comentarios / diagnóstico ----------
-        BCard {
+        BCard(sectionModifier("diagnostico")) {
             SectionTitle("Enviar comentarios / diagnóstico")
             NoteText(
                 "La app no envía nada por su cuenta (internet solo para " +
@@ -284,7 +419,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Modo avanzado ----------
-        BCard {
+        BCard(sectionModifier("modo_avanzado")) {
             SectionTitle("Modo avanzado (opcional)")
             NoteText(
                 "Android no deja que una app normal vea las estadísticas reales de " +
@@ -332,7 +467,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Monitor de batería ----------
-        BCard {
+        BCard(sectionModifier("monitor")) {
             SectionTitle("Monitor de batería")
             ToggleRow(
                 title = "Monitor activado",
@@ -406,7 +541,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Alertas ----------
-        BCard {
+        BCard(sectionModifier("alertas")) {
             SectionTitle("Alertas")
             ToggleRow(
                 title = "Alerta de carga",
@@ -506,7 +641,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Acceso al uso ----------
-        BCard {
+        BCard(sectionModifier("acceso_uso")) {
             SectionTitle("Acceso al uso")
             InfoRow(
                 "Estado",
@@ -534,7 +669,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Consumo nocturno ----------
-        BCard {
+        BCard(sectionModifier("consumo_nocturno")) {
             SectionTitle("Consumo nocturno")
             ToggleRow(
                 title = "Detectar consumo nocturno",
@@ -575,7 +710,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Widget ----------
-        BCard {
+        BCard(sectionModifier("widget")) {
             SectionTitle("Widget")
             NoteText(
                 "1. Mantén pulsada la pantalla de inicio.\n" +
@@ -596,7 +731,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         Spacer(Modifier.height(12.dp))
 
         // ---------- Actualizaciones ----------
-        BCard {
+        BCard(sectionModifier("actualizaciones")) {
             SectionTitle("Actualizaciones")
             InfoRow(
                 "Versión instalada",
@@ -720,7 +855,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
         }
 
         // ---------- Apoya el proyecto ----------
-        BCard {
+        BCard(sectionModifier("apoya")) {
             SectionTitle("Apoya el proyecto")
             NoteText(
                 "Si Baterion te sirve, puedes apoyar su desarrollo con una donación. " +
@@ -743,7 +878,7 @@ fun AjustesScreen(state: UiState, vm: MainViewModel, onOpenMods: () -> Unit = {}
                 color = p.textSecondary, fontSize = 13.sp
             )
         }
-        Ajustes240(state, vm)
+        Ajustes240(state, vm, cardModifier = { sectionModifier(it) })
         Spacer(Modifier.height(96.dp))
     }
 }

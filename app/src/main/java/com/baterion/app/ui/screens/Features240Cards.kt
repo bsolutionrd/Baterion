@@ -51,9 +51,12 @@ import java.util.Locale
  *  lo que Android no deja leer se declara, nunca se inventa. */
 
 @Composable
-private fun Card240(title: String, content: @Composable () -> Unit) {
+private fun Card240(
+    title: String, modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
     Spacer(Modifier.height(14.dp))
-    BCard {
+    BCard(modifier) {
         SectionTitle(title)
         content()
     }
@@ -447,10 +450,14 @@ fun Drenaje240(state: UiState, vm: MainViewModel) {
 }
 
 @Composable
-fun Ajustes240(state: UiState, vm: MainViewModel) {
+fun Ajustes240(
+    state: UiState, vm: MainViewModel,
+    // Buscador de Ajustes (2.6.4): marca cada tarjeta para el scroll.
+    cardModifier: (String) -> Modifier = { Modifier }
+) {
     val prefs = state.prefs
     // 9 Exportar/importar
-    Card240("Tu historial") {
+    Card240("Tu historial", cardModifier("historial")) {
         val exportLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/json")
         ) { uri -> if (uri != null) vm.exportHistory(uri) }
@@ -471,7 +478,7 @@ fun Ajustes240(state: UiState, vm: MainViewModel) {
     }
 
     // 24 Historial de versiones + 10 atajos/rutinas
-    Card240("Versiones y atajos") {
+    Card240("Versiones y atajos", cardModifier("versiones")) {
         val versions = state.versionHistory.split(";").filter { it.isNotBlank() }
         if (versions.isEmpty()) {
             NoteText("Versión actual: ${state.installedVersionName.ifBlank { "—" }}")

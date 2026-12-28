@@ -749,6 +749,17 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
             "alertas, tema, idioma y este tutorial guardado.",
         sections = listOf(
             TutorialSection(
+                heading = "Buscar una función",
+                steps = listOf(
+                    "Arriba de Ajustes, en «Buscar en Baterion», escribe " +
+                        "lo que buscas, con o sin acentos: límite, Hz, " +
+                        "barra, respaldo, widget…",
+                    "Toca un resultado y la app te lleva directo a esa " +
+                        "tarjeta, a Mods, a este tutorial o a la pestaña " +
+                        "donde vive la función."
+                )
+            ),
+            TutorialSection(
                 heading = "Temas e idioma",
                 steps = listOf(
                     "En «Tema» elige: Ajuste del teléfono, Blanco, Gris oscuro " +

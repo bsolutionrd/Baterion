@@ -106,6 +106,10 @@ teléfono:
 
 ### Ajustes
 
+- **Buscador (2.6.4)** arriba de Ajustes: escribe sin acentos
+  («limite», «hz», «barra», «respaldo»…) y toca un resultado para ir
+  directo a esa tarjeta de Ajustes, a Mods, al tutorial o a la
+  pestaña donde vive la función.
 - Temas: blanco, gris oscuro frío, negro AMOLED neutro y Liquid Glass
   (cristal esmerilado con blur), radio único de 8 y Roboto Flex.
 - Monitor de batería con notificación permanente y registro horario de nivel.
@@ -196,7 +200,10 @@ teléfono:
   cargar (permiso de mostrar sobre otras apps; no es el icono
   nativo de Samsung y si la píldora sigue visible se verían los
   dos, dicho claro en la app). Restaurar el original y apagar el
-  maestro de Mods apagan también el icono propio.
+  maestro de Mods apagan también el icono propio. Además, buscador
+  arriba de Ajustes: filtra las funciones de la app por texto sin
+  acentos y palabras clave, y cada resultado lleva a su tarjeta,
+  a Mods, al tutorial o a su pestaña.
 - **2.6.3**: el tutorial solo sale en la primera instalación (nunca
   al actualizar; quien ya tenía la app se marca visto y lo tiene en
   Ajustes) y «Batería en la barra» dice claro que en Samsung One UI

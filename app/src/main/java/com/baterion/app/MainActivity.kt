@@ -381,7 +381,10 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                             AjustesScreen(
                                 state, vm,
                                 onOpenMods = { showMods = true },
-                                onOpenTutorial = { showTutorial = true }
+                                onOpenTutorial = { showTutorial = true },
+                                // Buscador de Ajustes (2.6.4): resultados
+                                // de otras pestañas navegan a su pestaña.
+                                onOpenTab = { tab = it; showMods = false }
                             )
                         }
                     }
