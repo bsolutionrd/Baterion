@@ -47,7 +47,6 @@ import com.baterion.app.domain.Hz250
 import com.baterion.app.domain.Mods250Logic
 import com.baterion.app.domain.Profiles250
 import com.baterion.app.domain.ResolutionPreset
-import com.baterion.app.domain.StatusBarBattery
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.CardShape
 import com.baterion.app.ui.components.DividerLine
@@ -236,7 +235,7 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 "Mods activados",
                 "Apagarlo restaura todo a como estaba antes de Mods: " +
                     "Hz, doze y pantalla apagada, extras, radios, límite " +
-                    "puesto por perfiles/ultra, la batería en la barra y " +
+                    "puesto por perfiles/ultra y " +
                     "salir del ultra ahorro. Encenderlo reaplica lo guardado.",
                 prefs.modsMasterOn
             ) { vm.setModsMaster(it) }
@@ -252,10 +251,7 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                         } else null,
                         if (applied.radiosOffSaved) "radios" else null,
                         if (applied.limitAppliedByMods) "límite" else null,
-                        if (applied.ultraActive) "ultra ahorro" else null,
-                        if (applied.statusBarOriginalSaved) {
-                            "batería en la barra"
-                        } else null
+                        if (applied.ultraActive) "ultra ahorro" else null
                     ).joinToString(", ").ifBlank { "Nada" }
                 )
             }
@@ -997,156 +993,6 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                         }
                     }
                 )
-            }
-        }
-
-        // ---------- Batería en la barra (2.6.1; Samsung moderno 2.6.5) ----------
-        ModsCard("Batería en la barra") {
-            NoteText(
-                "Elige qué se ve de la batería en la barra de " +
-                    "estado. Se aplica con Shizuku; mira tu barra " +
-                    "para ver el resultado."
-            )
-            val bar = state.modsStatusBarBattery
-            if (bar == null) {
-                NoteText("Leyendo el estado de tu barra…")
-            } else {
-                InfoRow(
-                    "Tu teléfono",
-                    "${bar.manufacturer} ${bar.model}".trim()
-                        .ifBlank { "Sin dato" }
-                )
-                if (bar.samsungNumberAlways) {
-                    InfoRow(
-                        "Fondo de la píldora",
-                        when (
-                            bar.percentValues[
-                                StatusBarBattery.KEY_PERCENT_SAMSUNG
-                            ]
-                        ) {
-                            "1" -> "Encendido"
-                            "0" -> "Apagado"
-                            null -> "Sin dato"
-                            else -> "Otro valor"
-                        }
-                    )
-                } else {
-                    InfoRow("Vía para tu marca", bar.brand.label)
-                    InfoRow(
-                        "Número ahora",
-                        when {
-                            bar.percentValues.values.any { it == "1" } ->
-                                "Activado"
-                            bar.percentValues.values.any { it != null } ->
-                                "Desactivado"
-                            else -> "Sin dato"
-                        }
-                    )
-                    InfoRow(
-                        "Icono ahora",
-                        if (bar.iconHidden) "Oculto" else "Visible"
-                    )
-                }
-                InfoRow(
-                    "Shizuku",
-                    if (bar.shizukuReady) {
-                        "Activo y autorizado"
-                    } else {
-                        "No listo"
-                    }
-                )
-                InfoRow(
-                    "Original guardado",
-                    if (bar.originalSaved) {
-                        "Sí: puedes restaurar"
-                    } else {
-                        "Todavía no"
-                    }
-                )
-                if (!bar.shizukuReady) {
-                    NoteText(
-                        if (bar.samsungNumberAlways) {
-                            StatusBarBattery.modernGuideText(
-                                StatusBarBattery.Option.ICONO_Y_NUMERO
-                            )
-                        } else {
-                            StatusBarBattery.guideText(bar.brand)
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    SecondaryButton("Autorizar en Shizuku") {
-                        vm.requestShizukuAuthorization()
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-                if (!bar.samsungNumberAlways) {
-                    bar.brand.honestNote?.let { NoteText(it) }
-                }
-            }
-            val selectedBar = StatusBarBattery.Option
-                .fromName(prefs.statusBarBatteryOption)
-            val barSdk = bar?.sdkInt ?: 0
-            val selectedSupported = selectedBar != null && bar != null &&
-                StatusBarBattery.optionSupported(
-                    bar.brand, barSdk, selectedBar
-                )
-            InfoRow(
-                "Tu elección",
-                if (selectedBar != null &&
-                    (bar == null || selectedSupported)
-                ) {
-                    selectedBar.label
-                } else {
-                    "Sin elegir (como está)"
-                }
-            )
-            if (bar?.samsungNumberAlways == true) {
-                NoteText(
-                    "En tu Samsung el número siempre se ve. " +
-                        "«Icono+número» pone el fondo de la píldora " +
-                        "y «Solo número» lo quita. «Solo icono» no " +
-                        "se puede. Para quitar la píldora: " +
-                        StatusBarBattery.QUICKSTAR_GUIDE + "."
-                )
-                if (bar.quickStarAvailable) {
-                    Spacer(Modifier.height(8.dp))
-                    SecondaryButton("Abrir QuickStar") {
-                        vm.openQuickStar()
-                    }
-                    Spacer(Modifier.height(4.dp))
-                }
-            }
-            val barOptions = StatusBarBattery.Option.entries
-            ChipRow(
-                barOptions.take(2).map { it.label },
-                if (selectedSupported) selectedBar?.label ?: "" else ""
-            ) { label ->
-                vm.setStatusBarBattery(
-                    barOptions.first { it.label == label }
-                )
-            }
-            ChipRow(
-                barOptions.drop(2).map { it.label },
-                if (selectedSupported) selectedBar?.label ?: "" else ""
-            ) { label ->
-                vm.setStatusBarBattery(
-                    barOptions.first { it.label == label }
-                )
-            }
-            NoteText(
-                "Al tocar una opción se guarda tu ajuste original " +
-                    "la primera vez. El resultado sale aquí mismo."
-            )
-            state.modsStatusBarMessage?.let { msg ->
-                Spacer(Modifier.height(8.dp))
-                BCard { NoteText(msg) }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton("Restaurar original") {
-                    vm.restoreStatusBarBattery()
-                }
-                SecondaryButton("Volver a leer") { vm.loadModsInfo() }
             }
         }
 
