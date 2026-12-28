@@ -69,7 +69,7 @@ class BaterionChargeWidget : AppWidgetProvider() {
                     Calc.PassThroughStatus.ACTIVE ->
                         "activo: usando el cargador, batería en pausa"
                     Calc.PassThroughStatus.WAITING_LEVEL ->
-                        "en espera al ${prefs.passThroughPct}%"
+                        "cargando normal hasta ${prefs.passThroughPct}%"
                     Calc.PassThroughStatus.WAITING_PLUG -> "en espera, enchufa"
                     Calc.PassThroughStatus.DISABLED -> "apagado"
                     else -> "no se activó"

@@ -940,16 +940,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setChargeLimitPrefs(
         on: Boolean, limitPct: Int, rechargePct: Int, applyRecharge: Boolean,
         passOn: Boolean, passPct: Int
-    ) = editPrefs {
-        val (limit, recharge, pass) =
-            Calc.validChargeThresholds(limitPct, rechargePct, passPct, limitOn = on)
-        it.copy(
-            chargeLimitOn = on, chargeLimitPct = limit,
-            rechargeLevelPct = recharge, rechargeApplyAfterMax = applyRecharge,
-            passThroughOn = passOn, passThroughPct = pass,
-            // La alerta de límite suena en el límite elegido.
-            chargeAlertPct = if (on) limit else it.chargeAlertPct
-        )
+    ) {
+        editPrefs {
+            val (limit, recharge, pass) = Calc.validChargeThresholds(
+                limitPct, rechargePct, passPct, limitOn = on
+            )
+            it.copy(
+                chargeLimitOn = on, chargeLimitPct = limit,
+                rechargeLevelPct = recharge,
+                rechargeApplyAfterMax = applyRecharge,
+                passThroughOn = passOn, passThroughPct = pass,
+                // La alerta de límite suena en el límite elegido.
+                chargeAlertPct = if (on) limit else it.chargeAlertPct
+            )
+        }
+        // 2.7.4: guardar (interruptor, slider o límite) reconcilia el
+        // bypass en el momento, sin esperar al tick: por debajo del
+        // umbral manual queda apagado y la carga sigue normal.
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repo.reconcilePassThrough() }
+            _state.update {
+                it.copy(
+                    chargeLimitState = ChargeLimit.read(
+                        getApplication<Application>()
+                    )
+                )
+            }
+        }
     }
 
     /** Aplica el límite en el limitador de Samsung (vía Shizuku si falta
@@ -972,13 +989,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var passMsg = ""
             if (p.passThroughOn) {
                 val snap = BatteryReader.read(ctx)
-                // Umbral recortado al límite vigente (2.7.3): con
-                // límite 85% un umbral guardado de 100% vale 85%.
-                val passThr = Calc.clampPassThroughPct(
+                // Umbral manual tal cual (2.7.4): no se iguala al
+                // límite; por debajo de él se apaga y carga normal.
+                val passThr = Calc.effectivePassThroughPct(
                     p.passThroughPct, p.chargeLimitOn, p.chargeLimitPct, eff
                 )
-                val want = Calc.passThroughShouldEnable(
-                    true, snap.pluggedIn, snap.level, passThr
+                val want = Calc.passThroughDecision(
+                    enabled = true, pluggedIn = snap.pluggedIn,
+                    level = snap.level, passPct = p.passThroughPct,
+                    limitOn = p.chargeLimitOn, limitPct = p.chargeLimitPct,
+                    effectiveLimitPct = eff
                 )
                 if (ChargeLimit.hasPermission(ctx) || ChargeLimit.grantViaShizuku(ctx)) {
                     // Solo se afirma activo con lectura de vuelta en 1.
@@ -992,9 +1012,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 "el teléfono usa la energía del cargador. " +
                                 "Eso es lo correcto, no un fallo."
                         ok ->
-                            " Modo de paso listo: al llegar a $passThr% " +
-                                "enchufado se alimenta del cargador y el % " +
-                                "se queda quieto a propósito."
+                            " " + Calc.passThroughWaitingText(
+                                snap.level, passThr
+                            )
                         want ->
                             " El modo de paso no se activó: revisa que el " +
                                 "cargador sea USB-PD PPS de 25 W o más, que " +

@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +65,7 @@ import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
 import com.baterion.app.work.UpdateWorker
 import com.baterion.app.ui.components.LocalCardHazeState
+import com.baterion.app.ui.components.LocalPagerScrollLock
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.ProgressBar
 import com.baterion.app.ui.components.UPDATE_CHANGES_MAX_HEIGHT_DP
@@ -110,6 +113,13 @@ class MainActivity : ComponentActivity() {
         // Mods 2.5.0 al abrir: si el monitor murió con algo aplicado,
         // reconcile restaura o reaplica según lo guardado.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            // 2.7.4 al abrir/actualizar: por debajo del umbral manual
+            // el bypass queda apagado y carga normal; el umbral no
+            // se cambia solo.
+            runCatching {
+                com.baterion.app.data.Repository(this@MainActivity)
+                    .reconcilePassThrough()
+            }
             runCatching {
                 com.baterion.app.data.Mods250.reconcile(
                     this@MainActivity,
@@ -147,26 +157,18 @@ class MainActivity : ComponentActivity() {
                 }
                 "pass_on" -> {
                     val prefs = repo.prefsStore.prefs.first()
+                    // Umbral manual tal cual, sin igualarlo (2.7.4).
                     val passThr = com.baterion.app.domain.Calc
-                        .clampPassThroughPct(
+                        .effectivePassThroughPct(
                             prefs.passThroughPct, prefs.chargeLimitOn,
                             prefs.chargeLimitPct
                         )
                     repo.prefsStore.update {
                         it.copy(passThroughOn = true, passThroughPct = passThr)
                     }
-                    val snap = com.baterion.app.data.BatteryReader
-                        .read(this@MainActivity)
-                    val want = com.baterion.app.domain.Calc
-                        .passThroughShouldEnable(
-                            true, snap.pluggedIn, snap.level, passThr
-                        )
-                    if (com.baterion.app.data.ChargeLimit
-                            .hasPermission(this@MainActivity)
-                    ) {
-                        com.baterion.app.data.ChargeLimit
-                            .putPassThrough(this@MainActivity, want)
-                    }
+                    // Por debajo del umbral manual queda apagado y
+                    // carga normal; solo se activa al llegar.
+                    repo.reconcilePassThrough()
                 }
                 "voice_night" -> {
                     val night = repo.nightReports().first().firstOrNull()
@@ -282,6 +284,24 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
             Tab("Uso", Icons.Filled.Schedule),
             Tab("Ajustes", Icons.Filled.Settings)
         )
+        // Deslizar izquierda/derecha entre las 5 pestañas (2.7.4):
+        // HorizontalPager sincronizado con el menú flotante (tocar el
+        // menú mueve la página; deslizar actualiza el menú). El
+        // scroll vertical, las pestañas internas (tocar) y los
+        // sliders horizontales siguen funcionando: el gesto del
+        // slider, como hijo, gana sobre el del pager. En Mods (muchos
+        // sliders) el deslizar se desactiva y manda el menú.
+        val pagerState = rememberPagerState(initialPage = tab) { tabs.size }
+        val pagerScope = rememberCoroutineScope()
+        LaunchedEffect(pagerState.currentPage) {
+            tab = pagerState.currentPage
+            if (pagerState.currentPage != 4) showMods = false
+        }
+        var pagerLockedBySlider by remember { mutableStateOf(false) }
+        fun goTab(index: Int) {
+            if (index != 4) showMods = false
+            pagerScope.launch { pagerState.animateScrollToPage(index) }
+        }
         val hazeState = remember { HazeState() }
         val cardHazeState = remember { HazeState() }
         Box(Modifier.fillMaxSize().background(p.background)) {
@@ -381,28 +401,45 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                     }
                 ) {
                   androidx.compose.runtime.CompositionLocalProvider(
-                    LocalCardHazeState provides if (p.glass) cardHazeState else null
+                    LocalCardHazeState provides if (p.glass) cardHazeState else null,
+                    LocalPagerScrollLock provides { locked: Boolean ->
+                        pagerLockedBySlider = locked
+                    }
                   ) {
-                    when (tab) {
-                        0 -> SaludScreen(
-                            state, vm,
-                            onGoDrenaje = { tab = 2 },
-                            onGoUso = { tab = 3 }
-                        )
-                        1 -> CargandoScreen(state, vm)
-                        2 -> DrenajeScreen(state, vm)
-                        3 -> UsoScreen(state, vm)
-                        else -> if (showMods) {
-                            ModsScreen(state, vm, onBack = { showMods = false })
-                        } else {
-                            AjustesScreen(
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = !showMods && !showTutorial &&
+                            !pagerLockedBySlider,
+                        // Solo la página visible y la vecina al
+                        // deslizar: no se componen las 5 a la vez.
+                        beyondViewportPageCount = 1
+                    ) { page ->
+                        when (page) {
+                            0 -> SaludScreen(
                                 state, vm,
-                                onOpenMods = { showMods = true },
-                                onOpenTutorial = { showTutorial = true },
-                                // Buscador de Ajustes (2.6.4): resultados
-                                // de otras pestañas navegan a su pestaña.
-                                onOpenTab = { tab = it; showMods = false }
+                                onGoDrenaje = { goTab(2) },
+                                onGoUso = { goTab(3) }
                             )
+                            1 -> CargandoScreen(state, vm)
+                            2 -> DrenajeScreen(state, vm)
+                            3 -> UsoScreen(state, vm)
+                            else -> if (showMods) {
+                                ModsScreen(
+                                    state, vm,
+                                    onBack = { showMods = false }
+                                )
+                            } else {
+                                AjustesScreen(
+                                    state, vm,
+                                    onOpenMods = { showMods = true },
+                                    onOpenTutorial = { showTutorial = true },
+                                    // Buscador de Ajustes (2.6.4):
+                                    // resultados de otras pestañas
+                                    // navegan a su pestaña.
+                                    onOpenTab = { goTab(it) }
+                                )
+                            }
                         }
                     }
                   }
@@ -566,13 +603,13 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 tabs.forEachIndexed { index, t ->
-                    val active = index == tab
+                    val active = index == pagerState.currentPage
                     Column(
                         Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
                             .background(if (active) p.navActive else Color.Transparent)
-                            .clickable { tab = index; if (index != 4) showMods = false }
+                            .clickable { goTab(index) }
                             .padding(horizontal = 1.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {

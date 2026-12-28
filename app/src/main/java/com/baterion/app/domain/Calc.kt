@@ -660,30 +660,98 @@ object Calc {
     // ---- 2.2.0: límite de carga, calor, bolsillo, ciclos, ETA ----
 
     /**
-     * Techo del umbral del modo de paso (2.7.3): nunca por encima del
-     * límite de carga vigente. Si el límite Samsung es 85%, la carga se
-     * detiene en 85% y un umbral de 100% jamás se alcanzaría («En
-     * espera» para siempre, el caso reportado con 74% y umbral 100%).
-     * Manda el límite efectivo si se conoce (horario/cargador/Wi-Fi/
-     * cine/carga completa); si no, el límite guardado cuando está
-     * activo; sin límite activo el techo es 100%.
+     * Umbral del modo de paso (2.7.4): MANUAL, como lo ponga el
+     * usuario. Baterion NO lo iguala al límite ni lo migra: si lo
+     * pone en 70% o en 50%, ahí empieza a omitir la batería y el %
+     * se queda ahí, sin cargar más, para cuidarla. Omitir y cargar
+     * a la vez no se puede: la energía del cargador va al teléfono
+     * y no entra a la batería. Si quiere cargar hasta 85% y ahí
+     * omitir, pone el umbral en 85% él mismo (la app solo avisa si
+     * el umbral queda por debajo o por encima de su límite).
+     * Solo se recorta al rango válido 20–100%.
      */
     fun passThroughCeiling(
         limitOn: Boolean, limitPct: Int, effectiveLimitPct: Int? = null
-    ): Int = (effectiveLimitPct ?: if (limitOn) limitPct else 100)
-        .coerceIn(40, 100)
+    ): Int = 100
 
-    /** Umbral del modo de paso recortado a su techo (20–techo). */
+    /** Umbral manual válido (20–100%), sin tocarlo por el límite. */
     fun clampPassThroughPct(
         passPct: Int, limitOn: Boolean, limitPct: Int,
         effectiveLimitPct: Int? = null
-    ): Int = passPct.coerceIn(
-        20, passThroughCeiling(limitOn, limitPct, effectiveLimitPct)
-    )
+    ): Int = passPct.coerceIn(20, 100)
+
+    /** El umbral que manda es el manual que puso el usuario. */
+    fun effectivePassThroughPct(
+        passPct: Int, limitOn: Boolean, limitPct: Int,
+        effectiveLimitPct: Int? = null
+    ): Int = clampPassThroughPct(passPct, limitOn, limitPct, effectiveLimitPct)
+
+    /**
+     * Decisión única del modo de paso (2.7.4), la que usan el
+     * monitor, el interruptor, el tile, el atajo y el guardado:
+     * pass_through=1 SOLO enchufado y al llegar al umbral manual
+     * (>=). Por debajo del umbral siempre 0 y carga normal, aunque
+     * el sistema lo trajera activo de antes. Desenchufado siempre
+     * 0. Juego/cine cuentan como activación, pero también esperan
+     * al umbral manual. La pausa por calor es la única excepción:
+     * es protección térmica, pausa la carga a propósito aunque no
+     * se haya llegado al umbral.
+     */
+    fun passThroughDecision(
+        enabled: Boolean, pluggedIn: Boolean, level: Int,
+        passPct: Int, limitOn: Boolean, limitPct: Int,
+        effectiveLimitPct: Int? = null,
+        gameCinema: Boolean = false, heatPaused: Boolean = false
+    ): Boolean {
+        if (!pluggedIn) return false
+        if (heatPaused) return true
+        val thr = effectivePassThroughPct(
+            passPct, limitOn, limitPct, effectiveLimitPct
+        )
+        return (enabled || gameCinema) && level >= thr
+    }
+
+    /** Estado en espera, en simple (2.7.4): carga normal hasta el
+     *  umbral manual y ahí se alimenta del cargador. */
+    fun passThroughWaitingText(level: Int, thresholdPct: Int): String =
+        "Cargando normal hasta $thresholdPct%, ahí se alimenta del " +
+            "cargador. Vas en $level%: por debajo de $thresholdPct% " +
+            "el modo de paso queda apagado a propósito para que la " +
+            "carga siga normal hasta tu umbral."
+
+    /**
+     * Aviso honesto si el umbral manual no coincide con el límite
+     * activo (2.7.4). Solo avisa, nunca lo cambia solo: por debajo,
+     * se quedará en el umbral sin llegar al límite; por encima, la
+     * carga se detiene en el límite y nunca llegaría al umbral.
+     */
+    fun passThroughThresholdWarning(
+        passPct: Int, limitOn: Boolean, limitPct: Int
+    ): String? {
+        if (!limitOn) return null
+        val thr = passPct.coerceIn(20, 100)
+        val limit = limitPct.coerceIn(40, 100)
+        return when {
+            thr < limit ->
+                "Ojo: tu umbral es $thr% y tu límite es $limit%. Al " +
+                    "llegar a $thr% empieza a omitir la batería y " +
+                    "el % se queda ahí: no seguirá cargando hasta " +
+                    "$limit%, porque omitir y cargar a la vez no se " +
+                    "puede. Si quieres cargar hasta $limit% y ahí " +
+                    "omitir, pon el umbral en $limit% tú mismo."
+            thr > limit ->
+                "Ojo: tu umbral es $thr% y tu límite es $limit%. La " +
+                    "carga se detiene en $limit% y nunca llegaría " +
+                    "a $thr%, así que el modo de paso no empezaría. " +
+                    "Si quieres que omita al llegar a tu límite, " +
+                    "pon el umbral en $limit% tú mismo."
+            else -> null
+        }
+    }
 
     /** Umbrales válidos del limitador: carga máxima y recarga 40–100
      *  (la recarga nunca por encima del máximo) y modo de paso 20–100,
-     *  recortado al límite cuando el límite está activo (2.7.3). */
+     *  manual 20–100%, sin igualarlo al límite (2.7.4). */
     fun validChargeThresholds(
         limitPct: Int, rechargePct: Int, passPct: Int,
         limitOn: Boolean = false
@@ -737,11 +805,13 @@ object Calc {
         if (!enabled) return PassThroughStatus.DISABLED
         val thr = thresholdPct.coerceIn(20, 100)
         // Solo se afirma «activo» con la lectura de vuelta de Samsung
-        // en 1 (pass_through == 1) y enchufado; si el sistema lo tiene
-        // activo, manda esa lectura aunque el nivel haya bajado del
-        // umbral. Sin lectura en 1 nunca se dice que está omitiendo
-        // la batería (2.7.3).
-        if (pluggedIn && sysPassThrough == 1) {
+        // en 1 (pass_through == 1), enchufado Y en el umbral o sobre
+        // él. Un 1 por debajo del umbral manual NO es «activo»:
+        // el monitor lo apaga para que cargue normal hasta el
+        // umbral y el estado honesto es «cargando normal hasta…»
+        // (2.7.4). Sin lectura en 1 nunca se dice que está
+        // omitiendo la batería.
+        if (pluggedIn && sysPassThrough == 1 && level >= thr) {
             return PassThroughStatus.ACTIVE
         }
         if (level < thr) return PassThroughStatus.WAITING_LEVEL

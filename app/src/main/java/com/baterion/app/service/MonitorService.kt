@@ -69,6 +69,10 @@ class MonitorService : Service() {
     // para doze, radios, AOD y reactivar el límite al desconectar.
     private var modsReceiver: BroadcastReceiver? = null
 
+    /** Último nivel visto: el modo de paso reacciona al cambiar el
+     *  nivel (2.7.4), no solo al enchufar o en el tick de 1 min. */
+    @Volatile private var lastBatteryLevel: Int = -1
+
     private fun registerModsReceiver() {
         if (modsReceiver != null) return
         val receiver = object : BroadcastReceiver() {
@@ -83,10 +87,35 @@ class MonitorService : Service() {
                                 Mods250.onScreenOn(this@MonitorService)
                             Intent.ACTION_USER_PRESENT ->
                                 Mods250.onUserPresent(this@MonitorService)
-                            Intent.ACTION_POWER_CONNECTED ->
+                            Intent.ACTION_POWER_CONNECTED -> {
                                 Mods250.onPowerChanged(this@MonitorService, true)
-                            Intent.ACTION_POWER_DISCONNECTED ->
+                                Repository(this@MonitorService)
+                                    .reconcilePassThrough()
+                            }
+                            Intent.ACTION_POWER_DISCONNECTED -> {
                                 Mods250.onPowerChanged(this@MonitorService, false)
+                                // Desenchufado: bypass apagado (2.7.4).
+                                Repository(this@MonitorService)
+                                    .reconcilePassThrough()
+                            }
+                            Intent.ACTION_BATTERY_CHANGED -> {
+                                // Al llegar al umbral/límite enchufado
+                                // se activa; por debajo se apaga para
+                                // que cargue normal (2.7.4).
+                                val level = intent.getIntExtra(
+                                    android.os.BatteryManager.EXTRA_LEVEL, -1
+                                )
+                                val scale = intent.getIntExtra(
+                                    android.os.BatteryManager.EXTRA_SCALE, 100
+                                )
+                                val pct = if (level >= 0 && scale > 0)
+                                    level * 100 / scale else -1
+                                if (pct >= 0 && pct != lastBatteryLevel) {
+                                    lastBatteryLevel = pct
+                                    Repository(this@MonitorService)
+                                        .reconcilePassThrough()
+                                }
+                            }
                         }
                     }
                 }
@@ -98,6 +127,7 @@ class MonitorService : Service() {
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         try {
             if (Build.VERSION.SDK_INT >= 33) {

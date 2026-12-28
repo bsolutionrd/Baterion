@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +32,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +62,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 val CardShape = RoundedCornerShape(8.dp)
+
+/**
+ * Bloqueo del deslizar entre pestañas (2.7.4): mientras un slider
+ * horizontal está tocado/arrastrándose, el HorizontalPager de la
+ * raíz no se mueve, para que el slider no pelee con el cambio de
+ * pestaña. La raíz lo provee; sin proveedor no hace nada.
+ */
+val LocalPagerScrollLock =
+    compositionLocalOf<((Boolean) -> Unit)?> { null }
 
 /** Altura máxima de la lista de novedades en el banner de actualización:
  *  con 10 novedades ocupaba toda la pantalla y no se llegaba a los botones
@@ -367,6 +382,15 @@ fun SliderRow(
     valueLabel: String, onChange: (Float) -> Unit
 ) {
     val p = LocalPalette.current
+    // Al tocar/arrastrar el slider se bloquea el pager (2.7.4): el
+    // gesto horizontal es del slider, no del cambio de pestaña. La
+    // presión se detecta al apoyar el dedo, antes del arrastre.
+    val interactionSource = remember { MutableInteractionSource() }
+    val dragged by interactionSource.collectIsDraggedAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pagerLock = LocalPagerScrollLock.current
+    LaunchedEffect(dragged, pressed) { pagerLock?.invoke(dragged || pressed) }
+    DisposableEffect(Unit) { onDispose { pagerLock?.invoke(false) } }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -375,6 +399,7 @@ fun SliderRow(
         Text(detail, color = p.textSecondary, fontSize = 13.sp)
         Slider(
             value = value, onValueChange = onChange, valueRange = range,
+            interactionSource = interactionSource,
             colors = SliderDefaults.colors(
                 thumbColor = p.primary, activeTrackColor = p.primary,
                 inactiveTrackColor = p.surfaceAlt

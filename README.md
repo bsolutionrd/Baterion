@@ -27,22 +27,32 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
-## Modo de paso claro (2.7.3)
+## Modo de paso manual y deslizar entre menús (2.7.4)
 
-El umbral del modo de paso nunca queda por encima del límite de carga
-activo: con límite 85% un umbral de 100% jamás se alcanzaría (la carga
-se detiene en 85%), así que Baterion lo recorta solo al límite al
-cargar, al guardar, al activar el interruptor y en el monitor (contra
-el límite efectivo vigente); el slider tampoco pasa del límite. Sin
-límite activo, el umbral puede llegar a 100%. Al activarse, el
-teléfono **se alimenta del cargador** y la batería queda en pausa: el
-% se quedará quieto a propósito, no entra carga a la batería y la
-corriente a la batería cerca de 0 es lo esperado, no un fallo.
+El umbral del modo de paso es **manual**: Baterion no lo iguala al
+límite ni lo cambia solo. Omitir la batería significa que la energía
+del cargador va al teléfono y **no entra a la batería**, por eso no
+puede cargar a la vez: al llegar a tu umbral empieza a omitir, el %
+se queda ahí y no sube más, para cuidar la batería. Si lo pones en
+50%, se queda en 50%; si quieres cargar hasta 85% y ahí omitir, pon
+el umbral en 85% tú mismo. La app solo avisa si el umbral queda por
+debajo de tu límite (se quedará en el umbral, sin llegar al límite)
+o por encima (la carga se detiene en el límite y nunca llegaría al
+umbral). Por debajo del umbral el bypass queda apagado
+(`pass_through=0`) y carga normal —también en juego/cine—; solo se
+activa al llegar al umbral enchufado, y el monitor reacciona a los
+cambios de nivel, no solo al enchufar. La pausa por calor sigue
+pausando a propósito por protección térmica. «Activo» solo se afirma
+con la lectura de vuelta del sistema en 1 y en el umbral o sobre él.
 Requiere cargador **USB-PD PPS de 25 W o más** y un modelo que lo
-soporte (el «Pause USB PD» de Samsung, clave `pass_through`); «Activo»
-solo se afirma con la lectura de vuelta del sistema en 1, y si
-enchufado sobre el umbral no se activa, la app lo dice y pide revisar
-cargador PPS, cable, modelo y permiso de Shizuku.
+soporte (el «Pause USB PD» de Samsung).
+
+Además, ahora puedes **deslizar a izquierda y derecha** para pasar
+entre Salud / Cargando / Drenaje / Uso / Ajustes, con el menú
+inferior flotante sincronizado (tocar el menú mueve la página y
+deslizar actualiza el menú). El scroll vertical, las pestañas
+internas y los sliders horizontales siguen funcionando: al tocar un
+slider, el deslizar de pestañas se bloquea hasta soltarlo.
 
 ## Diseño claro (2.7.2)
 

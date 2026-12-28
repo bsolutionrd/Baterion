@@ -312,9 +312,9 @@ fun Cargando240(state: UiState, vm: MainViewModel) {
         InfoRow("Red actual", Context240.currentSsid(context)
             ?: "No se puede leer (falta permiso de ubicación o no hay Wi-Fi)")
         DividerLine()
-        ToggleRow("Modo juego", "Enchufado con un juego en primer plano: modo de paso automático.",
+        ToggleRow("Modo juego", "Enchufado con un juego en primer plano: al llegar a tu umbral se alimenta del cargador (antes carga normal; omitir no carga a la vez).",
             prefs.gameModeOn) { vm.setGameMode(it) }
-        ToggleRow("Modo cine", "Enchufado viendo video: modo de paso y límite bajo (${prefs.cinemaLimitPct}%).",
+        ToggleRow("Modo cine", "Enchufado viendo video: límite bajo (${prefs.cinemaLimitPct}%) y al llegar ahí se alimenta del cargador (antes carga normal).",
             prefs.cinemaModeOn) { vm.setCinemaMode(it, prefs.cinemaLimitPct) }
         SliderRow("Límite de cine", "Al ver video enchufado",
             prefs.cinemaLimitPct.toFloat(), 40f..100f, "${prefs.cinemaLimitPct}%"

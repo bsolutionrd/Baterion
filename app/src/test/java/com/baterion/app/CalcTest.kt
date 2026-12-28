@@ -729,42 +729,66 @@ class CalcTest {
     }
 
     @Test
-    fun passThroughClampVsLimit273() {
-        // El caso reportado: límite 85% y umbral 100% «En espera» en
-        // 74%. La carga se detiene en 85% y jamás llegaría a 100%:
-        // el umbral se recorta al límite.
-        assertEquals(85, Calc.clampPassThroughPct(100, true, 85))
-        assertEquals(85, Calc.clampPassThroughPct(90, true, 85))
-        assertEquals(80, Calc.clampPassThroughPct(80, true, 85))
-        assertEquals(85, Calc.passThroughCeiling(true, 85))
-        // Sin límite activo sí puede llegar a 100%.
-        assertEquals(100, Calc.clampPassThroughPct(100, false, 85))
-        assertEquals(100, Calc.passThroughCeiling(false, 85))
-        // Límite en 100%: sin recorte. Piso del umbral: 20%.
-        assertEquals(100, Calc.clampPassThroughPct(100, true, 100))
+    fun passThroughManualThreshold274() {
+        // Umbral MANUAL (2.7.4): Baterion no lo iguala al límite ni
+        // lo migra. 70% con límite 85% se queda en 70%; 50% en 50%;
+        // 100% con límite 85% también se respeta (solo se avisa).
+        assertEquals(70, Calc.clampPassThroughPct(70, true, 85))
+        assertEquals(50, Calc.clampPassThroughPct(50, true, 85))
+        assertEquals(100, Calc.clampPassThroughPct(100, true, 85))
+        assertEquals(85, Calc.clampPassThroughPct(85, true, 85))
         assertEquals(20, Calc.clampPassThroughPct(10, true, 85))
-        // Límite efectivo menor (noche 80%) manda en la decisión,
-        // también sin límite manual; efectivo 100% (carga completa
-        // a tu hora) permite 100% en esa ventana.
-        assertEquals(80, Calc.clampPassThroughPct(100, true, 85, 80))
-        assertEquals(80, Calc.clampPassThroughPct(100, false, 85, 80))
-        assertEquals(100, Calc.clampPassThroughPct(100, true, 85, 100))
-        // validChargeThresholds recorta solo con el límite activo.
+        assertEquals(70, Calc.effectivePassThroughPct(70, true, 85, 80))
         assertEquals(
-            Triple(85, 80, 85),
-            Calc.validChargeThresholds(85, 80, 100, limitOn = true)
+            Triple(85, 80, 70),
+            Calc.validChargeThresholds(85, 80, 70, limitOn = true)
         )
-        assertEquals(
-            Triple(85, 80, 100),
-            Calc.validChargeThresholds(85, 80, 100, limitOn = false)
-        )
-        // Con el umbral ya recortado, en 74% espera y en 85% activa.
-        val thr = Calc.clampPassThroughPct(100, true, 85)
-        assertTrue(!Calc.passThroughShouldEnable(true, true, 74, thr))
-        assertTrue(Calc.passThroughShouldEnable(true, true, 85, thr))
-        assertEquals(
-            Calc.PassThroughStatus.WAITING_LEVEL,
-            Calc.passThroughStatus(true, true, 74, thr, 0, true)
+        // Decisión: bajo el umbral manual, apagado y carga normal;
+        // al llegar, activo. Con umbral 70% y nivel 81% está activo
+        // porque ya pasó su umbral: se queda ahí, no carga más.
+        assertTrue(!Calc.passThroughDecision(
+            true, true, 69, 70, true, 85))
+        assertTrue(Calc.passThroughDecision(
+            true, true, 70, 70, true, 85))
+        assertTrue(Calc.passThroughDecision(
+            true, true, 81, 70, true, 85))
+        assertTrue(!Calc.passThroughDecision(
+            true, true, 49, 50, false, 85))
+        assertTrue(Calc.passThroughDecision(
+            true, true, 50, 50, false, 85))
+        // Si el usuario pone umbral 85% = límite 85%: carga normal
+        // hasta 85% y ahí omite.
+        assertTrue(!Calc.passThroughDecision(
+            true, true, 84, 85, true, 85))
+        assertTrue(Calc.passThroughDecision(
+            true, true, 85, 85, true, 85))
+        // Desenchufado o desactivado: apagado. Juego/cine también
+        // esperan al umbral manual. Calor pausa a propósito.
+        assertTrue(!Calc.passThroughDecision(
+            true, false, 90, 85, true, 85))
+        assertTrue(!Calc.passThroughDecision(
+            false, true, 90, 85, true, 85))
+        assertTrue(!Calc.passThroughDecision(
+            false, true, 60, 85, true, 85, gameCinema = true))
+        assertTrue(Calc.passThroughDecision(
+            false, true, 85, 85, true, 85, gameCinema = true))
+        assertTrue(Calc.passThroughDecision(
+            false, true, 60, 85, true, 85, heatPaused = true))
+        assertTrue(!Calc.passThroughDecision(
+            false, false, 60, 85, true, 85, heatPaused = true))
+        // Aviso sin cambiar nada: bajo el límite se queda en el
+        // umbral; sobre el límite nunca llegaría; igual, sin aviso.
+        val bajo = Calc.passThroughThresholdWarning(70, true, 85)!!
+        assertTrue(bajo.contains("70%") && bajo.contains("85%"))
+        assertTrue(bajo.contains("pon el umbral en 85% tú mismo"))
+        val sobre = Calc.passThroughThresholdWarning(100, true, 85)!!
+        assertTrue(sobre.contains("nunca llegaría"))
+        assertEquals(null, Calc.passThroughThresholdWarning(85, true, 85))
+        assertEquals(null, Calc.passThroughThresholdWarning(50, false, 85))
+        // Texto de espera con el umbral manual.
+        assertTrue(
+            Calc.passThroughWaitingText(81, 85)
+                .startsWith("Cargando normal hasta 85%")
         )
     }
 
@@ -776,9 +800,10 @@ class CalcTest {
             Calc.PassThroughStatus.ACTIVE,
             Calc.passThroughStatus(true, true, 85, 85, 1, true)
         )
-        // La lectura manda aunque el nivel bajó del umbral.
+        // Un 1 por debajo del umbral manual no es «activo»: carga
+        // normal hasta el umbral y el monitor lo apaga (2.7.4).
         assertEquals(
-            Calc.PassThroughStatus.ACTIVE,
+            Calc.PassThroughStatus.WAITING_LEVEL,
             Calc.passThroughStatus(true, true, 80, 85, 1, true)
         )
         assertEquals(

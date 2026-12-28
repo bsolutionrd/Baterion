@@ -239,6 +239,50 @@ class Repository(context: Context) {
         return limit
     }
 
+    /**
+     * Reconcilia el modo de paso ya (2.7.4), sin esperar al tick:
+     * al abrir/actualizar la app, al cambiar el nivel de batería o
+     * al enchufar/desenchufar. El umbral es manual y no se toca:
+     * por debajo de él el bypass queda apagado (pass_through=0) y
+     * carga normal; solo se activa al llegar al umbral enchufado.
+     * La pausa por calor vigente no se deshace aquí.
+     */
+    suspend fun reconcilePassThrough() {
+        val prefs = prefsStore.prefs.first()
+        val session = prefsStore.session.first()
+        val snap = BatteryReader.read(appContext)
+        val savedThr = Calc.effectivePassThroughPct(
+            prefs.passThroughPct, prefs.chargeLimitOn, prefs.chargeLimitPct
+        )
+        if (savedThr != prefs.passThroughPct) {
+            prefsStore.update { it.copy(passThroughPct = savedThr) }
+        }
+        val heatPaused = session.heatPaused && prefs.heatPauseOn &&
+            snap.pluggedIn
+        val gameCinema = snap.pluggedIn && !heatPaused && (
+            (prefs.gameModeOn && Context240.isGameForeground(appContext)) ||
+                (prefs.cinemaModeOn &&
+                    Context240.isVideoForeground(appContext))
+            )
+        val current = ChargeLimit.read(appContext).passThrough
+        if (!prefs.passThroughOn && !heatPaused && !gameCinema &&
+            current != 1
+        ) return
+        val effLimit = effectiveLimit(prefs, snap, session)
+        val want = Calc.passThroughDecision(
+            enabled = prefs.passThroughOn, pluggedIn = snap.pluggedIn,
+            level = snap.level, passPct = prefs.passThroughPct,
+            limitOn = prefs.chargeLimitOn, limitPct = prefs.chargeLimitPct,
+            effectiveLimitPct = effLimit,
+            gameCinema = gameCinema, heatPaused = heatPaused
+        )
+        if (ChargeLimit.hasPermission(appContext) &&
+            ((want && current != 1) || (!want && current == 1))
+        ) {
+            ChargeLimit.putPassThrough(appContext, want)
+        }
+    }
+
     suspend fun tick(
         now: Long = System.currentTimeMillis(),
         snap: BatterySnapshot = BatteryReader.read(appContext),
@@ -706,25 +750,24 @@ class Repository(context: Context) {
         // Con la carga pausada por calor, ensureChargeLimit no la deshace.
         val effLimit273 = ensureChargeLimit(now)
 
-        // Modo de paso (omitir batería): al llegar al umbral enchufado se
-        // activa pass_through; por debajo o al desenchufar se apaga. Solo
-        // si el permiso ya está concedido; sin él no se promete nada.
+        // Modo de paso (omitir batería, 2.7.4): carga normal hasta el
+        // umbral MANUAL y SOLO ahí, enchufado, pass_through=1. Por
+        // debajo siempre 0: si quedó activo de antes se apaga en
+        // este tick para que siga cargando hasta el umbral. El
+        // umbral no se iguala al límite ni se migra. Desenchufado,
+        // 0. Solo si
+        // el permiso ya está concedido; sin él no se promete nada.
         // 2.4.0 modo juego/cine: enchufado con app de juego o video en
-        // primer plano, modo de paso automático (categoría de la app).
+        // primer plano cuenta como activación, pero también espera a
+        // llegar al umbral (antes activaba a cualquier nivel y
+        // detenía la carga). La pausa por calor sí pausa a propósito.
         val gameCinemaPass = snap.pluggedIn && !heatPaused && (
             (prefs.gameModeOn && Context240.isGameForeground(appContext)) ||
                 (prefs.cinemaModeOn && Context240.isVideoForeground(appContext))
             )
-        // Umbral recortado al límite efectivo (2.7.3): con límite 85%
-        // un umbral de 100% nunca se alcanzaría. El recorte contra el
-        // límite guardado activo se persiste (migración); el de un
-        // límite temporal menor (horario de noche, cine…) solo manda
-        // en esta decisión, sin reescribir el umbral del usuario.
-        val passThr273 = Calc.clampPassThroughPct(
-            prefs.passThroughPct, prefs.chargeLimitOn,
-            prefs.chargeLimitPct, effLimit273
-        )
-        val savedThr273 = Calc.clampPassThroughPct(
+        // Umbral manual tal cual (2.7.4): 70% con límite 85% se
+        // queda en 70% si así lo puso el usuario. Nada se migra.
+        val savedThr273 = Calc.effectivePassThroughPct(
             prefs.passThroughPct, prefs.chargeLimitOn, prefs.chargeLimitPct
         )
         if (savedThr273 != prefs.passThroughPct) {
@@ -733,10 +776,14 @@ class Repository(context: Context) {
         if (prefs.passThroughOn || heatPaused || gameCinemaPass ||
             ChargeLimit.read(appContext).passThrough == 1
         ) {
-            val want = heatPaused || gameCinemaPass ||
-                Calc.passThroughShouldEnable(
-                    prefs.passThroughOn, snap.pluggedIn, snap.level, passThr273
-                )
+            val want = Calc.passThroughDecision(
+                enabled = prefs.passThroughOn, pluggedIn = snap.pluggedIn,
+                level = snap.level, passPct = prefs.passThroughPct,
+                limitOn = prefs.chargeLimitOn,
+                limitPct = prefs.chargeLimitPct,
+                effectiveLimitPct = effLimit273,
+                gameCinema = gameCinemaPass, heatPaused = heatPaused
+            )
             val current = ChargeLimit.read(appContext).passThrough
             if (ChargeLimit.hasPermission(appContext) &&
                 ((want && current != 1) || (!want && current == 1))

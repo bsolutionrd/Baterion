@@ -441,19 +441,29 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Activa «Modo de paso (omitir batería)» en Cargando. " +
                         "Necesita cargador USB-PD PPS de 25 W o más y un " +
                         "modelo que lo soporte («Pause USB PD» de Samsung).",
-                    "Pon el «Umbral del modo de paso»: al llegar a ese " +
-                        "nivel enchufado, el teléfono se alimenta del " +
-                        "cargador. El umbral no pasa de tu límite de " +
-                        "carga: con límite 85% nunca llegaría a 100%, " +
-                        "por eso Baterion lo recorta solo al límite.",
+                    "Omitir la batería significa que la energía del " +
+                        "cargador va al teléfono y NO entra a la " +
+                        "batería: por eso no puede cargar a la vez. " +
+                        "El umbral es el punto donde empieza a " +
+                        "omitir: si lo pones en 50%, al llegar a 50% " +
+                        "se queda ahí alimentándose del cargador y " +
+                        "no sube más.",
+                    "El umbral lo pones tú y Baterion no lo cambia " +
+                        "solo: si quieres cargar hasta 85% y ahí " +
+                        "omitir, pon el umbral en 85% tú mismo. Si " +
+                        "lo dejas en 70% con límite 85%, al llegar " +
+                        "a 70% empieza a omitir y se queda ahí, sin " +
+                        "llegar a 85%; la app solo te avisa.",
                     "«Activo: usando el cargador, batería en pausa» " +
                         "significa que funciona: el % se quedará quieto " +
                         "a propósito, no entra carga a la batería y el " +
                         "teléfono usa la energía del cargador. Eso es " +
                         "lo correcto, no un fallo; la corriente a la " +
                         "batería cerca de 0 también es lo esperado.",
-                    "Si dice «En espera», aún no llega al umbral o falta " +
-                        "enchufarlo. Si dice «No se activó» enchufado " +
+                    "Si dice «Cargando normal hasta…», aún no llega " +
+                        "a tu umbral y el modo de paso está " +
+                        "apagado a propósito para no frenar la " +
+                        "carga. Si dice «No se activó» enchufado " +
                         "sobre el umbral, revisa cargador PPS de 25 W o " +
                         "más, cable, modelo y permiso de Shizuku."
                 )

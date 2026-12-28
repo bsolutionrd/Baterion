@@ -110,10 +110,9 @@ class PrefsStore(private val context: Context) {
     val prefs: Flow<Prefs> = context.dataStore.data.map { p -> readPrefs(p) }
 
     private fun readPrefs(p: androidx.datastore.preferences.core.Preferences): Prefs {
-        // Migración 2.7.3 al cargar: un umbral de modo de paso por
-        // encima del límite activo (p. ej. 100% con límite 85%) nunca
-        // se alcanzaría; se recorta al límite al leer y queda guardado
-        // así en la próxima escritura. Sin límite activo, hasta 100%.
+        // Umbral manual (2.7.4): se respeta como lo puso el usuario
+        // (70%, 50% o el que sea); Baterion no lo iguala al límite
+        // ni lo migra. Solo se recorta al rango válido 20–100%.
         val limitOn273 = p[K_LIMIT_ON] ?: false
         val limitPct273 = (p[K_LIMIT_PCT] ?: 85).coerceIn(40, 100)
         val passPct273 = Calc.clampPassThroughPct(
@@ -287,10 +286,9 @@ class PrefsStore(private val context: Context) {
         context.dataStore.edit { p ->
             val current = readPrefs(p)
             val nRaw = transform(current)
-            // Al guardar (2.7.3): el umbral nunca queda por encima del
-            // límite activo, venga del interruptor, el slider, un tile
-            // o un atajo. Activar el límite o el modo de paso con
-            // umbral 100% y límite 85% lo deja en 85% en ese momento.
+            // Al guardar (2.7.4): el umbral manual se guarda tal
+            // cual (20–100%), venga del interruptor, el slider, un
+            // tile o un atajo. Nunca se iguala al límite solo.
             val n = nRaw.copy(
                 passThroughPct = Calc.clampPassThroughPct(
                     nRaw.passThroughPct, nRaw.chargeLimitOn,

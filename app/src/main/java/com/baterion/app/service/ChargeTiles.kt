@@ -53,6 +53,8 @@ class ChargeLimitTile : TileService() {
                 ChargeLimit.disable(ctx)
                 repo.prefsStore.update { it.copy(passThroughOn = false) }
             }
+            // 2.7.4: cambiar el límite reconcilia el bypass ya.
+            repo.reconcilePassThrough()
             refresh()
             PassThroughTile.requestUpdate(ctx)
         }
@@ -102,8 +104,9 @@ class PassThroughTile : TileService() {
             val repo = Repository(ctx)
             val prefs = repo.prefsStore.prefs.first()
             val turnOn = !prefs.passThroughOn
-            // Al activar, umbral recortado al límite activo (2.7.3).
-            val passThr = Calc.clampPassThroughPct(
+            // Al activar, umbral manual tal cual (2.7.4): no se
+            // iguala al límite ni se migra.
+            val passThr = Calc.effectivePassThroughPct(
                 prefs.passThroughPct, prefs.chargeLimitOn,
                 prefs.chargeLimitPct
             )
@@ -111,8 +114,12 @@ class PassThroughTile : TileService() {
                 it.copy(passThroughOn = turnOn, passThroughPct = passThr)
             }
             val snap = BatteryReader.read(ctx)
-            val want = Calc.passThroughShouldEnable(
-                turnOn, snap.pluggedIn, snap.level, passThr
+            // Por debajo del umbral manual: apagado, carga normal.
+            val want = Calc.passThroughDecision(
+                enabled = turnOn, pluggedIn = snap.pluggedIn,
+                level = snap.level, passPct = prefs.passThroughPct,
+                limitOn = prefs.chargeLimitOn,
+                limitPct = prefs.chargeLimitPct
             )
             if (ChargeLimit.hasPermission(ctx) || ChargeLimit.grantViaShizuku(ctx)) {
                 ChargeLimit.putPassThrough(ctx, want)
@@ -142,7 +149,8 @@ class PassThroughTile : TileService() {
                         Calc.PassThroughStatus.ACTIVE ->
                             "Activo · usando el cargador"
                         Calc.PassThroughStatus.WAITING_LEVEL ->
-                            "En espera · al ${prefs.passThroughPct}%"
+                            "Cargando normal hasta " +
+                                "${prefs.passThroughPct}%"
                         Calc.PassThroughStatus.WAITING_PLUG -> "En espera · enchufa"
                         Calc.PassThroughStatus.DISABLED -> "Apagado"
                         else -> "No se activó"
