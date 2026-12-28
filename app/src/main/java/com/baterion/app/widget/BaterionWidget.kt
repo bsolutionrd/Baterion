@@ -40,6 +40,7 @@ class BaterionWidget : AppWidgetProvider() {
             BaterionChargeWidget.refresh(context)
             BaterionDrainWidget.refresh(context)
             BaterionNightWidget.refresh(context)
+            BaterionHealthLimitWidget.refresh(context)
         }
 
         private fun update(context: Context, manager: AppWidgetManager, ids: IntArray) {
