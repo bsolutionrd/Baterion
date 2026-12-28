@@ -209,9 +209,22 @@ data class Prefs(
     val notifShowLimit: Boolean = true,
     val notifShowHz: Boolean = false,
     val notifShowTemp: Boolean = false,
-    // ---- 2.6.1 ----
-    /** StatusBarBattery.Option.name elegido; "" = sin elegir/restaurado. */
-    val statusBarBatteryOption: String = ""
+    // ---- 2.6.1 (retirado en 2.6.6; solo para restaurar original) ----
+    val statusBarBatteryOption: String = "",
+    // ---- 2.6.6 ----
+    val statusBarIconsHidden: String = "",
+    val dndNightOn: Boolean = false,
+    val dndNightStartMinute: Int = 1320,
+    val dndNightEndMinute: Int = 420,
+    val wakeAlertOn: Boolean = true,
+    val slowChargeAlertOn: Boolean = true,
+    val slowChargeThresholdW: Int = 10,
+    val healthDropAlertOn: Boolean = true,
+    val guidedDrainState: String = "",
+    val drainBeforeMeasurement: String = "",
+    val drainAfterMeasurement: String = "",
+    val travel266State: String = "",
+    val travel266LimitPct: Int = 100
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:
