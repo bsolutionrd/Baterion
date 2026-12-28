@@ -77,10 +77,6 @@
         </intent>
         <!-- Solo para detectar si Shizuku está instalado (modo avanzado opcional) -->
         <package android:name="moe.shizuku.privileged.api" />
-        <!-- Solo para abrir QuickStar/Good Lock desde «Batería en la
-             barra» en Samsung moderno (guía «Ninguno»); sin leer datos. -->
-        <package android:name="com.samsung.android.qstuner" />
-        <package android:name="com.samsung.android.goodlock" />
     </queries>
 
     <application
@@ -185,6 +181,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_night_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.BaterionHealthLimitWidget"
+            android:exported="true"
+            android:label="Baterion salud y límite">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_health_limit_info" />
         </receiver>
 
         <!-- Tiles en ajustes rápidos (2.3.0): límite y modo de paso. -->
