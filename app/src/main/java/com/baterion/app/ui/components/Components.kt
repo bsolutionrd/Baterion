@@ -531,7 +531,7 @@ fun VerMasSection(title: String, phrase: String, content: @Composable ColumnScop
     }
     if (expanded) {
         Spacer(Modifier.height(14.dp))
-        content()
+        Column { content() }
     }
     Spacer(Modifier.height(14.dp))
 }
