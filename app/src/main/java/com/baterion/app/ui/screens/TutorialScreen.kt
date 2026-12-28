@@ -436,15 +436,26 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "y te lo dice. No promete una hora imposible."
             ),
             TutorialSection(
-                heading = "Modo de paso",
+                heading = "Modo de paso: se alimenta del cargador",
                 steps = listOf(
-                    "Activa «Modo de paso (omitir batería)» en Cargando.",
-                    "Pon el «Umbral del modo de paso»: se activa al llegar a " +
-                        "ese nivel enchufado.",
-                    "Confirma el estado: «Activo ahora» significa que el " +
-                        "teléfono se alimenta del cargador y la batería descansa.",
-                    "Si dice «En espera» o «No se activó», lee el motivo: " +
-                        "suele ser nivel bajo o falta de permiso de Shizuku."
+                    "Activa «Modo de paso (omitir batería)» en Cargando. " +
+                        "Necesita cargador USB-PD PPS de 25 W o más y un " +
+                        "modelo que lo soporte («Pause USB PD» de Samsung).",
+                    "Pon el «Umbral del modo de paso»: al llegar a ese " +
+                        "nivel enchufado, el teléfono se alimenta del " +
+                        "cargador. El umbral no pasa de tu límite de " +
+                        "carga: con límite 85% nunca llegaría a 100%, " +
+                        "por eso Baterion lo recorta solo al límite.",
+                    "«Activo: usando el cargador, batería en pausa» " +
+                        "significa que funciona: el % se quedará quieto " +
+                        "a propósito, no entra carga a la batería y el " +
+                        "teléfono usa la energía del cargador. Eso es " +
+                        "lo correcto, no un fallo; la corriente a la " +
+                        "batería cerca de 0 también es lo esperado.",
+                    "Si dice «En espera», aún no llega al umbral o falta " +
+                        "enchufarlo. Si dice «No se activó» enchufado " +
+                        "sobre el umbral, revisa cargador PPS de 25 W o " +
+                        "más, cable, modelo y permiso de Shizuku."
                 )
             ),
             TutorialSection(

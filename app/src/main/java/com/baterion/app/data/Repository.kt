@@ -184,16 +184,20 @@ class Repository(context: Context) {
             )?.let { Calc.healthPercent(it, prefs.capacityMah) }
     }
 
-    suspend fun ensureChargeLimit(now: Long = System.currentTimeMillis()) {
+    /** Devuelve el límite efectivo vigente (o null) para que el
+     *  monitor recorte el umbral del modo de paso a ese límite. */
+    suspend fun ensureChargeLimit(
+        now: Long = System.currentTimeMillis()
+    ): Int? {
         val prefs = prefsStore.prefs.first()
         val session = prefsStore.session.first()
         val snap = BatteryReader.read(appContext)
+        val decision = effectiveLimitDecision(prefs, snap, session, now)
+        val limit = decision.limitPct
         // Pausada por calor y sigue caliente: no deshacer la pausa.
         if (session.heatPaused && prefs.heatPauseOn && snap.pluggedIn &&
             snap.tempC > prefs.heatPauseTempC - 3
-        ) return
-        val decision = effectiveLimitDecision(prefs, snap, session, now)
-        val limit = decision.limitPct
+        ) return limit
         if (limit == null) {
             // Sin límite vigente: si el que hay puesto lo puso un
             // horario múltiple ya acabado, retirarlo (si no, quedaría
@@ -208,7 +212,7 @@ class Repository(context: Context) {
                     Mods250.setScheduleLimitApplied(appContext, false)
                 }
             }
-            return
+            return limit
         }
         val fromSchedule =
             decision.source == Mods250Logic.LimitSource.HORARIO_MULTIPLE
@@ -221,9 +225,9 @@ class Repository(context: Context) {
             )
         ) {
             Mods250.setScheduleLimitApplied(appContext, fromSchedule)
-            return
+            return limit
         }
-        if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return
+        if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return limit
         lastLimitReapplyAt = now
         val applied = ChargeLimit.ensureApplied(
             appContext, true, limit,
@@ -232,6 +236,7 @@ class Repository(context: Context) {
         if (applied) {
             Mods250.setScheduleLimitApplied(appContext, fromSchedule)
         }
+        return limit
     }
 
     suspend fun tick(
@@ -699,7 +704,7 @@ class Repository(context: Context) {
         // Límite guardado: si Samsung lo reinició, se reaplica solo
         // (2.2.1), antes de gestionar el modo de paso y sin tocarlo.
         // Con la carga pausada por calor, ensureChargeLimit no la deshace.
-        ensureChargeLimit(now)
+        val effLimit273 = ensureChargeLimit(now)
 
         // Modo de paso (omitir batería): al llegar al umbral enchufado se
         // activa pass_through; por debajo o al desenchufar se apaga. Solo
@@ -710,12 +715,27 @@ class Repository(context: Context) {
             (prefs.gameModeOn && Context240.isGameForeground(appContext)) ||
                 (prefs.cinemaModeOn && Context240.isVideoForeground(appContext))
             )
+        // Umbral recortado al límite efectivo (2.7.3): con límite 85%
+        // un umbral de 100% nunca se alcanzaría. El recorte contra el
+        // límite guardado activo se persiste (migración); el de un
+        // límite temporal menor (horario de noche, cine…) solo manda
+        // en esta decisión, sin reescribir el umbral del usuario.
+        val passThr273 = Calc.clampPassThroughPct(
+            prefs.passThroughPct, prefs.chargeLimitOn,
+            prefs.chargeLimitPct, effLimit273
+        )
+        val savedThr273 = Calc.clampPassThroughPct(
+            prefs.passThroughPct, prefs.chargeLimitOn, prefs.chargeLimitPct
+        )
+        if (savedThr273 != prefs.passThroughPct) {
+            prefsStore.update { it.copy(passThroughPct = savedThr273) }
+        }
         if (prefs.passThroughOn || heatPaused || gameCinemaPass ||
             ChargeLimit.read(appContext).passThrough == 1
         ) {
             val want = heatPaused || gameCinemaPass ||
                 Calc.passThroughShouldEnable(
-                    prefs.passThroughOn, snap.pluggedIn, snap.level, prefs.passThroughPct
+                    prefs.passThroughOn, snap.pluggedIn, snap.level, passThr273
                 )
             val current = ChargeLimit.read(appContext).passThrough
             if (ChargeLimit.hasPermission(appContext) &&

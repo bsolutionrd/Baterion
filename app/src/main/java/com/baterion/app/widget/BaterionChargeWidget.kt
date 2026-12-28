@@ -66,7 +66,8 @@ class BaterionChargeWidget : AppWidgetProvider() {
                     else -> "Límite guardado: $eff% · pendiente"
                 }
                 val passText = "Modo de paso: " + when (passStatus) {
-                    Calc.PassThroughStatus.ACTIVE -> "activo, omitiendo batería"
+                    Calc.PassThroughStatus.ACTIVE ->
+                        "activo: usando el cargador, batería en pausa"
                     Calc.PassThroughStatus.WAITING_LEVEL ->
                         "en espera al ${prefs.passThroughPct}%"
                     Calc.PassThroughStatus.WAITING_PLUG -> "en espera, enchufa"

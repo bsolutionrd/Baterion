@@ -27,6 +27,23 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Modo de paso claro (2.7.3)
+
+El umbral del modo de paso nunca queda por encima del límite de carga
+activo: con límite 85% un umbral de 100% jamás se alcanzaría (la carga
+se detiene en 85%), así que Baterion lo recorta solo al límite al
+cargar, al guardar, al activar el interruptor y en el monitor (contra
+el límite efectivo vigente); el slider tampoco pasa del límite. Sin
+límite activo, el umbral puede llegar a 100%. Al activarse, el
+teléfono **se alimenta del cargador** y la batería queda en pausa: el
+% se quedará quieto a propósito, no entra carga a la batería y la
+corriente a la batería cerca de 0 es lo esperado, no un fallo.
+Requiere cargador **USB-PD PPS de 25 W o más** y un modelo que lo
+soporte (el «Pause USB PD» de Samsung, clave `pass_through`); «Activo»
+solo se afirma con la lectura de vuelta del sistema en 1, y si
+enchufado sobre el umbral no se activa, la app lo dice y pide revisar
+cargador PPS, cable, modelo y permiso de Shizuku.
+
 ## Diseño claro (2.7.2)
 
 Igual que la vista previa aprobada, pantalla por pantalla: Salud abre con
@@ -80,7 +97,9 @@ fotografías del teléfono.*
   (lento o caliente; sin historial, lo dice) e historial de cargas con la
   capacidad estimada en cada una.
 - **Limitar carga a tu gusto** (40–100%) y **modo de paso (omitir
-  batería)** con el limitador integrado de Samsung vía Shizuku, reaplicado
+  batería: se alimenta del cargador, el % se queda quieto a propósito;
+  USB-PD PPS 25 W+, umbral recortado al límite activo)** con el
+  limitador integrado de Samsung vía Shizuku, reaplicado
   solo si Samsung lo reinicia. Horario del límite (noche/día), límite
   según cargador (rápida/lenta), suspender la carga por calor con
   reanudación automática al enfriar, aviso «desconecta ya» con sonido

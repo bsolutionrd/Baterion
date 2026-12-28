@@ -729,6 +729,85 @@ class CalcTest {
     }
 
     @Test
+    fun passThroughClampVsLimit273() {
+        // El caso reportado: límite 85% y umbral 100% «En espera» en
+        // 74%. La carga se detiene en 85% y jamás llegaría a 100%:
+        // el umbral se recorta al límite.
+        assertEquals(85, Calc.clampPassThroughPct(100, true, 85))
+        assertEquals(85, Calc.clampPassThroughPct(90, true, 85))
+        assertEquals(80, Calc.clampPassThroughPct(80, true, 85))
+        assertEquals(85, Calc.passThroughCeiling(true, 85))
+        // Sin límite activo sí puede llegar a 100%.
+        assertEquals(100, Calc.clampPassThroughPct(100, false, 85))
+        assertEquals(100, Calc.passThroughCeiling(false, 85))
+        // Límite en 100%: sin recorte. Piso del umbral: 20%.
+        assertEquals(100, Calc.clampPassThroughPct(100, true, 100))
+        assertEquals(20, Calc.clampPassThroughPct(10, true, 85))
+        // Límite efectivo menor (noche 80%) manda en la decisión,
+        // también sin límite manual; efectivo 100% (carga completa
+        // a tu hora) permite 100% en esa ventana.
+        assertEquals(80, Calc.clampPassThroughPct(100, true, 85, 80))
+        assertEquals(80, Calc.clampPassThroughPct(100, false, 85, 80))
+        assertEquals(100, Calc.clampPassThroughPct(100, true, 85, 100))
+        // validChargeThresholds recorta solo con el límite activo.
+        assertEquals(
+            Triple(85, 80, 85),
+            Calc.validChargeThresholds(85, 80, 100, limitOn = true)
+        )
+        assertEquals(
+            Triple(85, 80, 100),
+            Calc.validChargeThresholds(85, 80, 100, limitOn = false)
+        )
+        // Con el umbral ya recortado, en 74% espera y en 85% activa.
+        val thr = Calc.clampPassThroughPct(100, true, 85)
+        assertTrue(!Calc.passThroughShouldEnable(true, true, 74, thr))
+        assertTrue(Calc.passThroughShouldEnable(true, true, 85, thr))
+        assertEquals(
+            Calc.PassThroughStatus.WAITING_LEVEL,
+            Calc.passThroughStatus(true, true, 74, thr, 0, true)
+        )
+    }
+
+    @Test
+    fun passThroughActiveOnlyWithReadback273() {
+        // «Activo» solo con lectura de vuelta pass_through == 1 y
+        // enchufado; sin eso nunca se afirma que omite la batería.
+        assertEquals(
+            Calc.PassThroughStatus.ACTIVE,
+            Calc.passThroughStatus(true, true, 85, 85, 1, true)
+        )
+        // La lectura manda aunque el nivel bajó del umbral.
+        assertEquals(
+            Calc.PassThroughStatus.ACTIVE,
+            Calc.passThroughStatus(true, true, 80, 85, 1, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.BLOCKED,
+            Calc.passThroughStatus(true, true, 90, 85, 0, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.BLOCKED,
+            Calc.passThroughStatus(true, true, 90, 85, null, true)
+        )
+        assertEquals(
+            Calc.PassThroughStatus.NO_PERMISSION,
+            Calc.passThroughStatus(true, true, 90, 85, 0, false)
+        )
+        // Desenchufado no se afirma activo aunque quede un 1 viejo.
+        assertEquals(
+            Calc.PassThroughStatus.WAITING_PLUG,
+            Calc.passThroughStatus(true, false, 90, 85, 1, true)
+        )
+        // Corriente: se muestra si existe; si no, no se inventa.
+        assertEquals(
+            "Corriente a la batería ahora: 0 mA; cerca de 0 es lo " +
+                "esperado en este modo.",
+            Calc.passThroughCurrentText(0)
+        )
+        assertEquals(null, Calc.passThroughCurrentText(null))
+    }
+
+    @Test
     fun chargeLimitReapplyAndPassThroughStatus() {
         // Sistema sin el límite (Samsung lo reinició): reaplicar.
         assertTrue(Calc.chargeLimitNeedsReapply(true, 0, 85, 85, 85, 85, true))

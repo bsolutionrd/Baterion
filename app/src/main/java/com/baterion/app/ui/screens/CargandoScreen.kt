@@ -453,10 +453,13 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             DividerLine()
             ToggleRow(
                 title = "Modo de paso (omitir batería)",
-                detail = "Evita la batería cuando esté conectado a una " +
-                    "fuente programable (25 W o superior) y la carga no " +
-                    "sea inferior al umbral: el teléfono se alimenta del " +
-                    "cargador. Solo en modelos que lo soportan.",
+                detail = "Se alimenta del cargador: al llegar al umbral " +
+                    "enchufado, el teléfono usa la energía del cargador " +
+                    "y la batería queda en pausa. El % se quedará quieto " +
+                    "a propósito: no entra carga a la batería. Eso es " +
+                    "lo correcto, no un fallo. Necesita cargador USB-PD " +
+                    "PPS de 25 W o más y un modelo que lo soporte (es " +
+                    "el «Pause USB PD» de Samsung).",
                 checked = prefs.passThroughOn,
                 onChange = { on ->
                     vm.setChargeLimitPrefs(
@@ -466,11 +469,26 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
             )
+            // El slider no pasa del límite activo (2.7.3): con límite
+            // 85% la carga se detiene ahí y un umbral mayor jamás se
+            // alcanzaría. Sin límite activo, hasta 100%.
+            val passCeiling273 = Calc.passThroughCeiling(
+                prefs.chargeLimitOn, prefs.chargeLimitPct
+            )
             SliderRow(
                 title = "Umbral del modo de paso",
-                detail = "Se activa al llegar a este nivel enchufado.",
-                value = prefs.passThroughPct.toFloat(),
-                range = 20f..100f,
+                detail = if (prefs.chargeLimitOn)
+                    "Se activa al llegar a este nivel enchufado y ahí se " +
+                        "alimenta del cargador. No pasa de tu límite de " +
+                        "${prefs.chargeLimitPct}%: con ese límite la " +
+                        "carga nunca llegaría a un umbral mayor."
+                else
+                    "Se activa al llegar a este nivel enchufado y ahí se " +
+                        "alimenta del cargador. Sin límite de carga " +
+                        "activo puede llegar hasta 100%.",
+                value = prefs.passThroughPct
+                    .coerceIn(20, passCeiling273).toFloat(),
+                range = 20f..passCeiling273.toFloat(),
                 valueLabel = "${prefs.passThroughPct}%",
                 onChange = {
                     vm.setChargeLimitPrefs(
@@ -487,7 +505,8 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             InfoRow(
                 "Modo de paso ahora",
                 when (passStatus) {
-                    Calc.PassThroughStatus.ACTIVE -> "Activo ahora"
+                    Calc.PassThroughStatus.ACTIVE ->
+                        "Activo: usando el cargador, batería en pausa"
                     Calc.PassThroughStatus.DISABLED -> "Desactivado"
                     Calc.PassThroughStatus.WAITING_LEVEL,
                     Calc.PassThroughStatus.WAITING_PLUG -> "En espera"
@@ -498,28 +517,50 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             NoteText(
                 when (passStatus) {
                     Calc.PassThroughStatus.ACTIVE ->
-                        "Omitiendo la batería: el teléfono se alimenta " +
-                            "del cargador."
+                        "Se alimenta del cargador: el % se quedará " +
+                            "quieto a propósito, no entra carga a la " +
+                            "batería y el teléfono usa la energía del " +
+                            "cargador. Eso es lo correcto, no un fallo." +
+                            (Calc.passThroughCurrentText(battery.currentMa)
+                                ?.let { " $it" } ?: "")
                     Calc.PassThroughStatus.DISABLED ->
-                        "Activa el interruptor de arriba si quieres " +
-                            "omitir la batería enchufado."
+                        "Actívalo si quieres que, enchufado, el " +
+                            "teléfono se alimente del cargador y la " +
+                            "batería descanse. Necesita cargador " +
+                            "USB-PD PPS de 25 W o más."
                     Calc.PassThroughStatus.WAITING_LEVEL ->
-                        "En espera: se activa al llegar a " +
-                            "${prefs.passThroughPct}% enchufado " +
-                            "(vas en ${battery.level}%)."
+                        "En espera: vas en ${battery.level}%. Al llegar " +
+                            "a ${prefs.passThroughPct}% enchufado se " +
+                            "alimenta del cargador: el % se quedará " +
+                            "quieto a propósito y no entrará carga a " +
+                            "la batería. Eso es lo correcto, no un fallo." +
+                            if (prefs.chargeLimitOn &&
+                                prefs.passThroughPct >= prefs.chargeLimitPct
+                            ) " Tu límite es ${prefs.chargeLimitPct}%, " +
+                                "por eso el umbral no pasa de ahí."
+                            else ""
                     Calc.PassThroughStatus.WAITING_PLUG ->
                         "En espera: ya pasaste el umbral de " +
-                            "${prefs.passThroughPct}%; se activa al " +
-                            "enchufarlo a una fuente de 25 W o superior."
+                            "${prefs.passThroughPct}%. Al enchufarlo a " +
+                            "un cargador USB-PD PPS de 25 W o más se " +
+                            "alimenta del cargador y el % se queda " +
+                            "quieto a propósito."
                     Calc.PassThroughStatus.BLOCKED ->
-                        "Estás enchufado sobre el umbral y el sistema " +
-                            "no lo activó: revisa que el cargador sea " +
-                            "programable de 25 W o superior; si lo es, " +
-                            "este modelo puede no soportar el modo de paso."
+                        "Estás enchufado sobre el umbral de " +
+                            "${prefs.passThroughPct}% y Samsung no " +
+                            "activó el modo de paso, así que NO está " +
+                            "omitiendo la batería. Revisa: cargador " +
+                            "USB-PD PPS de 25 W o más, un cable que lo " +
+                            "soporte y que tu modelo tenga «Pause USB " +
+                            "PD»; si todo eso está bien, este modelo " +
+                            "puede no soportarlo."
                     Calc.PassThroughStatus.NO_PERMISSION ->
-                        "Estás enchufado sobre el umbral, pero falta " +
-                            "el permiso: activa Shizuku y autoriza a " +
-                            "Baterion en Ajustes → Modo avanzado."
+                        "Estás enchufado sobre el umbral de " +
+                            "${prefs.passThroughPct}%, pero falta el " +
+                            "permiso: activa Shizuku y autoriza a " +
+                            "Baterion en Ajustes → Modo avanzado. Sin " +
+                            "permiso no se puede activar, aunque el " +
+                            "cargador sea USB-PD PPS de 25 W o más."
                 }
             )
             if (state.effectiveLimitPct != null && Calc.chargeLimitNeedsReapply(

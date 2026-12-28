@@ -659,14 +659,49 @@ object Calc {
 
     // ---- 2.2.0: límite de carga, calor, bolsillo, ciclos, ETA ----
 
+    /**
+     * Techo del umbral del modo de paso (2.7.3): nunca por encima del
+     * límite de carga vigente. Si el límite Samsung es 85%, la carga se
+     * detiene en 85% y un umbral de 100% jamás se alcanzaría («En
+     * espera» para siempre, el caso reportado con 74% y umbral 100%).
+     * Manda el límite efectivo si se conoce (horario/cargador/Wi-Fi/
+     * cine/carga completa); si no, el límite guardado cuando está
+     * activo; sin límite activo el techo es 100%.
+     */
+    fun passThroughCeiling(
+        limitOn: Boolean, limitPct: Int, effectiveLimitPct: Int? = null
+    ): Int = (effectiveLimitPct ?: if (limitOn) limitPct else 100)
+        .coerceIn(40, 100)
+
+    /** Umbral del modo de paso recortado a su techo (20–techo). */
+    fun clampPassThroughPct(
+        passPct: Int, limitOn: Boolean, limitPct: Int,
+        effectiveLimitPct: Int? = null
+    ): Int = passPct.coerceIn(
+        20, passThroughCeiling(limitOn, limitPct, effectiveLimitPct)
+    )
+
     /** Umbrales válidos del limitador: carga máxima y recarga 40–100
-     *  (la recarga nunca por encima del máximo) y modo de paso 20–100. */
-    fun validChargeThresholds(limitPct: Int, rechargePct: Int, passPct: Int): Triple<Int, Int, Int> {
+     *  (la recarga nunca por encima del máximo) y modo de paso 20–100,
+     *  recortado al límite cuando el límite está activo (2.7.3). */
+    fun validChargeThresholds(
+        limitPct: Int, rechargePct: Int, passPct: Int,
+        limitOn: Boolean = false
+    ): Triple<Int, Int, Int> {
         val limit = limitPct.coerceIn(40, 100)
         val recharge = rechargePct.coerceIn(40, limit)
-        val pass = passPct.coerceIn(20, 100)
+        val pass = clampPassThroughPct(passPct, limitOn, limit)
         return Triple(limit, recharge, pass)
     }
+
+    /** Corriente a la batería en modo de paso activo, si el teléfono la
+     *  reporta: cerca de 0 es lo esperado, porque el teléfono se
+     *  alimenta del cargador y no entra carga a la batería. */
+    fun passThroughCurrentText(currentMa: Int?): String? =
+        currentMa?.let {
+            "Corriente a la batería ahora: ${fmtInt(it)} mA; cerca de 0 " +
+                "es lo esperado en este modo."
+        }
 
     /** Modo de paso: solo enchufado y al llegar al umbral elegido. */
     fun passThroughShouldEnable(enabled: Boolean, pluggedIn: Boolean, level: Int, thresholdPct: Int): Boolean =
@@ -701,7 +736,12 @@ object Calc {
     ): PassThroughStatus {
         if (!enabled) return PassThroughStatus.DISABLED
         val thr = thresholdPct.coerceIn(20, 100)
-        if (pluggedIn && level >= thr && sysPassThrough == 1) {
+        // Solo se afirma «activo» con la lectura de vuelta de Samsung
+        // en 1 (pass_through == 1) y enchufado; si el sistema lo tiene
+        // activo, manda esa lectura aunque el nivel haya bajado del
+        // umbral. Sin lectura en 1 nunca se dice que está omitiendo
+        // la batería (2.7.3).
+        if (pluggedIn && sysPassThrough == 1) {
             return PassThroughStatus.ACTIVE
         }
         if (level < thr) return PassThroughStatus.WAITING_LEVEL

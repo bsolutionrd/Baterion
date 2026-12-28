@@ -942,7 +942,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         passOn: Boolean, passPct: Int
     ) = editPrefs {
         val (limit, recharge, pass) =
-            Calc.validChargeThresholds(limitPct, rechargePct, passPct)
+            Calc.validChargeThresholds(limitPct, rechargePct, passPct, limitOn = on)
         it.copy(
             chargeLimitOn = on, chargeLimitPct = limit,
             rechargeLevelPct = recharge, rechargeApplyAfterMax = applyRecharge,
@@ -972,15 +972,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var passMsg = ""
             if (p.passThroughOn) {
                 val snap = BatteryReader.read(ctx)
+                // Umbral recortado al límite vigente (2.7.3): con
+                // límite 85% un umbral guardado de 100% vale 85%.
+                val passThr = Calc.clampPassThroughPct(
+                    p.passThroughPct, p.chargeLimitOn, p.chargeLimitPct, eff
+                )
                 val want = Calc.passThroughShouldEnable(
-                    true, snap.pluggedIn, snap.level, p.passThroughPct
+                    true, snap.pluggedIn, snap.level, passThr
                 )
                 if (ChargeLimit.hasPermission(ctx) || ChargeLimit.grantViaShizuku(ctx)) {
-                    val ok = ChargeLimit.putPassThrough(ctx, want)
-                    passMsg = if (ok) {
-                        if (want) " Modo de paso activo ahora (omitir batería)."
-                        else " Modo de paso listo: se activa al llegar a ${p.passThroughPct}% enchufado."
-                    } else " El modo de paso no se pudo confirmar en este modelo."
+                    // Solo se afirma activo con lectura de vuelta en 1.
+                    val ok = ChargeLimit.putPassThrough(ctx, want) &&
+                        ChargeLimit.read(ctx).passThrough == if (want) 1 else 0
+                    passMsg = when {
+                        ok && want ->
+                            " Modo de paso activo: usando el cargador, " +
+                                "batería en pausa. El % se quedará quieto " +
+                                "a propósito: no entra carga a la batería, " +
+                                "el teléfono usa la energía del cargador. " +
+                                "Eso es lo correcto, no un fallo."
+                        ok ->
+                            " Modo de paso listo: al llegar a $passThr% " +
+                                "enchufado se alimenta del cargador y el % " +
+                                "se queda quieto a propósito."
+                        want ->
+                            " El modo de paso no se activó: revisa que el " +
+                                "cargador sea USB-PD PPS de 25 W o más, que " +
+                                "tu modelo lo soporte y el permiso de Shizuku."
+                        else ->
+                            " El modo de paso no se pudo confirmar en este modelo."
+                    }
                 } else {
                     passMsg = " El modo de paso necesita Shizuku autorizado."
                 }

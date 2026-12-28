@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.baterion.app.domain.Calc
 import com.baterion.app.domain.Prefs
 import com.baterion.app.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -108,8 +109,17 @@ class PrefsStore(private val context: Context) {
 
     val prefs: Flow<Prefs> = context.dataStore.data.map { p -> readPrefs(p) }
 
-    private fun readPrefs(p: androidx.datastore.preferences.core.Preferences): Prefs =
-        Prefs(
+    private fun readPrefs(p: androidx.datastore.preferences.core.Preferences): Prefs {
+        // Migración 2.7.3 al cargar: un umbral de modo de paso por
+        // encima del límite activo (p. ej. 100% con límite 85%) nunca
+        // se alcanzaría; se recorta al límite al leer y queda guardado
+        // así en la próxima escritura. Sin límite activo, hasta 100%.
+        val limitOn273 = p[K_LIMIT_ON] ?: false
+        val limitPct273 = (p[K_LIMIT_PCT] ?: 85).coerceIn(40, 100)
+        val passPct273 = Calc.clampPassThroughPct(
+            p[K_PASS_PCT] ?: 85, limitOn273, limitPct273
+        )
+        return Prefs(
             themeMode = runCatching { ThemeMode.valueOf(p[K_THEME] ?: ThemeMode.GRIS_FRIO.name) }
                 .getOrDefault(ThemeMode.GRIS_FRIO),
             capacityMah = p[K_CAPACITY] ?: 4900,
@@ -136,12 +146,12 @@ class PrefsStore(private val context: Context) {
             setupDone = p[K_SETUP] ?: false,
             pocketModeOn = p[K_POCKET] ?: false,
             heatChargeAlertOn = p[K_HEAT_CHARGE] ?: true,
-            chargeLimitOn = p[K_LIMIT_ON] ?: false,
-            chargeLimitPct = (p[K_LIMIT_PCT] ?: 85).coerceIn(40, 100),
+            chargeLimitOn = limitOn273,
+            chargeLimitPct = limitPct273,
             rechargeLevelPct = (p[K_RECHARGE_PCT] ?: 85).coerceIn(40, 100),
             rechargeApplyAfterMax = p[K_RECHARGE_APPLY] ?: true,
             passThroughOn = p[K_PASS_ON] ?: false,
-            passThroughPct = (p[K_PASS_PCT] ?: 85).coerceIn(20, 100),
+            passThroughPct = passPct273,
             limitScheduleOn = p[K_SCHED_ON] ?: false,
             nightLimitPct = (p[K_NIGHT_LIMIT] ?: 80).coerceIn(40, 100),
             dayLimitPct = (p[K_DAY_LIMIT] ?: 90).coerceIn(40, 100),
@@ -271,11 +281,22 @@ class PrefsStore(private val context: Context) {
             travel266State = p[K_TRAVEL266] ?: "",
             travel266LimitPct = (p[K_TRAVEL266_LIMIT] ?: 100).coerceIn(40, 100)
         )
+    }
 
     suspend fun update(transform: (Prefs) -> Prefs) {
         context.dataStore.edit { p ->
             val current = readPrefs(p)
-            val n = transform(current)
+            val nRaw = transform(current)
+            // Al guardar (2.7.3): el umbral nunca queda por encima del
+            // límite activo, venga del interruptor, el slider, un tile
+            // o un atajo. Activar el límite o el modo de paso con
+            // umbral 100% y límite 85% lo deja en 85% en ese momento.
+            val n = nRaw.copy(
+                passThroughPct = Calc.clampPassThroughPct(
+                    nRaw.passThroughPct, nRaw.chargeLimitOn,
+                    nRaw.chargeLimitPct
+                )
+            )
             p[K_THEME] = n.themeMode.name
             p[K_CAPACITY] = n.capacityMah
             p[K_SETTINGS_PCT] = n.settingsPercent ?: -1

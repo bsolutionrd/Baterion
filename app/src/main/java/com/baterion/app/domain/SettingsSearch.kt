@@ -402,9 +402,11 @@ object SettingsSearch {
         ),
         tab(
             "modo_paso", "Modo de paso (omitir batería)",
-            "Jugar conectado sin pasar por la batería",
+            "Se alimenta del cargador: el % se queda quieto a " +
+                "propósito (USB-PD PPS 25 W+)",
             Destination.CARGANDO,
-            "modo paso omitir bypass jugar conectado bateria"
+            "modo paso omitir bypass jugar conectado bateria alimenta " +
+                "cargador quieto pps pause usb pd umbral limite 100"
         ),
         tab(
             "horario_cargador", "Horario y cargador del límite",

@@ -146,9 +146,26 @@ class MainActivity : ComponentActivity() {
                     repo.ensureChargeLimit()
                 }
                 "pass_on" -> {
-                    repo.prefsStore.update { it.copy(passThroughOn = true) }
-                    if (com.baterion.app.data.ChargeLimit.hasPermission(this@MainActivity)) {
-                        com.baterion.app.data.ChargeLimit.putPassThrough(this@MainActivity, true)
+                    val prefs = repo.prefsStore.prefs.first()
+                    val passThr = com.baterion.app.domain.Calc
+                        .clampPassThroughPct(
+                            prefs.passThroughPct, prefs.chargeLimitOn,
+                            prefs.chargeLimitPct
+                        )
+                    repo.prefsStore.update {
+                        it.copy(passThroughOn = true, passThroughPct = passThr)
+                    }
+                    val snap = com.baterion.app.data.BatteryReader
+                        .read(this@MainActivity)
+                    val want = com.baterion.app.domain.Calc
+                        .passThroughShouldEnable(
+                            true, snap.pluggedIn, snap.level, passThr
+                        )
+                    if (com.baterion.app.data.ChargeLimit
+                            .hasPermission(this@MainActivity)
+                    ) {
+                        com.baterion.app.data.ChargeLimit
+                            .putPassThrough(this@MainActivity, want)
                     }
                 }
                 "voice_night" -> {
