@@ -45,7 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.Features266B
 import com.baterion.app.domain.SettingsSearch
+import com.baterion.app.domain.StatusBarIcons266
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
@@ -177,7 +182,7 @@ fun AjustesScreen(
             if (searchQuery.isBlank()) {
                 Spacer(Modifier.height(8.dp))
                 NoteText(
-                    "Escribe sin acentos si quieres: límite, Hz, barra, " +
+                    "Escribe sin acentos si quieres: límite, Hz, iconos, " +
                         "respaldo, widget, comunidad… Toca un resultado " +
                         "y te llevo directo a esa función."
                 )
@@ -187,7 +192,7 @@ fun AjustesScreen(
                 if (results.isEmpty()) {
                     NoteText(
                         "Sin resultados para «${searchQuery.trim()}». " +
-                            "Prueba con otra palabra: límite, Hz, barra, " +
+                            "Prueba con otra palabra: límite, Hz, iconos, " +
                             "respaldo o widget."
                     )
                 } else {
@@ -878,6 +883,214 @@ fun AjustesScreen(
                 color = p.textSecondary, fontSize = 13.sp
             )
         }
+
+        // ---------- Novedades 2.6.6 (10 funciones) ----------
+        LaunchedEffect(Unit) { vm.load266() }
+        val backup266Launcher = rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                }
+                vm.edit266 {
+                    it.copy(backupUri = uri.toString(), backupOn = true)
+                }
+            }
+        }
+        val guided266 = Features266B.decodeGuidedState(prefs.guidedDrainState)
+        val before266 = Features266B.decodeMeasurement(
+            prefs.drainBeforeMeasurement
+        )
+        val after266 = Features266B.decodeMeasurement(
+            prefs.drainAfterMeasurement
+        )
+        Features266Cards(
+            state = Features266State(
+                statusBarIcons = Features266StatusBarIconsState(
+                    icons = StatusBarIcons266.Icon.entries.map { icon ->
+                        Features266StatusIcon(
+                            id = icon.name, label = icon.label,
+                            visible = state.icons266?.hidden
+                                ?.contains(icon) != true,
+                            detail = icon.caution
+                        )
+                    },
+                    message = state.icons266Message
+                        ?: state.icons266?.let {
+                            if (it.shizukuReady) {
+                                "Shizuku listo. Mira tu barra tras cambiar."
+                            } else {
+                                "Hace falta Shizuku activo y autorizado."
+                            }
+                        }
+                ),
+                dndNight = Features266DndNightState(
+                    on = prefs.dndNightOn,
+                    startHour = prefs.dndNightStartMinute / 60,
+                    startMinute = prefs.dndNightStartMinute % 60,
+                    endHour = prefs.dndNightEndMinute / 60,
+                    endMinute = prefs.dndNightEndMinute % 60,
+                    accessGranted = com.baterion.app.data
+                        .Features266AData.dndAccessGranted(context),
+                    activeNow = com.baterion.app.data.Features260Data
+                        .isDndOn(context)
+                ),
+                wakeups = Features266WakeupsState(
+                    periodLabel = "Desde la última carga / 24 h",
+                    totalWakeups = state.wake266?.suspects?.size,
+                    topApps = state.wake266?.suspects?.map {
+                        Features266WakeupApp(
+                            it.label, it.awakeMinutes.toInt(), it.text
+                        )
+                    } ?: emptyList(),
+                    hasUsageAccess = state.usageAccess,
+                    message = state.wake266?.detail
+                        ?: "Toca actualizar para mirar quién despierta."
+                ),
+                chargeHistory = state.dayHistory266
+                    .filter { it.hasData && it.chargeSessions > 0 }
+                    .map {
+                        Features266ChargePoint(
+                            it.dayStartMs, it.firstLevel ?: 0,
+                            it.maxChargeToLevel ?: it.lastLevel ?: 0,
+                            it.maxTempC, it.avgSessionMaxWatts
+                        )
+                    },
+                slowCharger = Features266SlowChargerState(
+                    on = prefs.slowChargeAlertOn,
+                    thresholdWatts = prefs.slowChargeThresholdW,
+                    currentWatts = battery.watts,
+                    pluggedIn = battery.pluggedIn,
+                    levelPct = battery.level,
+                    message = "Compara con tu mejor carga comparable."
+                ),
+                healthLimitWidget = Features266HealthLimitWidgetState(
+                    healthPercent = state.health.realPercent,
+                    limitPct = state.effectiveLimitPct,
+                    levelPct = battery.level
+                ),
+                backupSaf = Features266BackupSafState(
+                    on = prefs.backupOn,
+                    fileLabel = if (prefs.backupUri.isBlank()) null
+                        else "Archivo elegido (SAF)",
+                    intervalHours = prefs.backupIntervalHours,
+                    lastBackupLabel = com.baterion.app.data.Mods250
+                        .backupLastResult(context),
+                    message = state.features266Message
+                ),
+                drainTest = Features266DrainTestState(
+                    running = guided266?.running == true,
+                    elapsedMinutes = guided266?.let {
+                        (System.currentTimeMillis() - it.startedAtMs) / 60000L
+                    } ?: 0L,
+                    startLevel = guided266?.startLevel,
+                    currentLevel = battery.level,
+                    resultPerHour = after266?.perHour ?: before266?.perHour,
+                    message = when {
+                        before266 != null && after266 != null ->
+                            Features266B.compareGuided(
+                                before266, after266
+                            ).message
+                        before266 != null ->
+                            "Antes guardado. Haz la prueba «después»."
+                        else -> state.features266Message
+                    }
+                ),
+                quickHealth = Features266QuickHealthState(
+                    healthPercent = state.health.realPercent,
+                    realMah = state.health.realMah,
+                    capacityMah = prefs.capacityMah,
+                    confidenceLabel = state.health.confidence,
+                    levelPct = battery.level,
+                    tempC = battery.tempC,
+                    voltageV = battery.voltageV,
+                    message = if (prefs.healthDropAlertOn) {
+                        "Aviso si baja rápido en un mes: activado."
+                    } else {
+                        "Aviso si baja rápido en un mes: apagado."
+                    }
+                ),
+                travelMode = Features266TravelModeState(
+                    on = prefs.travel266State.isNotBlank(),
+                    limitPct = 100,
+                    activeNow = prefs.travel266State.isNotBlank(),
+                    restoreLimitPct = if (prefs.chargeLimitOn) {
+                        prefs.chargeLimitPct
+                    } else null,
+                    message = state.features266Message
+                )
+            ),
+            callbacks = Features266Callbacks(
+                onToggleStatusIcon = { id, visible ->
+                    vm.toggleIcon266(id, visible)
+                },
+                onRefreshStatusIcons = { vm.load266() },
+                onRestoreStatusIcons = { vm.restoreIcons266() },
+                onDndNightChange = { on, sh, sm, eh, em ->
+                    vm.edit266 {
+                        it.copy(
+                            dndNightOn = on,
+                            dndNightStartMinute = sh * 60 + sm,
+                            dndNightEndMinute = eh * 60 + em
+                        )
+                    }
+                },
+                onOpenDndAccess = {
+                    runCatching {
+                        context.startActivity(
+                            com.baterion.app.data.Features266AData
+                                .dndAccessSettingsIntent()
+                        )
+                    }
+                },
+                onRefreshWakeups = { vm.refreshWake266() },
+                onOpenUsageAccess = { AppActions.openUsageAccess(context) },
+                onSlowChargerChange = { on, w ->
+                    vm.edit266 {
+                        it.copy(
+                            slowChargeAlertOn = on,
+                            slowChargeThresholdW = w
+                        )
+                    }
+                },
+                onRequestPinHealthLimitWidget = {
+                    val mgr = android.appwidget.AppWidgetManager
+                        .getInstance(context)
+                    val provider = android.content.ComponentName(
+                        context,
+                        com.baterion.app.widget
+                            .BaterionHealthLimitWidget::class.java
+                    )
+                    if (mgr.isRequestPinAppWidgetSupported) {
+                        mgr.requestPinAppWidget(provider, null, null)
+                    }
+                },
+                onBackupSafChange = { on, hours ->
+                    vm.edit266 {
+                        it.copy(backupOn = on, backupIntervalHours = hours)
+                    }
+                },
+                onPickBackupFile = {
+                    backup266Launcher.launch("baterion-respaldo.json")
+                },
+                onBackupNow = { vm.runBackupNow() },
+                onStartDrainTest = { vm.startDrain266() },
+                onFinishDrainTest = { vm.finishDrain266() },
+                onCancelDrainTest = { vm.cancelDrain266() },
+                onQuickHealthCheck = { vm.load266() },
+                onTravelModeChange = { on, limit ->
+                    vm.travel266(on, limit)
+                }
+            ),
+            cardModifier = { sectionModifier(it) }
+        )
+        Spacer(Modifier.height(12.dp))
+
         Ajustes240(state, vm, cardModifier = { sectionModifier(it) })
         Spacer(Modifier.height(96.dp))
     }
