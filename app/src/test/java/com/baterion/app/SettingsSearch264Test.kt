@@ -44,7 +44,7 @@ class SettingsSearch264Test {
         assertTrue("limitar_carga" in ids("85"))
         // Sinónimos de uso diario.
         assertTrue("hz_pantalla" in ids("hercios"))
-        assertTrue("bateria_barra" in ids("pildora"))
+        assertTrue("iconos_barra_266" in ids("iconos barra"))
         assertTrue("historial" in ids("backup"))
         assertTrue("respaldo_automatico" in ids("respaldo"))
         assertTrue("widget" in ids("tiles"))
@@ -56,7 +56,7 @@ class SettingsSearch264Test {
     fun `varias palabras deben coincidir todas`() {
         assertEquals("hz_por_app", ids("hz app").first())
         assertTrue(ids("hz inexistente").isEmpty())
-        assertTrue("bateria_barra" in ids("bateria barra"))
+        assertTrue("modo_viaje_266" in ids("viaje"))
     }
 
     @Test
