@@ -1090,7 +1090,7 @@ class Repository(context: Context) {
                     ) {
                         Features266AData.showWakeAlert(appContext, suspect)
                         wakeAlertHistory = com.baterion.app.domain.Features266A
-                            .markWakeAlerted(suspect, wakeAlertHistory, now)
+                            .markWakeAlerted(wakeAlertHistory, suspect, now)
                     }
                 }
             }
