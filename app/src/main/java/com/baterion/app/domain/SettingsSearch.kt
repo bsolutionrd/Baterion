@@ -434,7 +434,7 @@ object SettingsSearch {
             "historial_carga", "Historial de carga y de límites",
             "Tus cargas y los límites aplicados por noche",
             Destination.CARGANDO,
-            "historial cargas limites sesiones capacidad"
+            "historial cargas limites sesiones capacidad csv exportar tocar detalle"
         ),
         tab(
             "presets", "Presets de un toque",
@@ -458,7 +458,7 @@ object SettingsSearch {
             "notificacion_persistente", "Notificación persistente configurable",
             "Qué muestra: nivel, límite, Hz y temperatura",
             Destination.CARGANDO,
-            "notificacion persistente permanente nivel limite hz temperatura configurar"
+            "notificacion en vivo persistente permanente nivel limite hz temperatura drenaje corriente voltaje tiempo restante configurar"
         ),
         tab(
             "ahorro_por_app", "Ahorro por app",

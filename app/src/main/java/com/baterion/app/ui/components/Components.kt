@@ -29,6 +29,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -449,4 +453,85 @@ fun ProgressBar(fraction: Float, color: Color? = null) {
                 .clip(RoundedCornerShape(8.dp)).background(color ?: p.primary)
         )
     }
+}
+
+
+/** 2.7.0: cada pantalla responde una pregunta simple. */
+@Composable
+fun QuestionHeader(title: String, question: String, phrase: String) {
+    val p = LocalPalette.current
+    Spacer(Modifier.height(6.dp))
+    Text(title.uppercase(), color = p.primary, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+    Spacer(Modifier.height(4.dp))
+    Text(question, color = p.text, fontSize = 30.sp, lineHeight = 34.sp,
+        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+    Spacer(Modifier.height(6.dp))
+    Text(phrase, color = p.textSecondary, fontSize = 15.sp, lineHeight = 21.sp)
+    Spacer(Modifier.height(16.dp))
+}
+
+/** 2.7.0: una tarjeta, un número grande y qué significa. */
+@Composable
+fun BigMetricCard(label: String, value: String, unit: String, phrase: String, status: String? = null) {
+    val p = LocalPalette.current
+    BCard {
+        Text(label, color = p.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = p.primary, fontSize = 56.sp, lineHeight = 60.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.6).sp)
+            if (unit.isNotEmpty()) Text(" $unit", color = p.primary, fontSize = 24.sp,
+                fontWeight = FontWeight.ExtraBold, lineHeight = 60.sp)
+        }
+        if (status != null) Text(status, color = p.ok, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        NoteText(phrase)
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** Pestañas internas claras (Uso: Resumen / Apps / Sueño profundo). */
+@Composable
+fun InnerTabs(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { opt ->
+            val active = opt == selected
+            Box(
+                Modifier.weight(1f).clip(CardShape)
+                    .background(if (active) p.primary else p.surfaceAlt)
+                    .border(1.dp, if (active) p.primary else p.border, CardShape)
+                    .clickable { onSelect(opt) }
+                    .padding(horizontal = 8.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(opt, color = if (active) p.onPrimary else p.textSecondary,
+                    fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** Detalle completo sin perder funciones: se abre con «Ver más». */
+@Composable
+fun VerMasSection(title: String, phrase: String, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    var expanded by remember { mutableStateOf(false) }
+    BCard {
+        Row(
+            Modifier.fillMaxWidth().clickable { expanded = !expanded },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(phrase, color = p.textSecondary, fontSize = 13.5.sp, lineHeight = 19.sp)
+            }
+            Text(if (expanded) "Ocultar" else "Ver más", color = p.primary,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    if (expanded) {
+        Spacer(Modifier.height(14.dp))
+        content()
+    }
+    Spacer(Modifier.height(14.dp))
 }

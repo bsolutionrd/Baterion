@@ -13,6 +13,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +40,9 @@ import com.baterion.app.ui.components.ToggleRow
 import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.SimpleLineChart
+import com.baterion.app.ui.components.QuestionHeader
+import com.baterion.app.ui.components.VerMasSection
+import com.baterion.app.domain.Redesign270
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -45,6 +56,19 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
     val battery = state.battery
     // vm no se usa directamente en esta pantalla: todo es lectura en vivo.
     @Suppress("UNUSED_EXPRESSION") vm
+    val context270 = LocalContext.current
+    var selectedCharge270 by remember { mutableStateOf<Int?>(null) }
+    val csvLauncher270 = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context270.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(Redesign270.chargeHistoryCsv(state.chargeHistory).toByteArray())
+                }
+            }
+        }
+    }
 
     Column(
         Modifier
@@ -53,10 +77,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
         // 1. Título + tarjeta principal de potencia
-        ScreenTitle(
-            title = "Cargando",
-            subtitle = "Potencia y corriente en vivo, entres o salgas de la batería."
-        )
+        QuestionHeader("Cargando", "¿Está cargando bien?", "Potencia en vivo y tiempo restante primero. Horarios, pruebas e historial están en «Ver más».")
 
         BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -379,6 +400,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
         Spacer(Modifier.height(14.dp))
 
         // ---- 2.3.0: horario, cargador, calor, hora objetivo, historial ----
+        VerMasSection("Ver más de Cargando", "Horario, calor, carga completa a tu hora, corriente, pruebas de cargador e historial tocable.") {
         SectionTitle("Horario y cargador")
         BCard {
             val prefs = state.prefs
@@ -804,6 +826,12 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
 
         // 6. Historial de carga
         SectionTitle("Historial de carga")
+        NoteText("Toca una carga para ver su detalle. Puedes exportar todo a CSV.")
+        Spacer(Modifier.height(8.dp))
+        SecondaryButton("Exportar CSV", enabled = state.chargeHistory.isNotEmpty()) {
+            csvLauncher270.launch("baterion-historial-carga.csv")
+        }
+        Spacer(Modifier.height(10.dp))
         BCard {
             if (state.chargeHistory.isEmpty()) {
                 NoteText(
@@ -815,7 +843,9 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                 state.chargeHistory.forEachIndexed { index, charge ->
                     if (index > 0) DividerLine()
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().clickable {
+                            selectedCharge270 = if (selectedCharge270 == index) null else index
+                        },
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -836,15 +866,21 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                             color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    InfoRow("Potencia máxima", "${Calc.fmt1(charge.maxWatts)} W")
-                    InfoRow("Temperatura máxima", "${Calc.fmt1(charge.maxTempC)} °C")
-                    charge.estCapacityMah?.let { est ->
-                        InfoRow(
-                            "Capacidad estimada",
-                            "${Calc.fmtInt(est)} mAh",
-                            valueColor = p.primary
-                        )
+                    if (selectedCharge270 == index) {
+                        Spacer(Modifier.height(4.dp))
+                        InfoRow("Duración", Calc.fmtDuration(charge.durationMin))
+                        InfoRow("Potencia máxima", "${Calc.fmt1(charge.maxWatts)} W")
+                        InfoRow("Temperatura máxima", "${Calc.fmt1(charge.maxTempC)} °C")
+                        charge.estCapacityMah?.let { est ->
+                            InfoRow(
+                                "Capacidad estimada",
+                                "${Calc.fmtInt(est)} mAh",
+                                valueColor = p.primary
+                            )
+                        }
+                        NoteText("Detalle de esta sesión registrada por Baterion.")
+                    } else {
+                        NoteText("Toca para ver potencia, temperatura y capacidad estimada.")
                     }
                 }
             }
@@ -852,6 +888,7 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
 
         Features260Cards(state, vm)
         Cargando240(state, vm)
+        }
         Spacer(Modifier.height(96.dp))
     }
 }

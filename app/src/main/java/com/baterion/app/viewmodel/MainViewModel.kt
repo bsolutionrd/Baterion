@@ -867,6 +867,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             it.copy(notifShowLevel = level, notifShowLimit = limit,
                 notifShowHz = hz, notifShowTemp = temp)
         }
+    fun setNotifExtra(drain: Boolean, current: Boolean, voltage: Boolean, eta: Boolean) =
+        editPrefs {
+            it.copy(notifShowDrain = drain, notifShowCurrent = current,
+                notifShowVoltage = voltage, notifShowEta = eta)
+        }
     fun setCapacity(mah: Int) = editPrefs { it.copy(capacityMah = mah.coerceIn(500, 20000)) }
     fun setSettingsPercent(pct: Int?) = editPrefs { it.copy(settingsPercent = pct) }
     fun setLanguage(lang: String) = editPrefs { it.copy(language = lang) }

@@ -64,6 +64,7 @@ import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.UpdateChanges
 import com.baterion.app.ui.components.SliderRow
 import com.baterion.app.ui.components.ToggleRow
+import com.baterion.app.ui.components.QuestionHeader
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.ui.theme.ThemeMode
 import com.baterion.app.viewmodel.MainViewModel
@@ -150,6 +151,7 @@ fun AjustesScreen(
             .verticalScroll(scrollState)
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
+        QuestionHeader("Ajustes", "¿Qué puedo cambiar?", "Busca por nombre o baja por secciones. Todo lo de antes sigue aquí.")
         // ---------- Buscador de funciones (2.6.4) ----------
         BCard {
             SectionTitle("Buscar en Baterion")
@@ -321,10 +323,9 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        ScreenTitle(
-            "Ajustes",
-            "Todo se guarda en tu teléfono. Sin cuentas y sin anuncios."
-        )
+        SectionTitle("Más ajustes")
+        NoteText("Todo se guarda en tu teléfono. Sin cuentas y sin anuncios.")
+        Spacer(Modifier.height(12.dp))
 
         // ---------- Mods 2.5.0 ----------
         BCard(sectionModifier("mods")) {

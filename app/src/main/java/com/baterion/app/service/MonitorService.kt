@@ -175,7 +175,25 @@ class MonitorService : Service() {
                                     }
                             }
                         }
-                        val text = baseText + hzSuffix + netSuffix + cfgSuffix
+                        val drainRate = if (s.unplugTime > 0 && !snap.pluggedIn) {
+                            val mins = (System.currentTimeMillis() - s.unplugTime) / 60000.0
+                            if (mins >= 30) (s.unplugLevel - snap.level).coerceAtLeast(0) / (mins / 60.0) else null
+                        } else null
+                        val etaMin = snap.currentMa?.takeIf { it != 0 }?.let { cur ->
+                            val counter = snap.chargeCounterMah
+                            if (counter != null) {
+                                val full = prefs.capacityMah
+                                val mah = if (snap.charging) (full - counter).coerceAtLeast(0) else counter
+                                (mah.toDouble() / kotlin.math.abs(cur) * 60).toLong()
+                            } else null
+                        }
+                        val extra270 = com.baterion.app.domain.Redesign270.notificationExtra(
+                            prefs.notifShowDrain, drainRate,
+                            prefs.notifShowCurrent, snap.currentMa,
+                            prefs.notifShowVoltage, snap.voltageV,
+                            prefs.notifShowEta, etaMin
+                        )
+                        val text = baseText + hzSuffix + netSuffix + cfgSuffix + extra270
                         val nm = getSystemService(NotificationManager::class.java)
                         nm.notify(NOTIF_ID, notification(title, text, prefs.hideNotification))
                     } catch (e: Exception) {

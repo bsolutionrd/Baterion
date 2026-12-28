@@ -209,6 +209,10 @@ data class Prefs(
     val notifShowLimit: Boolean = true,
     val notifShowHz: Boolean = false,
     val notifShowTemp: Boolean = false,
+    val notifShowDrain: Boolean = false,
+    val notifShowCurrent: Boolean = false,
+    val notifShowVoltage: Boolean = false,
+    val notifShowEta: Boolean = false,
     // ---- 2.6.1 (retirado en 2.6.6; solo para restaurar original) ----
     val statusBarBatteryOption: String = "",
     // ---- 2.6.6 ----

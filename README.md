@@ -27,6 +27,18 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Diseño claro (2.7.0)
+
+Cada pantalla responde una pregunta simple — Salud: «¿Mi batería está
+bien?»; Cargando: «¿Está cargando bien?»; Drenaje: «¿Por qué baja sin
+usarlo?»; Uso: «¿Qué gastó mi batería?»; Ajustes: «¿Qué puedo cambiar?» —
+con un número grande y una frase de qué significa. El menú inferior es el
+mismo de siempre y **ninguna función se quitó**: el detalle completo vive
+en «Ver más» de cada pantalla. Uso se divide en Resumen / Apps / Sueño
+profundo, el historial de carga es tocable con Exportar CSV y la
+notificación en vivo deja elegir nivel, límite, Hz, temperatura, drenaje,
+corriente, voltaje y tiempo restante.
+
 ## Capturas
 
 | Salud | Cargando | Drenaje | Uso |

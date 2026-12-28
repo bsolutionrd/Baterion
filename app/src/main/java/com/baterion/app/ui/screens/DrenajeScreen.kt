@@ -35,6 +35,8 @@ import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.WeekBars
+import com.baterion.app.ui.components.QuestionHeader
+import com.baterion.app.ui.components.VerMasSection
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -119,10 +121,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        ScreenTitle(
-            title = "Drenaje en reposo",
-            subtitle = "El drenaje en reposo de tu teléfono: batería que se pierde con la pantalla apagada. Baterion mide cuánto pierdes por hora mientras duermes y te dice si es normal o un problema."
-        )
+        QuestionHeader("Drenaje", "¿Por qué baja sin usarlo?", "Cuánto pierdes por hora con la pantalla apagada y si eso es normal. Pruebas y guía están en «Ver más».")
 
         // 1. Explicación honesta del problema.
         BCard {
@@ -215,6 +214,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(14.dp))
 
+        VerMasSection("Ver más de Drenaje", "Medir en reposo, antes/después, guía paso a paso y consumo nocturno.") {
         // 3. Prueba manual.
         SectionTitle("Medir drenaje en reposo")
         BCard {
@@ -519,6 +519,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         }
 
         Drenaje240(state, vm)
+        }
         Spacer(Modifier.height(96.dp))
     }
 }

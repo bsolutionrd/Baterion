@@ -540,7 +540,8 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
     TutorialTopic(
         title = "Uso: apps, olvidadas y desinstalar",
         summary = "Estimación etiquetada, apps olvidadas con costo y limpieza.",
-        intro = "En la pestaña Uso ves en qué se te va el tiempo de pantalla " +
+        intro = "Uso tiene tres pestañas claras: Resumen, Apps y Sueño profundo. " +
+                    "En la pestaña Uso ves en qué se te va el tiempo de pantalla " +
             "y qué apps olvidadas siguen ocupando espacio.",
         sections = listOf(
             TutorialSection(

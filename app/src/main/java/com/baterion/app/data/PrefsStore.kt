@@ -252,6 +252,10 @@ class PrefsStore(private val context: Context) {
             notifShowLimit = p[K_NOTIF_LIMIT] ?: true,
             notifShowHz = p[K_NOTIF_HZ] ?: false,
             notifShowTemp = p[K_NOTIF_TEMP] ?: false,
+            notifShowDrain = p[K_NOTIF_DRAIN] ?: false,
+            notifShowCurrent = p[K_NOTIF_CURRENT] ?: false,
+            notifShowVoltage = p[K_NOTIF_VOLTAGE] ?: false,
+            notifShowEta = p[K_NOTIF_ETA] ?: false,
             statusBarBatteryOption = p[K_STATUS_BAR_BATTERY] ?: "",
             statusBarIconsHidden = p[K_ICONS266] ?: "",
             dndNightOn = p[K_DND_NIGHT_ON] ?: false,
@@ -413,6 +417,10 @@ class PrefsStore(private val context: Context) {
             p[K_NOTIF_LIMIT] = n.notifShowLimit
             p[K_NOTIF_HZ] = n.notifShowHz
             p[K_NOTIF_TEMP] = n.notifShowTemp
+            p[K_NOTIF_DRAIN] = n.notifShowDrain
+            p[K_NOTIF_CURRENT] = n.notifShowCurrent
+            p[K_NOTIF_VOLTAGE] = n.notifShowVoltage
+            p[K_NOTIF_ETA] = n.notifShowEta
             p[K_STATUS_BAR_BATTERY] = n.statusBarBatteryOption
             p[K_ICONS266] = n.statusBarIconsHidden
             p[K_DND_NIGHT_ON] = n.dndNightOn
@@ -718,6 +726,10 @@ class PrefsStore(private val context: Context) {
         val K_NOTIF_LIMIT = booleanPreferencesKey("notif_show_limit")
         val K_NOTIF_HZ = booleanPreferencesKey("notif_show_hz")
         val K_NOTIF_TEMP = booleanPreferencesKey("notif_show_temp")
+        val K_NOTIF_DRAIN = booleanPreferencesKey("notif_show_drain")
+        val K_NOTIF_CURRENT = booleanPreferencesKey("notif_show_current")
+        val K_NOTIF_VOLTAGE = booleanPreferencesKey("notif_show_voltage")
+        val K_NOTIF_ETA = booleanPreferencesKey("notif_show_eta")
         val K_STATUS_BAR_BATTERY = stringPreferencesKey("status_bar_battery_option")
         val K_ICONS266 = stringPreferencesKey("status_bar_icons_hidden266")
         val K_DND_NIGHT_ON = booleanPreferencesKey("dnd_night_on266")

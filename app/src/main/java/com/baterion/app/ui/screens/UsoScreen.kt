@@ -56,6 +56,9 @@ import com.baterion.app.ui.components.ScreenTitle
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SectionTitle
 import com.baterion.app.ui.components.SimpleLineChart
+import com.baterion.app.ui.components.QuestionHeader
+import com.baterion.app.ui.components.InnerTabs
+import com.baterion.app.ui.components.BigMetricCard
 import com.baterion.app.ui.theme.LocalPalette
 import com.baterion.app.viewmodel.MainViewModel
 import com.baterion.app.viewmodel.UiState
@@ -70,6 +73,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
     val session = state.session
 
     var appFilter by remember { mutableStateOf("Hoy") }
+    var usoTab270 by remember { mutableStateOf("Resumen") }
 
     // Al entrar en «Sin uso» por primera vez, carga la lista con el rango actual.
     LaunchedEffect(appFilter) {
@@ -147,10 +151,17 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
-        ScreenTitle(
-            title = "Uso",
-            subtitle = "Tiempo de pantalla y consumo desde la última vez que desconectaste el cargador."
-        )
+        QuestionHeader("Uso", "¿Qué gastó mi batería?", "Resumen primero. En Apps ves qué gastó (estimación) y en Sueño profundo cuánto durmió de verdad el teléfono.")
+        InnerTabs(listOf("Resumen", "Apps", "Sueño profundo"), usoTab270) { usoTab270 = it }
+        if (usoTab270 == "Sueño profundo") {
+            BigMetricCard(
+                "Sueño profundo estimado",
+                session?.deepSleepPercent?.toString() ?: "—", "%",
+                "Es el tiempo con la pantalla apagada en que el teléfono durmió de verdad. Lo normal es 85% o más; es una estimación, no una lectura directa.",
+                if ((session?.deepSleepPercent ?: 0) >= 85) "Bien" else null
+            )
+        }
+        if (usoTab270 == "Resumen") {
 
         // 2. Permiso de acceso de uso.
         if (!state.usageAccess) {
@@ -381,6 +392,8 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
 
         Spacer(Modifier.height(14.dp))
 
+        }
+        if (usoTab270 == "Apps") {
         // 6. Qué gastó tu batería (estimado) / apps sin uso.
         SectionTitle("Qué gastó tu batería")
         FilterChips(
@@ -671,6 +684,8 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(14.dp))
 
+        }
+        if (usoTab270 == "Sueño profundo") {
         // 7. Wakelocks reales con Shizuku (sin root), o estado honesto.
         SectionTitle("Mantuvo el teléfono despierto")
         BCard {
@@ -825,6 +840,8 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(14.dp))
 
+        }
+        if (usoTab270 == "Resumen") {
         // 8. Prueba de capacidad por descarga completa.
         SectionTitle("Prueba de capacidad por descarga completa")
         BCard {
@@ -956,6 +973,7 @@ fun UsoScreen(state: UiState, vm: MainViewModel) {
         Spacer(Modifier.height(14.dp))
 
         Uso240(state, vm)
+        }
         Spacer(Modifier.height(96.dp))
     }
 }

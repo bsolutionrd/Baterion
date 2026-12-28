@@ -44,6 +44,8 @@ import com.baterion.app.ui.components.InfoRow
 import com.baterion.app.ui.components.NoteText
 import com.baterion.app.ui.components.PrimaryButton
 import com.baterion.app.ui.components.ProgressBar
+import com.baterion.app.ui.components.QuestionHeader
+import com.baterion.app.ui.components.VerMasSection
 import com.baterion.app.ui.components.SecondaryButton
 import com.baterion.app.ui.components.SimpleLineChart
 import com.baterion.app.ui.components.WeekBars
@@ -66,6 +68,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
             .verticalScroll(rememberScrollState())
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 112.dp)
     ) {
+        QuestionHeader("Salud", "¿Mi batería está bien?", "Primero lo importante: nivel, salud real y drenaje en reposo. El detalle completo está en «Ver más».")
         // 1. Anillo de nivel como la vista previa: anillo grande centrado,
         // «te dura hasta» y fila de tres datos con separadores.
         BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -499,6 +502,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         }
         Spacer(Modifier.height(14.dp))
 
+        VerMasSection("Ver más de Salud", "Cómo se mide, cuidado, historial por mes, capacidad y lecturas guardadas. Nada se quitó.") {
         // 6. Cómo se mide
         BCard {
             Text("Cómo se mide la salud", color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -991,6 +995,7 @@ fun SaludScreen(state: UiState, vm: MainViewModel, onGoDrenaje: () -> Unit = {},
         }
 
         Salud240(state, vm)
+        }
         Spacer(Modifier.height(96.dp))
     }
 }

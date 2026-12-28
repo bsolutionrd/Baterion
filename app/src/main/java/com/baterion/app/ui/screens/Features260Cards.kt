@@ -249,7 +249,8 @@ fun Features260Cards(state: UiState, vm: MainViewModel) {
             prefs.pocketProOn
         ) { vm.setPocketPro(it) }
         DividerLine()
-        SectionTitle("Notificación persistente")
+        SectionTitle("Notificación en vivo")
+        NoteText("Elige qué datos se ven en la notificación permanente. Solo se muestra lo que enciendas y haya dato real.")
         ToggleRow("Mostrar nivel", null, prefs.notifShowLevel) {
             vm.setNotifFields(it, prefs.notifShowLimit, prefs.notifShowHz, prefs.notifShowTemp)
         }
@@ -261,6 +262,18 @@ fun Features260Cards(state: UiState, vm: MainViewModel) {
         }
         ToggleRow("Mostrar temperatura", null, prefs.notifShowTemp) {
             vm.setNotifFields(prefs.notifShowLevel, prefs.notifShowLimit, prefs.notifShowHz, it)
+        }
+        ToggleRow("Mostrar drenaje (%/h)", null, prefs.notifShowDrain) {
+            vm.setNotifExtra(it, prefs.notifShowCurrent, prefs.notifShowVoltage, prefs.notifShowEta)
+        }
+        ToggleRow("Mostrar corriente (mA)", null, prefs.notifShowCurrent) {
+            vm.setNotifExtra(prefs.notifShowDrain, it, prefs.notifShowVoltage, prefs.notifShowEta)
+        }
+        ToggleRow("Mostrar voltaje (V)", null, prefs.notifShowVoltage) {
+            vm.setNotifExtra(prefs.notifShowDrain, prefs.notifShowCurrent, it, prefs.notifShowEta)
+        }
+        ToggleRow("Mostrar tiempo restante", null, prefs.notifShowEta) {
+            vm.setNotifExtra(prefs.notifShowDrain, prefs.notifShowCurrent, prefs.notifShowVoltage, it)
         }
         DividerLine()
         SectionTitle("Historial de límites aplicados")
