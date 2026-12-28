@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget salud + límite (2.6.6), solo pantalla de inicio: Android no
+     permite widgets en la pantalla de bloqueo en la mayoría de
+     teléfonos y no se finge lo contrario. Mismo cristal que los demás
+     (@drawable/widget_bg, radio 8). Textos literales como
+     widget_drain/widget_night: faltan las strings propias en
+     strings.xml (integración pendiente). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_health_limit_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="14dp"
+    android:background="@drawable/widget_bg">
+    <TextView
+        android:id="@+id/widget_health_limit_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Baterion · Salud y límite"
+        android:textColor="#F97316"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/widget_health_limit_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="--%"
+        android:textColor="#FFFFFF"
+        android:textSize="34sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/widget_health_limit_source"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Salud: sin medición todavía"
+        android:textColor="#D7E1EC"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_health_limit_level"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Ahora: --%"
+        android:textColor="#D7E1EC"
+        android:textSize="12sp" />
+    <TextView
+        android:id="@+id/widget_health_limit_limit"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Límite: sin activar"
+        android:textColor="#F59E0B"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+</LinearLayout>
