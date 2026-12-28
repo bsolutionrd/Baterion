@@ -964,7 +964,7 @@ fun AjustesScreen(
                 slowCharger = Features266SlowChargerState(
                     on = prefs.slowChargeAlertOn,
                     thresholdWatts = prefs.slowChargeThresholdW,
-                    currentWatts = battery.watts,
+                    currentWatts = battery.currentMa?.let { kotlin.math.abs(it) * battery.voltageV / 1000.0 },
                     pluggedIn = battery.pluggedIn,
                     levelPct = battery.level,
                     message = "Compara con tu mejor carga comparable."
