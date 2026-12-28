@@ -689,9 +689,11 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Notificaciones, Barra de estado; Xiaomi: " +
                     "Notificaciones y barra de estado, Indicador de " +
                     "batería). En Samsung con One UI 8.5 o 9 el " +
-                    "número siempre se ve dentro de la píldora: " +
-                    "«Solo icono» y «Ninguno» no se pueden de forma " +
-                    "nativa y Baterion te lo dice claro."
+                    "número siempre se ve: «Icono+número» pone el " +
+                    "fondo de la píldora y «Solo número» lo quita. " +
+                    "«Solo icono» no se puede. Para quitar la " +
+                    "píldora: Good Lock → QuickStar → Visibility " +
+                    "of Indicator Icons → Battery icon OFF."
             )
         )
     ),

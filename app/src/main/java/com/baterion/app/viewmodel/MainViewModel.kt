@@ -1080,6 +1080,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val statusBar = runCatching {
                 StatusBarBatteryControl.readState(ctx)
             }.getOrNull()
+            // 2.6.5: una elección guardada que Baterion ya no puede
+            // aplicar en este teléfono se olvida (no se finge).
+            if (statusBar != null) {
+                val saved = StatusBarBattery.Option.fromName(
+                    _state.value.prefs.statusBarBatteryOption
+                )
+                if (saved != null && !StatusBarBattery.optionSupported(
+                        statusBar.brand, statusBar.sdkInt, saved
+                    )
+                ) {
+                    repo.prefsStore.update {
+                        it.copy(statusBarBatteryOption = "")
+                    }
+                }
+            }
             _state.update {
                 it.copy(
                     modsHzState = hzState, modsHzMonitor = hzMonitor,
@@ -1162,11 +1177,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         result.message
     }
 
-    /** «Batería en la barra» (2.6.1; Samsung moderno 2.6.4): la
-     *  elección solo se guarda si se confirmó por lectura y, en
-     *  «Solo icono» moderno, si el icono propio quedó activo. Sin
-     *  permiso de overlay se abre su ajuste y no se guarda nada:
-     *  el usuario vuelve y toca la opción otra vez. */
+    /** «Batería en la barra»: la elección solo se guarda si se
+     *  confirmó por lectura. En Samsung moderno «Solo icono» no
+     *  se puede y «Ninguno» va por QuickStar: no se guardan. */
     fun setStatusBarBattery(option: StatusBarBattery.Option) {
         _state.update {
             it.copy(modsStatusBarMessage = "Aplicando «${option.label}»…")
@@ -1179,36 +1192,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             _state.update { it.copy(modsStatusBarMessage = result.message) }
-            if (result.needsOverlayPermission) {
-                openOverlayPermissionSettings(ctx)
-            }
             result.message
         }
     }
 
-    /** Abre «mostrar sobre otras apps» para Baterion (2.6.4). */
-    fun openStatusBarOverlayPermission() {
-        openOverlayPermissionSettings(getApplication<Application>())
-    }
-
-    private fun openOverlayPermissionSettings(
-        ctx: android.content.Context
-    ) {
-        runCatching {
-            val intent = android.content.Intent(
-                android.provider.Settings
-                    .ACTION_MANAGE_OVERLAY_PERMISSION,
-                android.net.Uri.parse("package:${ctx.packageName}")
-            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(intent)
-        }.onFailure {
+    /** Abre QuickStar (o Good Lock) con su intent público. */
+    fun openQuickStar() {
+        val ctx = getApplication<Application>()
+        val intent = listOf(
+            StatusBarBattery.QUICKSTAR_PACKAGE,
+            StatusBarBattery.GOOD_LOCK_PACKAGE
+        ).firstNotNullOfOrNull { pkg ->
+            runCatching {
+                ctx.packageManager.getLaunchIntentForPackage(pkg)
+            }.getOrNull()
+        }
+        val opened = intent != null && runCatching {
+            ctx.startActivity(
+                intent.addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                )
+            )
+        }.isSuccess
+        if (!opened) {
             _state.update {
                 it.copy(
                     modsStatusBarMessage =
-                        "No se pudo abrir el ajuste de permiso. " +
-                            "Hazlo a mano: Ajustes → Aplicaciones → " +
-                            "Baterion → Mostrar sobre otras apps, " +
-                            "actívalo y vuelve a tocar «Solo icono»."
+                        "No se pudo abrir QuickStar. Hazlo a mano: " +
+                            StatusBarBattery.QUICKSTAR_GUIDE + "."
                 )
             }
         }

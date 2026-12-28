@@ -190,6 +190,17 @@ teléfono:
   ciclos con fecha estimada de bajar del 80% y reporte mensual
   compartible. El nivel del reloj no se muestra porque Android no lo deja
   leer sin app compañera.
+- **2.6.5**: fuera el icono propio sobre la barra de 2.6.4 (sin
+  servicio ni permiso de mostrar sobre otras apps; al actualizar
+  desaparece y su preferencia se limpia). En Samsung moderno
+  (One UI 8.5/9) Baterion solo cambia el fondo de la píldora:
+  «Icono+número» lo pone y «Solo número» lo quita, restaurando la
+  píldora si una versión anterior la había ocultado. «Solo icono»
+  se dice claro que no se puede y «Ninguno» guía a Good Lock →
+  QuickStar → Visibility of Indicator Icons → Battery icon OFF
+  (con botón para abrir QuickStar si está instalado); ninguna de
+  las dos se guarda como aplicada. Otras marcas y Samsung
+  anterior, igual que siempre.
 - **2.6.4**: «Batería en la barra» en Samsung moderno (One UI
   8.5/9, Android 16/17) intenta las cuatro opciones de verdad:
   «Icono+número» deja la píldora con fondo, «Solo número» la deja

@@ -111,11 +111,9 @@ object Mods250 {
                 getS(context, "profile_data_before") != null,
             limitAppliedByMods = getS(context, "limit_before") != null,
             ultraActive = getS(context, "ultra_snapshot") != null,
-            // Original guardado o icono propio activo/elegido: el
-            // maestro apagado debe restaurar y parar el overlay.
+            // Original guardado: el maestro apagado lo restaura.
             statusBarOriginalSaved =
-                StatusBarBatteryControl.hasOriginals(context) ||
-                    StatusBarBatteryControl.overlayWanted(context)
+                StatusBarBatteryControl.hasOriginals(context)
         )
 
     // ---- Configuración derivada de Prefs ----
@@ -222,11 +220,10 @@ object Mods250 {
         if (!Extras250.masterSwitchOn(context)) {
             runCatching { Extras250.setMasterSwitch(context, true) }
         }
-        // «Solo icono» moderno: rearrancar el icono propio si
-        // estaba elegido (boot/actualización/monitor) y el permiso
-        // sigue; con el maestro apagado restoreAll ya lo paró.
+        // 2.6.5: limpiar la elección del icono propio de 2.6.4
+        // (el servicio ya no existe; nada se rearranca).
         runCatching {
-            StatusBarBatteryControl.restartOverlayIfWanted(context)
+            StatusBarBatteryControl.clearLegacyOverlayPref(context)
         }
         val snap = BatteryReader.read(context)
         val screenOn = BatteryReader.isScreenOn(context)
@@ -1080,10 +1077,24 @@ object Mods250 {
                 .StatusBarBattery.Option
                 .fromName(fresh.statusBarBatteryOption)
             if (statusBarOption != null) {
-                messages += runCatching {
-                    StatusBarBatteryControl.apply(context, statusBarOption)
-                        .message
-                }.getOrDefault("Batería en la barra sin reaplicar.")
+                // 2.6.5: una elección vieja que Baterion ya no
+                // puede aplicar (Samsung moderno) se olvida, no
+                // se reaplica ni se finge.
+                val supported = com.baterion.app.domain
+                    .StatusBarBattery.optionSupported(
+                        StatusBarBatteryControl.brand(),
+                        android.os.Build.VERSION.SDK_INT,
+                        statusBarOption
+                    )
+                if (supported) {
+                    messages += runCatching {
+                        StatusBarBatteryControl.apply(
+                            context, statusBarOption
+                        ).message
+                    }.getOrDefault("Batería en la barra sin reaplicar.")
+                } else {
+                    store.update { it.copy(statusBarBatteryOption = "") }
+                }
             }
             val preset = ResolutionPreset.entries
                 .firstOrNull { it.name == fresh.resolutionPreset }

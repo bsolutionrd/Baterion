@@ -72,15 +72,35 @@ class TutorialGate263Test {
     }
 
     @Test
-    fun `samsung moderno las cuatro opciones se intentan 264`() {
-        // 2.6.4: ya no se declara imposible; fondo de la píldora,
-        // icon_blacklist e icono propio en «Solo icono».
-        for (option in StatusBarBattery.Option.entries) {
-            assertTrue(
-                StatusBarBattery.optionSupported(
-                    StatusBarBattery.Brand.SAMSUNG, 37, option
-                )
+    fun `samsung moderno solo fondo desde 265`() {
+        // 2.6.5: «Icono+número» y «Solo número» sí; «Solo icono»
+        // no se puede y «Ninguno» va por QuickStar. Samsung
+        // anterior y Pixel: las cuatro como siempre.
+        assertTrue(
+            StatusBarBattery.optionSupported(
+                StatusBarBattery.Brand.SAMSUNG, 37,
+                StatusBarBattery.Option.ICONO_Y_NUMERO
             )
+        )
+        assertTrue(
+            StatusBarBattery.optionSupported(
+                StatusBarBattery.Brand.SAMSUNG, 37,
+                StatusBarBattery.Option.SOLO_NUMERO
+            )
+        )
+        assertFalse(
+            StatusBarBattery.optionSupported(
+                StatusBarBattery.Brand.SAMSUNG, 37,
+                StatusBarBattery.Option.SOLO_ICONO
+            )
+        )
+        assertFalse(
+            StatusBarBattery.optionSupported(
+                StatusBarBattery.Brand.SAMSUNG, 37,
+                StatusBarBattery.Option.NINGUNO
+            )
+        )
+        for (option in StatusBarBattery.Option.entries) {
             assertTrue(
                 StatusBarBattery.optionSupported(
                     StatusBarBattery.Brand.SAMSUNG, 35, option
@@ -93,16 +113,9 @@ class TutorialGate263Test {
             )
         }
         assertTrue(
-            StatusBarBattery.overlayNeeded(
-                StatusBarBattery.Brand.SAMSUNG, 37,
-                StatusBarBattery.Option.SOLO_ICONO
+            StatusBarBattery.QUICKSTAR_GUIDE.contains(
+                "Battery icon OFF"
             )
         )
-        val msg = StatusBarBattery.overlayPermissionMessage()
-        assertTrue(msg.contains("mostrar sobre otras apps"))
-        // Texto exacto: «Todavía no se aplicó nada ni se guardó
-        // tu elección» (la negación va con «ni»).
-        assertTrue(msg.contains("no se aplicó nada"))
-        assertTrue(msg.contains("ni se guardó tu elección"))
     }
 }

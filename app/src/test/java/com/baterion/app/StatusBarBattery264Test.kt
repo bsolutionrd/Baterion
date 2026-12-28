@@ -9,10 +9,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Tests JVM de «Batería en la barra» 2.6.4: Samsung moderno
- * (SDK >= 36) intenta las cuatro opciones — fondo de la píldora,
- * `icon_blacklist` e icono propio en «Solo icono» — sin tocar el
- * comportamiento de otras marcas ni de Samsung anterior.
+ * Tests JVM de «Batería en la barra» (2.6.4, actualizados en
+ * 2.6.5): Samsung moderno (SDK >= 36) solo cambia el fondo de la
+ * píldora; «Solo icono» no se puede y «Ninguno» va por QuickStar,
+ * sin escrituras. Otras marcas y Samsung anterior, sin cambio.
  */
 class StatusBarBattery264Test {
 
@@ -56,57 +56,61 @@ class StatusBarBattery264Test {
     }
 
     @Test
-    fun modernNingunoOcultaPildoraEnteraSinTocarFondo() {
-        val writes = StatusBarBattery.plan(
-            samsung, StatusBarBattery.Option.NINGUNO, "rotate", 36
-        )
-        assertEquals(1, writes.size)
-        assertEquals(SettingNamespace.SECURE, writes[0].namespace)
-        assertEquals("icon_blacklist", writes[0].key)
-        assertEquals("rotate,battery", writes[0].value)
-    }
-
-    @Test
-    fun modernSoloIconoOcultaPildoraYPideOverlay() {
-        val writes = StatusBarBattery.plan(
-            samsung, StatusBarBattery.Option.SOLO_ICONO, null, 37
-        )
-        assertEquals(1, writes.size)
-        assertEquals("icon_blacklist", writes[0].key)
-        assertEquals("battery", writes[0].value)
-        assertTrue(
-            StatusBarBattery.overlayNeeded(
-                samsung, 37, StatusBarBattery.Option.SOLO_ICONO
+    fun modernNingunoYSoloIconoSinEscrituras() {
+        // 2.6.5: no se fingen con la lista ni con nada montado
+        // encima; el plan moderno de ambas es vacío.
+        for (option in listOf(
+            StatusBarBattery.Option.NINGUNO,
+            StatusBarBattery.Option.SOLO_ICONO
+        )) {
+            assertTrue(
+                StatusBarBattery.plan(samsung, option, "rotate", 36)
+                    .isEmpty()
             )
-        )
-        // El overlay es solo de esa opción y solo en Samsung moderno.
-        for (option in StatusBarBattery.Option.entries) {
-            if (option == StatusBarBattery.Option.SOLO_ICONO) continue
+            assertTrue(
+                StatusBarBattery.plan(samsung, option, null, 37)
+                    .isEmpty()
+            )
             assertFalse(
-                StatusBarBattery.overlayNeeded(samsung, 37, option)
+                StatusBarBattery.optionSupported(samsung, 37, option)
             )
         }
-        assertFalse(
-            StatusBarBattery.overlayNeeded(
-                samsung, 35, StatusBarBattery.Option.SOLO_ICONO
-            )
-        )
-        assertFalse(
-            StatusBarBattery.overlayNeeded(
-                StatusBarBattery.Brand.PIXEL, 37,
-                StatusBarBattery.Option.SOLO_ICONO
-            )
-        )
     }
 
     @Test
-    fun modernTodasLasOpcionesIntentables() {
-        for (option in StatusBarBattery.Option.entries) {
+    fun modernSoloFondoSoportado() {
+        for (sdk in listOf(36, 37)) {
             assertTrue(
-                StatusBarBattery.optionSupported(samsung, 36, option)
+                StatusBarBattery.optionSupported(
+                    samsung, sdk,
+                    StatusBarBattery.Option.ICONO_Y_NUMERO
+                )
             )
             assertTrue(
-                StatusBarBattery.optionSupported(samsung, 37, option)
+                StatusBarBattery.optionSupported(
+                    samsung, sdk, StatusBarBattery.Option.SOLO_NUMERO
+                )
+            )
+            assertFalse(
+                StatusBarBattery.optionSupported(
+                    samsung, sdk, StatusBarBattery.Option.SOLO_ICONO
+                )
+            )
+            assertFalse(
+                StatusBarBattery.optionSupported(
+                    samsung, sdk, StatusBarBattery.Option.NINGUNO
+                )
+            )
+        }
+        // Samsung anterior y otras marcas: las cuatro, como siempre.
+        for (option in StatusBarBattery.Option.entries) {
+            assertTrue(
+                StatusBarBattery.optionSupported(samsung, 35, option)
+            )
+            assertTrue(
+                StatusBarBattery.optionSupported(
+                    StatusBarBattery.Brand.PIXEL, 37, option
+                )
             )
         }
         assertTrue(StatusBarBattery.samsungModern(samsung, 36))
@@ -123,7 +127,7 @@ class StatusBarBattery264Test {
         assertEquals("0", old["display_battery_percentage"])
         assertEquals("0", old["status_bar_show_battery_percent"])
         assertEquals("rotate", old["icon_blacklist"])
-        // Pixel SDK 37: plan de siempre, sin overlay.
+        // Pixel SDK 37: plan de siempre.
         val pixel = StatusBarBattery.plan(
             StatusBarBattery.Brand.PIXEL,
             StatusBarBattery.Option.SOLO_ICONO, "battery", 37
@@ -167,88 +171,58 @@ class StatusBarBattery264Test {
     }
 
     @Test
-    fun modernMensajesHonestosPorOpcion() {
+    fun modernMensajesCortosSinClavesTecnicas() {
         val both = StatusBarBattery.appliedMessage(
             samsung, StatusBarBattery.Option.ICONO_Y_NUMERO, 37
         )
-        assertTrue(both.contains("confirmado por lectura"))
-        assertTrue(both.contains("fondo encendido"))
-        // Incertidumbre documentada, no garantía.
-        assertTrue(both.contains("interpretamos como el fondo"))
-        assertTrue(both.contains("Mira tu barra"))
+        assertEquals("Listo. Píldora con fondo. Mira tu barra.", both)
 
         val number = StatusBarBattery.appliedMessage(
             samsung, StatusBarBattery.Option.SOLO_NUMERO, 37
         )
-        assertTrue(number.contains("sin fondo"))
-        assertTrue(number.contains("solo el número"))
-        assertTrue(number.contains("Mostrar fondo de batería"))
-
-        val none = StatusBarBattery.appliedMessage(
-            samsung, StatusBarBattery.Option.NINGUNO, 37
+        assertEquals(
+            "Listo. Solo el número, sin fondo. Mira tu barra.", number
         )
-        assertTrue(none.contains("confirmado por lectura"))
-        assertTrue(none.contains("icon_blacklist"))
-        assertTrue(none.contains("Mira tu barra"))
-        assertTrue(none.contains("QuickStar"))
-        assertTrue(none.contains("Visibility of Indicator Icons"))
-        assertTrue(none.contains("Battery Icon"))
 
-        val icon = StatusBarBattery.appliedMessage(
-            samsung, StatusBarBattery.Option.SOLO_ICONO, 37
-        )
-        assertTrue(icon.contains("icono que se ve"))
-        assertTrue(icon.contains("Baterion"))
-        assertTrue(icon.contains("sin número"))
-        assertTrue(icon.contains("no es el icono nativo"))
-        // Si la lista se ignora, duplicado dicho claro + QuickStar.
-        assertTrue(icon.contains("se ven los"))
-        assertTrue(icon.contains("QuickStar"))
-    }
-
-    @Test
-    fun mensajePermisoOverlayNoGuardaEleccion() {
-        val msg = StatusBarBattery.overlayPermissionMessage()
-        assertTrue(msg.contains("mostrar sobre otras apps"))
-        assertTrue(msg.contains("vuelve aquí"))
-        assertTrue(msg.contains("toca «Solo icono» otra vez"))
-        // Texto exacto del mensaje: «Todavía no se aplicó nada ni
-        // se guardó tu elección» (la negación va con «ni»).
-        assertTrue(msg.contains("no se aplicó nada"))
-        assertTrue(msg.contains("ni se guardó tu elección"))
-    }
-
-    @Test
-    fun guiaModernaSinShizukuNombraQuickStar() {
-        val msg = StatusBarBattery.modernGuideText(
+        val icon = StatusBarBattery.modernUnavailableMessage(
             StatusBarBattery.Option.SOLO_ICONO
         )
-        assertTrue(msg.contains("Sin Shizuku"))
-        assertTrue(msg.contains("no"))
-        assertTrue(msg.contains("QuickStar"))
-        assertTrue(msg.contains("Mostrar fondo de batería"))
+        assertTrue(icon.contains("no se puede"))
+        assertTrue(icon.contains("siempre se ve"))
+
+        val none = StatusBarBattery.modernUnavailableMessage(
+            StatusBarBattery.Option.NINGUNO
+        )
+        assertEquals(
+            "Para quitar la píldora: Good Lock → QuickStar → " +
+                "Visibility of Indicator Icons → Battery icon OFF.",
+            none
+        )
+
+        // Sin claves técnicas en los textos modernos.
+        for (msg in listOf(both, number, icon, none)) {
+            assertFalse(msg.contains("icon_blacklist"))
+            assertFalse(msg.contains("display_battery_percentage"))
+            assertTrue(msg.length < 130)
+        }
     }
 
     @Test
-    fun rellenoOverlayDesdeNivelReal() {
-        assertEquals(
-            0.5f, StatusBarBattery.overlayFillFraction(50, 100), 0f
+    fun guiaModernaSinShizukuCorta() {
+        val msg = StatusBarBattery.modernGuideText(
+            StatusBarBattery.Option.SOLO_NUMERO
         )
+        assertTrue(msg.contains("Shizuku"))
+        assertTrue(msg.contains("Mostrar fondo de batería"))
+        assertFalse(msg.contains("icon_blacklist"))
+        // Sin Shizuku, «Ninguno» sigue siendo la guía QuickStar.
         assertEquals(
-            1f, StatusBarBattery.overlayFillFraction(100, 100), 0f
-        )
-        assertEquals(
-            0f, StatusBarBattery.overlayFillFraction(0, 100), 0f
-        )
-        // Sin dato válido no se inventa nivel.
-        assertEquals(
-            0f, StatusBarBattery.overlayFillFraction(-1, -1), 0f
-        )
-        assertEquals(
-            0f, StatusBarBattery.overlayFillFraction(50, 0), 0f
-        )
-        assertEquals(
-            1f, StatusBarBattery.overlayFillFraction(120, 100), 0f
+            StatusBarBattery.modernUnavailableMessage(
+                StatusBarBattery.Option.NINGUNO
+            ),
+            StatusBarBattery.modernGuideText(
+                StatusBarBattery.Option.NINGUNO
+            )
         )
     }
 }

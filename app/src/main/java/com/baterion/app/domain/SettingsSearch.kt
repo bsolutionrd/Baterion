@@ -284,7 +284,7 @@ object SettingsSearch {
         mods(
             "bateria_barra", "Batería en la barra",
             "Icono, número, los dos o ninguno en la barra de estado",
-            "barra estado icono numero pildora porcentaje ocultar status bar quickstar"
+            "barra estado icono numero pildora fondo porcentaje ocultar status bar quickstar good lock"
         ),
         mods(
             "perfiles", "Perfiles Casa, Trabajo, Juego y Viaje",

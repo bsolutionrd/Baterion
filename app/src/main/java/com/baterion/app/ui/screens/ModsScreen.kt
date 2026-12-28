@@ -1000,18 +1000,12 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             }
         }
 
-        // ---------- Batería en la barra (2.6.1; Samsung moderno 2.6.4) ----------
+        // ---------- Batería en la barra (2.6.1; Samsung moderno 2.6.5) ----------
         ModsCard("Batería en la barra") {
             NoteText(
-                "Qué se ve de la batería en la barra de estado: icono, " +
-                    "número, los dos o ninguno. Se escribe vía Shizuku " +
-                    "con la vía de tu marca y se confirma leyendo las " +
-                    "claves del sistema; la confirmación visual es " +
-                    "tuya mirando la barra, porque la marca puede " +
-                    "ignorar la clave aunque quede guardada. En " +
-                    "Samsung moderno las cuatro opciones se intentan: " +
-                    "«Solo icono» oculta la píldora de Samsung y pone " +
-                    "un icono propio de Baterion, sin número."
+                "Elige qué se ve de la batería en la barra de " +
+                    "estado. Se aplica con Shizuku; mira tu barra " +
+                    "para ver el resultado."
             )
             val bar = state.modsStatusBarBattery
             if (bar == null) {
@@ -1022,18 +1016,9 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "${bar.manufacturer} ${bar.model}".trim()
                         .ifBlank { "Sin dato" }
                 )
-                InfoRow("Vía para tu marca", bar.brand.label)
                 if (bar.samsungNumberAlways) {
                     InfoRow(
-                        "Píldora de Samsung",
-                        if (bar.iconHidden) {
-                            "Oculta (icon_blacklist)"
-                        } else {
-                            "Visible, con número"
-                        }
-                    )
-                    InfoRow(
-                        "Fondo de la píldora (clave)",
+                        "Fondo de la píldora",
                         when (
                             bar.percentValues[
                                 StatusBarBattery.KEY_PERCENT_SAMSUNG
@@ -1045,24 +1030,8 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                             else -> "Otro valor"
                         }
                     )
-                    InfoRow(
-                        "Icono propio de Baterion",
-                        when {
-                            bar.overlayActive -> "Activo, sin número"
-                            bar.overlayWanted ->
-                                "Elegido, sin activar ahora"
-                            else -> "Apagado"
-                        }
-                    )
-                    InfoRow(
-                        "Permiso sobre otras apps",
-                        if (bar.overlayPermissionGranted) {
-                            "Concedido"
-                        } else {
-                            "Sin conceder (lo pide «Solo icono»)"
-                        }
-                    )
                 } else {
+                    InfoRow("Vía para tu marca", bar.brand.label)
                     InfoRow(
                         "Número ahora",
                         when {
@@ -1095,25 +1064,24 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     }
                 )
                 if (!bar.shizukuReady) {
-                    NoteText(StatusBarBattery.guideText(bar.brand))
+                    NoteText(
+                        if (bar.samsungNumberAlways) {
+                            StatusBarBattery.modernGuideText(
+                                StatusBarBattery.Option.ICONO_Y_NUMERO
+                            )
+                        } else {
+                            StatusBarBattery.guideText(bar.brand)
+                        }
+                    )
                     Spacer(Modifier.height(8.dp))
                     SecondaryButton("Autorizar en Shizuku") {
                         vm.requestShizukuAuthorization()
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                if (bar.samsungNumberAlways &&
-                    !bar.overlayPermissionGranted
-                ) {
-                    Spacer(Modifier.height(8.dp))
-                    SecondaryButton(
-                        "Permitir mostrar sobre otras apps"
-                    ) {
-                        vm.openStatusBarOverlayPermission()
-                    }
-                    Spacer(Modifier.height(4.dp))
+                if (!bar.samsungNumberAlways) {
+                    bar.brand.honestNote?.let { NoteText(it) }
                 }
-                bar.brand.honestNote?.let { NoteText(it) }
             }
             val selectedBar = StatusBarBattery.Option
                 .fromName(prefs.statusBarBatteryOption)
@@ -1124,25 +1092,29 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 )
             InfoRow(
                 "Tu elección",
-                selectedBar?.label ?: "Sin elegir (como está)"
+                if (selectedBar != null &&
+                    (bar == null || selectedSupported)
+                ) {
+                    selectedBar.label
+                } else {
+                    "Sin elegir (como está)"
+                }
             )
             if (bar?.samsungNumberAlways == true) {
                 NoteText(
-                    "En tu Samsung el número nativo siempre va " +
-                        "dentro de la píldora, pero las cuatro " +
-                        "opciones se intentan de verdad: " +
-                        "«Icono+número» deja la píldora con fondo, " +
-                        "«Solo número» la deja sin fondo, " +
-                        "«Ninguno» oculta la píldora entera con " +
-                        "icon_blacklist y «Solo icono» la oculta " +
-                        "y pone el icono de Baterion sin número " +
-                        "(no es el nativo de Samsung; necesita el " +
-                        "permiso de mostrar sobre otras apps). Si " +
-                        "Samsung ignora la lista y la píldora sigue " +
-                        "visible, la vía es Good Lock → QuickStar → " +
-                        "Visibility of Indicator Icons → Battery " +
-                        "Icon (apágalo)."
+                    "En tu Samsung el número siempre se ve. " +
+                        "«Icono+número» pone el fondo de la píldora " +
+                        "y «Solo número» lo quita. «Solo icono» no " +
+                        "se puede. Para quitar la píldora: " +
+                        StatusBarBattery.QUICKSTAR_GUIDE + "."
                 )
+                if (bar.quickStarAvailable) {
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Abrir QuickStar") {
+                        vm.openQuickStar()
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
             }
             val barOptions = StatusBarBattery.Option.entries
             ChipRow(
@@ -1162,11 +1134,8 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 )
             }
             NoteText(
-                "Al tocar una opción se guarda primero tu ajuste " +
-                    "original (solo la primera vez) y luego se " +
-                    "aplica. El resultado te sale aquí mismo. " +
-                    "«Restaurar original» también apaga el icono " +
-                    "propio si estaba activo."
+                "Al tocar una opción se guarda tu ajuste original " +
+                    "la primera vez. El resultado sale aquí mismo."
             )
             state.modsStatusBarMessage?.let { msg ->
                 Spacer(Modifier.height(8.dp))
