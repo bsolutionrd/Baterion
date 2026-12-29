@@ -875,6 +875,12 @@ class Repository(context: Context) {
             newAppAlerted = alerted.joinToString(",")
         }
 
+        // Vigilante de apps gastonas (2.7.5): revisión cada 30 min
+        // si el usuario lo activó; restringe con Shizuku o avisa.
+        runCatching {
+            alerts += AppWatcher.check(appContext, prefs, snap.pluggedIn, now)
+        }
+
 
         // ---- 2.4.0 ----
         // Historial de temperatura por día: "yyyy-MM-dd=maxTemp;..." (14 días).

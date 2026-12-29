@@ -1,10 +1,13 @@
 package com.baterion.app
 
+import com.baterion.app.domain.AppUsage
+import com.baterion.app.domain.AppWatcher275
 import com.baterion.app.domain.Calc
 import com.baterion.app.domain.Hz250
 import com.baterion.app.domain.Protection275
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 2.7.5: modo Hz que aplica de verdad y Básica respetada. */
@@ -247,6 +250,92 @@ class Fixes275Test {
                 false, true, 25.0, 15, 85, 100,
                 true, Calc.FullByState.PROTECT, 100
             )
+        )
+    }
+
+    // ---- Vigilante de apps gastonas ----
+
+    private fun app(
+        pkg: String, fg: Long, bg: Long,
+        system: Boolean = false, lastUsed: Long = 0L
+    ) = AppUsage(pkg, pkg, fg, bg, lastUsed, system, 0.0, 0)
+
+    @Test
+    fun watcherFindsBackgroundAndScreenHogs() {
+        val now = 1_000_000_000L
+        val candidates = AppWatcher275.candidates(
+            apps = listOf(
+                app("com.fondo.gaston", fg = 10, bg = 300),
+                app("com.pantalla.gastona", fg = 400, bg = 60),
+                app("com.normal", fg = 60, bg = 20)
+            ),
+            bgThresholdMinutes = 120,
+            screenThresholdMinutes = 240,
+            whitelist = emptySet(),
+            critical = AppWatcher275.KNOWN_CRITICAL,
+            foregroundPackage = null,
+            now = now
+        )
+        assertEquals(2, candidates.size)
+        assertEquals("com.fondo.gaston", candidates[0].packageName)
+        assertEquals(AppWatcher275.Reason.FONDO, candidates[0].reason)
+        assertEquals(AppWatcher275.Reason.PANTALLA, candidates[1].reason)
+        assertTrue(candidates[0].describe().contains("estimación"))
+    }
+
+    @Test
+    fun watcherNeverTouchesSystemCriticalWhitelistOrInUse() {
+        val now = 1_000_000_000L
+        val candidates = AppWatcher275.candidates(
+            apps = listOf(
+                app("com.sistema", fg = 0, bg = 600, system = true),
+                app("com.whatsapp", fg = 0, bg = 600),
+                app("com.blanca", fg = 0, bg = 600),
+                app("com.enuso", fg = 0, bg = 600),
+                app(
+                    "com.recien", fg = 0, bg = 600,
+                    lastUsed = now - 60_000L
+                )
+            ),
+            bgThresholdMinutes = 120,
+            screenThresholdMinutes = 240,
+            whitelist = setOf("com.blanca"),
+            critical = AppWatcher275.KNOWN_CRITICAL,
+            foregroundPackage = "com.enuso",
+            now = now
+        )
+        assertTrue(candidates.isEmpty())
+    }
+
+    @Test
+    fun watcherLogRoundTripAndCooldown() {
+        val entry = AppWatcher275.Entry(
+            packageName = "com.fondo.gaston",
+            label = "Gastona | prueba",
+            atMs = 123L,
+            reason = AppWatcher275.Reason.FONDO,
+            fgMinutes = 10, bgMinutes = 300,
+            bucketBefore = "active",
+            state = AppWatcher275.EntryState.RESTRINGIDA,
+            detail = "Verificado."
+        )
+        val decoded = AppWatcher275.decodeLog(
+            AppWatcher275.encodeLog(listOf(entry))
+        )
+        assertEquals(1, decoded.size)
+        assertEquals("com.fondo.gaston", decoded[0].packageName)
+        assertEquals("active", decoded[0].bucketBefore)
+        assertTrue(
+            AppWatcher275.recentlyHandled(decoded, "com.fondo.gaston", 200L)
+        )
+        assertTrue(
+            !AppWatcher275.recentlyHandled(
+                decoded, "com.fondo.gaston", 123L + 25L * 3600_000L
+            )
+        )
+        assertEquals(
+            setOf("a.b", "c.d"),
+            AppWatcher275.decodeWhitelist("a.b, c.d")
         )
     }
 

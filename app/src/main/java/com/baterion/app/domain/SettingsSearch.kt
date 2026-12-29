@@ -522,6 +522,14 @@ object SettingsSearch {
             "drenaje reposo pantalla apagada noche porcentaje hora standby"
         ),
         tab(
+            "vigilante_apps", "Vigilante de apps gastonas",
+            "Detecta apps con mucho fondo/pantalla y restringe su fondo",
+            Destination.DRENAJE,
+            "vigilante apps gastonas fondo segundo plano desactivar " +
+                "restringir suspension profunda consumo pantalla umbral " +
+                "lista blanca reactivar"
+        ),
+        tab(
             "guia_drenaje", "Guía para corregirlo",
             "Checklist Samsung que abre el ajuste exacto",
             Destination.DRENAJE,

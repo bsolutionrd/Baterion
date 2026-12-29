@@ -170,7 +170,8 @@ data class UiState(
     val icons266Message: String? = null,
     val wake266: Features266AData.WakeCheck? = null,
     val dayHistory266: List<Features266B.DayChargeHistory> = emptyList(),
-    val features266Message: String? = null
+    val features266Message: String? = null,
+    val appWatcherMessage: String? = null
 )
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -864,6 +865,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(modsMessage = result.message) }
         }
     }
+    // ---- 2.7.5 vigilante de apps gastonas ----
+    fun setAppWatcher(on: Boolean, bgMinutes: Int, screenMinutes: Int) =
+        editPrefs {
+            it.copy(
+                appWatcherOn = on,
+                appWatcherBgMinutes = bgMinutes.coerceIn(15, 1440),
+                appWatcherScreenMinutes = screenMinutes.coerceIn(30, 1440)
+            )
+        }
+
+    fun reactivateWatchedApp(packageName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                com.baterion.app.data.AppWatcher.reactivate(
+                    getApplication(), packageName
+                )
+            }.getOrElse { "No se pudo reactivar: ${it.message}" }
+            _state.update { it.copy(appWatcherMessage = msg) }
+        }
+    }
+
+    /** Lista blanca: esa app nunca se restringe sola. */
+    fun setWatchedAppWhitelisted(packageName: String, whitelisted: Boolean) {
+        editPrefs { prefs ->
+            val current = com.baterion.app.domain.AppWatcher275
+                .decodeWhitelist(prefs.appWatcherWhitelist)
+            val updated = if (whitelisted) {
+                current + packageName
+            } else {
+                current - packageName
+            }
+            prefs.copy(
+                appWatcherWhitelist = com.baterion.app.domain.AppWatcher275
+                    .encodeWhitelist(updated)
+            )
+        }
+    }
+
     fun setNotifFields(level: Boolean, limit: Boolean, hz: Boolean, temp: Boolean) =
         editPrefs {
             it.copy(notifShowLevel = level, notifShowLimit = limit,

@@ -52,6 +52,18 @@ y al terminar la pausa por calor o salir del perfil/ultra vuelve la
 protección que había, Básica incluida. Un límite de 100% ya no se
 escribe como «Máxima 100»: es cargar completo.
 
+**Vigilante de apps gastonas (también 2.7.5, en Drenaje):** si lo
+activas, Baterion revisa cada 30 min qué apps llevan mucho tiempo en
+segundo plano o en pantalla en 24 h (umbrales configurables;
+estimación por tiempo de uso, no mAh exactos) y te avisa. Con
+Shizuku restringe su fondo de verdad (reposo profundo de Android +
+fondo ignorado por appops) y lo verifica por lectura de vuelta; sin
+Shizuku solo avisa y te guía a los ajustes de Samsung. Nunca toca
+apps del sistema, mensajería/llamadas/alarma/teclado/inicio, tu
+lista blanca ni la app que estás usando, y enchufado solo avisa.
+Todo queda en un registro con botón para reactivar cada app y para
+permitirla siempre.
+
 ## Modo de paso manual y deslizar entre menús (2.7.4)
 
 El umbral del modo de paso es **manual**: Baterion no lo iguala al

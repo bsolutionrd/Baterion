@@ -228,7 +228,17 @@ data class Prefs(
     val drainBeforeMeasurement: String = "",
     val drainAfterMeasurement: String = "",
     val travel266State: String = "",
-    val travel266LimitPct: Int = 100
+    val travel266LimitPct: Int = 100,
+    // ---- 2.7.5 vigilante de apps gastonas (apagado por defecto) ----
+    /** Detecta apps con mucho fondo/pantalla y las restringe con
+     *  Shizuku (o avisa sin él). Estimación por tiempo de uso. */
+    val appWatcherOn: Boolean = false,
+    val appWatcherBgMinutes: Int = 120,
+    val appWatcherScreenMinutes: Int = 240,
+    /** Paquetes que nunca se tocan, separados por comas. */
+    val appWatcherWhitelist: String = "",
+    /** Registro codificado (AppWatcher275.encodeLog). */
+    val appWatcherLog: String = ""
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

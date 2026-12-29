@@ -549,6 +549,26 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                 )
             ),
             TutorialSection(
+                heading = "Vigilante de apps gastonas",
+                steps = listOf(
+                    "En Drenaje, activa «Desactivar apps gastonas " +
+                        "automáticamente» si quieres que Baterion vigile " +
+                        "por ti.",
+                    "Pon tus umbrales: tiempo en segundo plano y en " +
+                        "pantalla en 24 h (estimación por tiempo de uso, " +
+                        "no mAh exactos).",
+                    "Con Shizuku, la app que pase el umbral queda con el " +
+                        "fondo restringido y verificado; sin Shizuku solo " +
+                        "recibes el aviso y la guía.",
+                    "Nunca toca apps del sistema, mensajería, llamadas, " +
+                        "alarma, tu lista blanca ni la app que estás usando.",
+                    "En el registro puedes reactivar cada app o tocar " +
+                        "«Permitir siempre» para que no la toque más."
+                ),
+                note = "Restringir el fondo puede retrasar las " +
+                    "notificaciones de esa app hasta que la abras."
+            ),
+            TutorialSection(
                 heading = "Comparar con ayer y antes/después",
                 steps = listOf(
                     "Usa «Comparar con ayer» para ver si hoy drenaste más o " +

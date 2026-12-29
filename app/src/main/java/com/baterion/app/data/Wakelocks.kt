@@ -99,6 +99,14 @@ class WakelockUserService() : IWakelockService.Stub() {
             // 2.6.0 Ahorro por app: cubo de reposo exacto por paquete validado.
             Regex("^am set-standby-bucket [a-zA-Z0-9_.]+ (active|working_set|frequent|rare|restricted)$"),
             Regex("^am get-standby-bucket [a-zA-Z0-9_.]+$"),
+            // 2.7.5 vigilante de apps gastonas: fondo por appops.
+            Regex(
+                "^appops set [a-zA-Z][a-zA-Z0-9_.]* " +
+                    "RUN_IN_BACKGROUND (ignore|allow)$"
+            ),
+            Regex(
+                "^appops get [a-zA-Z][a-zA-Z0-9_.]* RUN_IN_BACKGROUND$"
+            ),
             // 2.6.1 Batería en la barra (StatusBarBattery.REQUIRED_SHELL_WHITELIST):
             // claves exactas de porcentaje e icon_blacklist acotada.
             Regex(

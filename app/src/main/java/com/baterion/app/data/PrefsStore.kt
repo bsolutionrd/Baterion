@@ -278,7 +278,13 @@ class PrefsStore(private val context: Context) {
             drainBeforeMeasurement = p[K_DRAIN_BEFORE_MEAS] ?: "",
             drainAfterMeasurement = p[K_DRAIN_AFTER_MEAS] ?: "",
             travel266State = p[K_TRAVEL266] ?: "",
-            travel266LimitPct = (p[K_TRAVEL266_LIMIT] ?: 100).coerceIn(40, 100)
+            travel266LimitPct = (p[K_TRAVEL266_LIMIT] ?: 100).coerceIn(40, 100),
+            appWatcherOn = p[K_APP_WATCHER_ON] ?: false,
+            appWatcherBgMinutes = (p[K_APP_WATCHER_BG] ?: 120).coerceIn(15, 1440),
+            appWatcherScreenMinutes = (p[K_APP_WATCHER_SCREEN] ?: 240)
+                .coerceIn(30, 1440),
+            appWatcherWhitelist = p[K_APP_WATCHER_WHITE] ?: "",
+            appWatcherLog = p[K_APP_WATCHER_LOG] ?: ""
         )
     }
 
@@ -454,6 +460,11 @@ class PrefsStore(private val context: Context) {
             p[K_DRAIN_AFTER_MEAS] = n.drainAfterMeasurement
             p[K_TRAVEL266] = n.travel266State
             p[K_TRAVEL266_LIMIT] = n.travel266LimitPct.coerceIn(40, 100)
+            p[K_APP_WATCHER_ON] = n.appWatcherOn
+            p[K_APP_WATCHER_BG] = n.appWatcherBgMinutes.coerceIn(15, 1440)
+            p[K_APP_WATCHER_SCREEN] = n.appWatcherScreenMinutes.coerceIn(30, 1440)
+            p[K_APP_WATCHER_WHITE] = n.appWatcherWhitelist
+            p[K_APP_WATCHER_LOG] = n.appWatcherLog
         }
     }
 
@@ -763,6 +774,11 @@ class PrefsStore(private val context: Context) {
         val K_DRAIN_AFTER_MEAS = stringPreferencesKey("drain_after_measurement266")
         val K_TRAVEL266 = stringPreferencesKey("travel266_state")
         val K_TRAVEL266_LIMIT = intPreferencesKey("travel266_limit_pct")
+        val K_APP_WATCHER_ON = booleanPreferencesKey("app_watcher_on")
+        val K_APP_WATCHER_BG = intPreferencesKey("app_watcher_bg_minutes")
+        val K_APP_WATCHER_SCREEN = intPreferencesKey("app_watcher_screen_minutes")
+        val K_APP_WATCHER_WHITE = stringPreferencesKey("app_watcher_whitelist")
+        val K_APP_WATCHER_LOG = stringPreferencesKey("app_watcher_log")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.domain.Calc
+import com.baterion.app.domain.AppWatcher275
 import com.baterion.app.domain.DrainVerdict
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
@@ -48,6 +49,7 @@ import com.baterion.app.ui.components.VerMasSection
 import com.baterion.app.ui.components.BigMetricCard
 import com.baterion.app.ui.components.ToggleRow
 import com.baterion.app.ui.components.SegmentBar
+import com.baterion.app.ui.components.SliderRow
 import com.baterion.app.ui.components.StatusPill
 import com.baterion.app.ui.components.MeaningText
 import com.baterion.app.ui.components.InnerTabs
@@ -281,6 +283,140 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                 InfoRow("Pantalla encendida", Calc.fmtDuration(session.screenOnMin))
                 InfoRow("Pantalla apagada", Calc.fmtDuration(session.screenOffMin))
                 InfoRow("Batería usada", "${session.usedPercent}%")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        // ===== Vigilante de apps gastonas (2.7.5) =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Text(
+                "Vigilante de apps gastonas",
+                color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            NoteText(
+                "Hay apps que gastan mucho en segundo plano sin que " +
+                    "te des cuenta. El vigilante revisa cada 30 min " +
+                    "el tiempo en fondo y en pantalla de 24 h " +
+                    "(estimación por tiempo de uso, no mAh exactos) " +
+                    "y, con Shizuku, restringe el fondo de las que " +
+                    "pasen tu umbral, verificándolo. Sin Shizuku " +
+                    "solo avisa y te guía. Nunca toca apps del " +
+                    "sistema, mensajería/llamadas/alarma, tu lista " +
+                    "blanca ni la app que estás usando."
+            )
+            ToggleRow(
+                title = "Desactivar apps gastonas automáticamente",
+                detail = "Restringe su segundo plano (reposo " +
+                    "profundo). Sus notificaciones pueden tardar " +
+                    "hasta que las abras.",
+                checked = prefs.appWatcherOn,
+                onChange = { on ->
+                    vm.setAppWatcher(
+                        on, prefs.appWatcherBgMinutes,
+                        prefs.appWatcherScreenMinutes
+                    )
+                }
+            )
+            SliderRow(
+                title = "Umbral en segundo plano",
+                detail = "Tiempo en fondo en 24 h para actuar.",
+                value = prefs.appWatcherBgMinutes.toFloat(),
+                range = 15f..480f,
+                valueLabel = Calc.fmtDuration(prefs.appWatcherBgMinutes.toLong()),
+                onChange = {
+                    vm.setAppWatcher(
+                        prefs.appWatcherOn, it.toInt(),
+                        prefs.appWatcherScreenMinutes
+                    )
+                }
+            )
+            SliderRow(
+                title = "Umbral en pantalla",
+                detail = "Tiempo en pantalla en 24 h (y algo en " +
+                    "fondo) para actuar.",
+                value = prefs.appWatcherScreenMinutes.toFloat(),
+                range = 30f..720f,
+                valueLabel = Calc.fmtDuration(
+                    prefs.appWatcherScreenMinutes.toLong()
+                ),
+                onChange = {
+                    vm.setAppWatcher(
+                        prefs.appWatcherOn, prefs.appWatcherBgMinutes,
+                        it.toInt()
+                    )
+                }
+            )
+            state.appWatcherMessage?.let {
+                Spacer(Modifier.height(8.dp)); NoteText(it)
+            }
+            val watcherLog = AppWatcher275.decodeLog(prefs.appWatcherLog)
+            val whitelist = AppWatcher275.decodeWhitelist(
+                prefs.appWatcherWhitelist
+            )
+            if (watcherLog.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    "Registro vacío: todavía no se ha restringido " +
+                        "ni avisado ninguna app."
+                )
+            } else {
+                DividerLine()
+                Text(
+                    "Registro del vigilante",
+                    color = p.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                watcherLog.take(10).forEach { entry ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        entry.label + " · " + when (entry.state) {
+                            AppWatcher275.EntryState.RESTRINGIDA ->
+                                "restringida"
+                            AppWatcher275.EntryState.AVISADA -> "avisada"
+                            AppWatcher275.EntryState.REACTIVADA ->
+                                "reactivada"
+                            AppWatcher275.EntryState.FALLO ->
+                                "sin restringir (falló)"
+                        },
+                        color = p.text, fontSize = 14.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    NoteText(
+                        "${Calc.fmtDuration(entry.bgMinutes)} en fondo · " +
+                            "${Calc.fmtDuration(entry.fgMinutes)} en " +
+                            "pantalla en 24 h (estimación). " +
+                            entry.detail
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (entry.state ==
+                            AppWatcher275.EntryState.RESTRINGIDA
+                        ) {
+                            SecondaryButton("Reactivar") {
+                                vm.reactivateWatchedApp(entry.packageName)
+                            }
+                        }
+                        SecondaryButton(
+                            if (entry.packageName in whitelist) {
+                                "Quitar de lista blanca"
+                            } else {
+                                "Permitir siempre"
+                            }
+                        ) {
+                            vm.setWatchedAppWhitelisted(
+                                entry.packageName,
+                                entry.packageName !in whitelist
+                            )
+                        }
+                    }
+                }
+            }
+            if (whitelist.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                NoteText(
+                    "Lista blanca (nunca se tocan): " +
+                        whitelist.joinToString(", ")
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
