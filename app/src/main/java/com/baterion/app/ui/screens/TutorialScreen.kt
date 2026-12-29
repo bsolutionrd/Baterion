@@ -549,7 +549,7 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                 )
             ),
             TutorialSection(
-                heading = "Vigilante de apps gastonas",
+                heading = "Apps gastonas en segundo plano",
                 steps = listOf(
                     "En Drenaje, activa «Desactivar apps gastonas " +
                         "automáticamente» si quieres que Baterion vigile " +

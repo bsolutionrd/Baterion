@@ -489,6 +489,27 @@ fun AjustesScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        // ---------- Apps gastonas (2.8.1: visible en Ajustes) ----------
+        BCard(sectionModifier("apps_gastonas")) {
+            SectionTitle("Apps gastonas en segundo plano")
+            InfoRow(
+                "Estado",
+                if (prefs.appWatcherOn) "Activado" else "Apagado"
+            )
+            NoteText(
+                "Si una app consume mucho en segundo plano, Baterion " +
+                    "la desactiva en segundo plano hasta que se calme " +
+                    "y la reactiva sola cuando ya no consume (o al " +
+                    "abrirla). La tarjeta completa, con umbrales, " +
+                    "registro y lista blanca, está en Drenaje → " +
+                    "Resumen, arriba del todo."
+            )
+            Spacer(Modifier.height(10.dp))
+            PrimaryButton("Abrir en Drenaje") { onOpenTab(2) }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         // ---------- Modo avanzado ----------
         BCard(sectionModifier("modo_avanzado")) {
             SectionTitle("Modo avanzado (opcional)")

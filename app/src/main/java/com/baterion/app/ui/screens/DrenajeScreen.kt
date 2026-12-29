@@ -19,6 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
@@ -83,6 +87,11 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
     val verdict = Calc.drainVerdict(drainOff)
     val prefs = state.prefs
     var drenTab271 by remember { mutableStateOf("Resumen") }
+    // Acceso directo al vigilante (2.8.1): tarjeta visible arriba y
+    // scroll a su tarjeta completa, sin buscarla entre el resto.
+    val drenScroll = rememberScrollState()
+    val drenScope = rememberCoroutineScope()
+    var watcherY by remember { mutableStateOf<Int?>(null) }
 
     val steps = listOf(
         ChecklistStep(
@@ -135,13 +144,50 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(drenScroll)
             .padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 104.dp)
     ) {
         QuestionHeader("Drenaje", "¿Qué bajó la batería?", "Sobre todo mientras no usabas el teléfono.")
         InnerTabs(listOf("Resumen", "Apps", "Sueño profundo"), drenTab271) { drenTab271 = it }
 
         if (drenTab271 == "Resumen") {
+        // ===== Apps gastonas: acceso directo visible (2.8.1) =====
+        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    "Apps gastonas en segundo plano",
+                    color = p.text, fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    if (prefs.appWatcherOn) "Activado" else "Apagado",
+                    if (prefs.appWatcherOn) true else null
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            NoteText(
+                "Si una app consume mucho en segundo plano, Baterion " +
+                    "la desactiva en segundo plano hasta que se calme " +
+                    "y la reactiva sola cuando ya no consume (o al " +
+                    "abrirla). Aquí abajo está su tarjeta completa " +
+                    "con umbrales, registro y lista blanca."
+            )
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Ver y ajustar") {
+                watcherY?.let { y ->
+                    drenScope.launch {
+                        drenScroll.animateScrollTo((y - 12).coerceAtLeast(0))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         // ===== Vista previa: héroe de la noche / reposo =====
         BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
             Row(
@@ -287,16 +333,34 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
-        // ===== Vigilante de apps gastonas (2.7.5) =====
-        BCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
-            Text(
-                "Vigilante de apps gastonas",
-                color = p.text, fontSize = 17.sp, fontWeight = FontWeight.Bold
-            )
+        // ===== Apps gastonas en segundo plano (2.7.5, nombre
+        // claro y acceso directo en 2.8.1) =====
+        BCard(
+            modifier = Modifier.onGloballyPositioned {
+                watcherY = it.positionInParent().y.toInt()
+            },
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    "Apps gastonas en segundo plano",
+                    color = p.text, fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                StatusPill(
+                    if (prefs.appWatcherOn) "Activado" else "Apagado",
+                    if (prefs.appWatcherOn) true else null
+                )
+            }
             Spacer(Modifier.height(6.dp))
             NoteText(
                 "Hay apps que gastan mucho en segundo plano sin que " +
-                    "te des cuenta. El vigilante revisa cada 30 min " +
+                    "te des cuenta. Esto revisa cada 30 min " +
                     "el tiempo en fondo y en pantalla de 24 h " +
                     "(estimación por tiempo de uso, no mAh exactos) " +
                     "y, con Shizuku, restringe el fondo de las que " +
@@ -381,7 +445,7 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             } else {
                 DividerLine()
                 Text(
-                    "Registro del vigilante",
+                    "Registro de apps gastonas",
                     color = p.text, fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )

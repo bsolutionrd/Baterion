@@ -27,6 +27,27 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Rangos Hz visibles y apps gastonas encontrables (2.8.1)
+
+Corregido lo de la captura en 2.8.0: tocabas «Ajustar rangos» y el
+botón pasaba a «Ocultar rangos» sin verse ningún rango, porque los
+rangos abrían en una tarjeta separada **después de todo el historial
+de Hz**, fuera de pantalla. Ahora el botón dice «Mostrar rangos» /
+«Ocultar rangos» y los rangos se despliegan **justo debajo del
+botón**, dentro de la misma tarjeta Hz.
+
+Y lo de desactivar apps que consumen mucho en segundo plano hasta
+que se calmen (y reactivarlas solas cuando ya no consumen o al
+abrirlas) ahora se encuentra fácil: se llama **«Apps gastonas en
+segundo plano»**, con tarjeta de acceso directo arriba en
+**Drenaje → Resumen** (estado Activado/Apagado y botón «Ver y
+ajustar» que baja a su tarjeta completa), tarjeta visible en
+**Ajustes** con acceso directo a Drenaje y ese mismo nombre en el
+buscador de Ajustes. El mecanismo no cambia: revisión cada 30 min,
+umbrales tuyos, restricción de fondo verificada con Shizuku (sin
+Shizuku solo avisa), lista blanca, registro y reactivación
+automática tras el tiempo de calma.
+
 ## Hz simple: un modo, un resumen, rangos aparte (2.8.0)
 
 La pantalla de Hz se simplificó tras el video en 2.7.9 (chips y

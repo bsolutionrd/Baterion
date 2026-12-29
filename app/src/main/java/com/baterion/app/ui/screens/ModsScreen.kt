@@ -521,8 +521,50 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             SecondaryButton(
-                if (hzRangesOpen) "Ocultar rangos" else "Ajustar rangos"
+                if (hzRangesOpen) "Ocultar rangos" else "Mostrar rangos"
             ) { hzRangesOpen = !hzRangesOpen }
+            // Rangos justo debajo del botón (2.8.1): antes abrían en
+            // una tarjeta separada tras todo el historial de Hz,
+            // fuera de pantalla; el botón decía «Ocultar rangos» sin
+            // verse ningún rango.
+            if (hzRangesOpen) {
+                Spacer(Modifier.height(10.dp))
+                DividerLine()
+                Text(
+                    "Rangos de Hz", color = p.text, fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            NoteText(
+                if (hzPhoto.controlOn) {
+                    "Un rango doble por contexto: el extremo " +
+                        "izquierdo es el mínimo y el derecho el " +
+                        "máximo. Se guarda al soltar."
+                } else {
+                    "«Control de Hz» está apagado: se muestra lo " +
+                        "del sistema y no se aplica nada. " +
+                        "Enciéndelo o toca un modo para ajustar."
+                }
+            )
+            val trackMax =
+                Hz250.rangeTrackMaxHz(hzMonitor?.panelMaxHz)
+            Hz250.HzContext.entries.forEach { hzContext ->
+                key("hz-rango-${hzContext.name}") {
+                    HzRangeSlider(
+                        context = hzContext,
+                        range = hzPhoto.ranges.forContext(hzContext),
+                        trackMaxHz = trackMax,
+                        enabled = hzPhoto.controlOn
+                    ) { minHz, maxHz ->
+                        vm.editHzRangePair(hzContext, minHz, maxHz)
+                    }
+                }
+            }
+            PctSlider(
+                "Umbral de batería baja",
+                "Desde este nivel manda el rango de batería baja",
+                prefs.hzLowBatteryPct, 5..50
+            ) { v -> vm.editMods { it.copy(hzLowBatteryPct = v) } }
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton("Aplicar Hz ahora", fillWidth = false) {
@@ -578,42 +620,6 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "Historial de Hz aún sin datos: actívalo y deja que " +
                         "el monitor muestree el panel."
                 )
-            }
-        }
-
-        // ---------- Rangos de Hz (tarjeta separada) ----------
-        if (hzRangesOpen) {
-            ModsCard("Rangos de Hz") {
-                NoteText(
-                    if (hzPhoto.controlOn) {
-                        "Un rango doble por contexto: el extremo " +
-                            "izquierdo es el mínimo y el derecho el " +
-                            "máximo. Se guarda al soltar."
-                    } else {
-                        "«Control de Hz» está apagado: se muestra lo " +
-                            "del sistema y no se aplica nada. " +
-                            "Enciéndelo o toca un modo para ajustar."
-                    }
-                )
-                val trackMax =
-                    Hz250.rangeTrackMaxHz(hzMonitor?.panelMaxHz)
-                Hz250.HzContext.entries.forEach { hzContext ->
-                    key("hz-rango-${hzContext.name}") {
-                        HzRangeSlider(
-                            context = hzContext,
-                            range = hzPhoto.ranges.forContext(hzContext),
-                            trackMaxHz = trackMax,
-                            enabled = hzPhoto.controlOn
-                        ) { minHz, maxHz ->
-                            vm.editHzRangePair(hzContext, minHz, maxHz)
-                        }
-                    }
-                }
-                PctSlider(
-                    "Umbral de batería baja",
-                    "Desde este nivel manda el rango de batería baja",
-                    prefs.hzLowBatteryPct, 5..50
-                ) { v -> vm.editMods { it.copy(hzLowBatteryPct = v) } }
             }
         }
 
