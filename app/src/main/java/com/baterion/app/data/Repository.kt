@@ -10,6 +10,7 @@ import com.baterion.app.db.UseSessionEnt
 import com.baterion.app.domain.BatterySnapshot
 import com.baterion.app.domain.Calc
 import com.baterion.app.domain.Mods250Logic
+import com.baterion.app.domain.Protection275
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -198,43 +199,73 @@ class Repository(context: Context) {
         if (session.heatPaused && prefs.heatPauseOn && snap.pluggedIn &&
             snap.tempC > prefs.heatPauseTempC - 3
         ) return limit
-        if (limit == null) {
-            // Sin límite vigente: si el que hay puesto lo puso un
-            // horario múltiple ya acabado, retirarlo (si no, quedaría
-            // para siempre con el manual apagado). El desactivado
-            // temporal ya lo retiró al desactivarse.
-            if (!Mods250.limitTempDisabled(appContext) &&
-                Mods250.scheduleLimitApplied(appContext) &&
-                ChargeLimit.read(appContext).protectBattery == 1
-            ) {
-                ChargeLimit.disable(appContext)
-                if (ChargeLimit.read(appContext).protectBattery != 1) {
-                    Mods250.setScheduleLimitApplied(appContext, false)
-                }
-            }
-            return limit
-        }
-        val fromSchedule =
-            decision.source == Mods250Logic.LimitSource.HORARIO_MULTIPLE
+        // 2.7.5: guardia antes de escribir. Básica de Samsung se
+        // respeta, con «Limitar carga» apagado el monitor no pone
+        // Máxima y un límite de 100 no se escribe como Máxima 100.
+        // Funciones explícitas activas (horario múltiple, Wi-Fi,
+        // cine, inalámbrico, carga completa a tu hora) sí pueden
+        // aplicar su límite, pero tampoco pisan Básica.
+        val explicitFeature = decision.source != Mods250Logic.LimitSource.BASE &&
+            decision.source != Mods250Logic.LimitSource.NINGUNO ||
+            prefs.fullByOn
         val recharge = decision.schedule?.rechargePct ?: prefs.rechargeLevelPct
         val sys = ChargeLimit.read(appContext)
-        if (!Calc.chargeLimitNeedsReapply(
-                true, sys.protectBattery, sys.threshold, sys.rechargeLevel,
-                limit, recharge,
-                prefs.rechargeApplyAfterMax
-            )
-        ) {
-            Mods250.setScheduleLimitApplied(appContext, fromSchedule)
-            return limit
-        }
-        if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) return limit
-        lastLimitReapplyAt = now
-        val applied = ChargeLimit.ensureApplied(
-            appContext, true, limit,
-            recharge, prefs.rechargeApplyAfterMax
+        val action = Protection275.guard(
+            chargeLimitOn = prefs.chargeLimitOn,
+            explicitFeatureActive = explicitFeature,
+            limitPct = limit,
+            sysProtect = sys.protectBattery,
+            sysThreshold = sys.threshold,
+            sysRecharge = sys.rechargeLevel,
+            rechargePct = recharge,
+            applyRecharge = prefs.rechargeApplyAfterMax,
+            appliedByBaterionThreshold =
+                ChargeLimit.appliedByBaterionThreshold(appContext),
+            scheduleFlag = Mods250.scheduleLimitApplied(appContext)
         )
-        if (applied) {
-            Mods250.setScheduleLimitApplied(appContext, fromSchedule)
+        val fromSchedule =
+            decision.source == Mods250Logic.LimitSource.HORARIO_MULTIPLE
+        when (action) {
+            Protection275.GuardAction.RESPETAR_BASICA -> {
+                // El usuario puso Básica en Samsung: limpiar marcas
+                // sin escribir nada, para no volver a pisarla.
+                Mods250.setScheduleLimitApplied(appContext, false)
+                ChargeLimit.markAppliedByBaterion(appContext, null)
+            }
+            Protection275.GuardAction.NO_TOCAR -> Unit
+            Protection275.GuardAction.LIMPIAR_MARCAS_SIN_TOCAR -> {
+                // Marca vieja de horario/propia sin Máxima propia
+                // confirmada: se limpia sin desactivar Básica ni
+                // tocar una Máxima puesta a mano en Samsung.
+                Mods250.setScheduleLimitApplied(appContext, false)
+                ChargeLimit.markAppliedByBaterion(appContext, null)
+            }
+            Protection275.GuardAction.RETIRAR_MAXIMA_PROPIA -> {
+                // Ya no toca límite y la Máxima puesta la puso
+                // Baterion: retirarla (disable respeta Básica).
+                if (!Mods250.limitTempDisabled(appContext)) {
+                    ChargeLimit.disable(appContext)
+                    if (ChargeLimit.read(appContext).protectBattery != 1) {
+                        Mods250.setScheduleLimitApplied(appContext, false)
+                    }
+                }
+            }
+            Protection275.GuardAction.YA_ESTA -> {
+                Mods250.setScheduleLimitApplied(appContext, fromSchedule)
+            }
+            Protection275.GuardAction.APLICAR_MAXIMA -> {
+                if (now - lastLimitReapplyAt < LIMIT_REAPPLY_RETRY_MS) {
+                    return limit
+                }
+                lastLimitReapplyAt = now
+                val applied = ChargeLimit.ensureApplied(
+                    appContext, true, limit!!,
+                    recharge, prefs.rechargeApplyAfterMax
+                )
+                if (applied) {
+                    Mods250.setScheduleLimitApplied(appContext, fromSchedule)
+                }
+            }
         }
         return limit
     }
@@ -619,8 +650,17 @@ class Repository(context: Context) {
             prefs.heatPauseTempC, heatPaused
         )) {
             Calc.HeatPauseAction.PAUSE -> {
-                val mode = ChargeLimit.pauseByHeat(appContext, snap.level)
-                if (mode != null) {
+                val pause = ChargeLimit.pauseByHeatCapturing(
+                    appContext, snap.level
+                )
+                val mode = pause?.mode
+                if (pause != null) {
+                    // Guardar lo que había (p. ej. Básica) para
+                    // restaurarlo tal cual al enfriar (2.7.5).
+                    Mods250.setHeatPausePrior(
+                        appContext, pause.priorProtect,
+                        pause.priorThreshold, pause.mode
+                    )
                     heatPaused = true
                     if (!heatPauseAlerted) {
                         alerts += AlertEvent(
@@ -639,6 +679,16 @@ class Repository(context: Context) {
             Calc.HeatPauseAction.RESUME -> {
                 heatPaused = false
                 heatPauseAlerted = false
+                // Restaurar la protección que había antes de la
+                // pausa (Básica incluida); si no hay registro de
+                // una versión anterior, ensureChargeLimit decide
+                // con la guardia y no pisa Básica.
+                Mods250.heatPausePrior(appContext)?.let { (protect, thr, mode) ->
+                    if (protect != null && mode == "limite") {
+                        ChargeLimit.restoreProtection(appContext, protect, thr)
+                    }
+                    Mods250.setHeatPausePrior(appContext, null, null)
+                }
             }
             Calc.HeatPauseAction.NONE -> {}
         }

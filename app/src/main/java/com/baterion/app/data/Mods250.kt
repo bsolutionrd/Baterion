@@ -93,6 +93,35 @@ object Mods250 {
         putB(context, "schedule_limit_applied", applied)
     }
 
+    /**
+     * Protección de Samsung que había antes de la pausa por calor
+     * (2.7.5), para restaurarla tal cual al enfriar: si había
+     * Básica, vuelve Básica. Triple (protect, umbral, modo de
+     * pausa); null si no hay pausa registrada. Solo se restaura
+     * si la pausa fue con límite: con modo de paso la protección
+     * no se tocó y no hay nada que deshacer.
+     */
+    fun heatPausePrior(context: Context): Triple<Int?, Int?, String?>? {
+        val raw = getS(context, "heat_pause_prior") ?: return null
+        val parts = raw.split("|")
+        if (parts.size !in 2..3) return null
+        return Triple(
+            parts[0].toIntOrNull(), parts[1].toIntOrNull(),
+            parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    fun setHeatPausePrior(
+        context: Context, protect: Int?, threshold: Int?,
+        mode: String? = null
+    ) {
+        putS(
+            context, "heat_pause_prior",
+            if (protect == null && threshold == null && mode == null) null
+            else "${protect ?: ""}|${threshold ?: ""}|${mode ?: ""}"
+        )
+    }
+
     fun hzHistory(context: Context): Profiles250.HzHistory =
         Profiles250.HzHistory.decode(getS(context, "hz_history"))
 
@@ -677,14 +706,27 @@ object Mods250 {
                         .coerceIn(40, 100)
                 )
             }
-            ChargeLimit.disable(context)
+            // 2.7.5: restaurar el modo exacto que había (Básica
+            // incluida), no apagar la protección con un 0.
+            if (protect != null) {
+                if (ChargeLimit.restoreProtection(context, protect, threshold)) {
+                    "Protección de Samsung restaurada a como estaba " +
+                        "antes del perfil."
+                } else {
+                    "No se pudo confirmar la restauración de la " +
+                        "protección de Samsung."
+                }
+            } else {
+                ChargeLimit.disable(context)
+            }
         }
         // Solo olvidar el original si el sistema quedó como estaba.
         val sys = ChargeLimit.read(context)
-        val restored = if (protect == 1 && threshold != null) {
-            sys.protectBattery == 1 && sys.threshold == threshold
-        } else {
-            sys.protectBattery != 1
+        val restored = when {
+            protect == 1 && threshold != null ->
+                sys.protectBattery == 1 && sys.threshold == threshold
+            protect != null -> sys.protectBattery == protect
+            else -> sys.protectBattery != 1
         }
         if (restored) putS(context, "limit_before", null)
         return msg
@@ -1039,8 +1081,13 @@ object Mods250 {
                 }
                 Profiles250.ProfileActionType.LIMITE_CARGA,
                 Profiles250.ProfileActionType.QUITAR_LIMITE_CARGA -> {
+                    // 2.7.5: si hay foto exacta previa (Básica
+                    // incluida) manda esa, no el 0 de la foto ultra.
+                    val restoredExact = restoreLimitFromMods(context)
                     val limit = snapshot.chargeLimitPct
-                    if (limit != null) {
+                    if (restoredExact != null) {
+                        messages += restoredExact
+                    } else if (limit != null) {
                         messages += applyLimitFromMods(
                             context, prefs, limit, snapshot.rechargePct
                         )

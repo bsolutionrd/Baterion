@@ -136,8 +136,11 @@ object Mods250Logic {
         multiSchedule: LimitSchedule?,
         baseLimitPct: Int?
     ): LimitDecision = when {
+        // 2.7.5: viaje = sin límite de Baterion (cargar completo),
+        // no «Máxima 100» escrita en Samsung. La fuente VIAJE
+        // suprime el resto de límites mientras dure el roaming.
         travelLimitPct != null ->
-            LimitDecision(travelLimitPct.coerceIn(40, 100), LimitSource.VIAJE)
+            LimitDecision(null, LimitSource.VIAJE)
         wifiLimitPct != null ->
             LimitDecision(wifiLimitPct.coerceIn(40, 100), LimitSource.WIFI)
         cinemaLimitPct != null ->

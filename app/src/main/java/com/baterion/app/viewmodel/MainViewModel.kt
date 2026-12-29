@@ -34,6 +34,7 @@ import com.baterion.app.domain.Mods250Logic
 import com.baterion.app.domain.Profiles250
 import com.baterion.app.domain.ResolutionPreset
 import com.baterion.app.domain.Features266B
+import com.baterion.app.domain.Hz250
 import com.baterion.app.domain.StatusBarIcons266
 import com.baterion.app.db.ChargeSessionEnt
 import com.baterion.app.db.FullReadingEnt
@@ -72,6 +73,7 @@ import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -978,13 +980,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val p = prefsCache
             val eff = _state.value.effectiveLimitPct
-            val msg = if (p.chargeLimitOn || eff != null) {
-                ChargeLimit.apply(
-                    ctx, eff ?: p.chargeLimitPct,
+            val wanted = eff ?: p.chargeLimitPct
+            val msg = when {
+                // 2.7.5: 100% es cargar completo, no «Máxima 100».
+                (p.chargeLimitOn || eff != null) && wanted >= 100 ->
+                    ChargeLimit.disable(ctx) +
+                        " Con 100% no se pone Máxima: carga completo."
+                p.chargeLimitOn || eff != null -> ChargeLimit.apply(
+                    ctx, wanted,
                     p.rechargeLevelPct, p.rechargeApplyAfterMax
                 )
-            } else {
-                ChargeLimit.disable(ctx)
+                else -> ChargeLimit.disable(ctx)
             }
             var passMsg = ""
             if (p.passThroughOn) {
@@ -1155,6 +1161,98 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(modsBusy = false, modsMessage = msg) }
             loadModsInfo()
         }
+    }
+
+    /**
+     * Tocar un modo Hz lo aplica de verdad (2.7.5): preset de
+     * Samsung (Estándar 60 fijo, Adaptable 60–120, Alto 120 fijo),
+     * sliders actualizados, «Control de Hz» activado para que el
+     * monitor no lo revierta, y confirmación por lectura. Si
+     * Samsung no lo confirma, se vuelve a la configuración
+     * anterior y no se marca el modo como aplicado.
+     */
+    fun applyHzMode(mode: Hz250.HzMode) {
+        if (_state.value.modsBusy) {
+            _state.update {
+                it.copy(modsMessage = "Espera un momento: se está " +
+                    "aplicando el cambio anterior.")
+            }
+            return
+        }
+        _state.update { it.copy(modsBusy = true, modsMessage = null) }
+        modsReconcileJob?.cancel()
+        viewModelScope.launch(Dispatchers.IO) {
+            val ctx = getApplication<Application>()
+            val previous = repo.prefsStore.prefs.first()
+            val supported = HzControl.monitor(ctx).supportedIntHz
+            val ranges = Hz250.presetRanges(mode, supported)
+            repo.prefsStore.update {
+                it.copy(
+                    hzControlOn = true,
+                    hzModeCode = mode.code,
+                    hzNormalMin = ranges.normal.minHz,
+                    hzNormalMax = ranges.normal.maxHz,
+                    hzSaverMin = ranges.ahorro.minHz,
+                    hzSaverMax = ranges.ahorro.maxHz,
+                    hzLowMin = ranges.bateriaBaja.minHz,
+                    hzLowMax = ranges.bateriaBaja.maxHz
+                )
+            }
+            val result = runCatching { HzControl.applyMode(ctx, mode) }
+                .getOrNull()
+            val msg = if (result?.applied == true) {
+                result.message + " «Control de Hz» quedó activado " +
+                    "para mantenerlo; los sliders ya muestran el " +
+                    "rango del modo. Un perfil, ultra ahorro, Hz por " +
+                    "app, AOD o la protección térmica activos pueden " +
+                    "mandar encima cuando les toque."
+            } else {
+                // No confirmado: volver a como estaba, sin marcar éxito.
+                repo.prefsStore.update {
+                    it.copy(
+                        hzControlOn = previous.hzControlOn,
+                        hzModeCode = previous.hzModeCode,
+                        hzNormalMin = previous.hzNormalMin,
+                        hzNormalMax = previous.hzNormalMax,
+                        hzSaverMin = previous.hzSaverMin,
+                        hzSaverMax = previous.hzSaverMax,
+                        hzLowMin = previous.hzLowMin,
+                        hzLowMax = previous.hzLowMax
+                    )
+                }
+                (result?.message
+                    ?: "No se pudo aplicar el modo ${mode.label}.") +
+                    " No se marcó como aplicado: quedó como estaba."
+            }
+            _state.update { it.copy(modsBusy = false, modsMessage = msg) }
+            loadModsInfo()
+        }
+    }
+
+    /**
+     * «Aplicar Hz ahora» con las preferencias frescas (antes leía
+     * una foto vieja de la pantalla) y activando «Control de Hz»
+     * para que el monitor no restaure los originales al instante.
+     */
+    fun applyHzNow() = modsAction { ctx ->
+        val fresh = repo.prefsStore.prefs.first()
+        repo.prefsStore.update { it.copy(hzControlOn = true) }
+        val target = Hz250.HzTarget(
+            Hz250.HzMode.fromCode(fresh.hzModeCode)
+                ?: Hz250.HzMode.ADAPTABLE,
+            Hz250.snapToSupported(
+                Hz250.HzRange(fresh.hzNormalMin, fresh.hzNormalMax),
+                HzControl.monitor(ctx).supportedIntHz
+            )
+        )
+        HzControl.applyTarget(ctx, target).message
+    }
+
+    /** Restaurar Hz originales apaga el control para que el
+     *  monitor no los vuelva a aplicar al instante. */
+    fun restoreHzOriginal() = modsAction { ctx ->
+        repo.prefsStore.update { it.copy(hzControlOn = false) }
+        HzControl.restoreOriginal(ctx).message
     }
 
     fun setModsMaster(on: Boolean) = modsAction { Mods250.setMaster(it, on) }

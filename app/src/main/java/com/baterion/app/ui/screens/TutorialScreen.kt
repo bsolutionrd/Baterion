@@ -378,7 +378,10 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Toca «Aplicar límite» y confirma que el estado diga que el " +
                         "límite quedó aplicado.",
                     "Si Samsung quita el límite, Baterion lo reaplica solo " +
-                        "cuando puede; si falta permiso, te avisa al llegar."
+                        "cuando puede; si falta permiso, te avisa al llegar.",
+                    "Si en Samsung pones la protección en Básica, Baterion " +
+                        "la respeta: no vuelve a poner Máxima solo. Solo " +
+                        "cambia si tocas «Aplicar límite» en Baterion."
                 ),
                 note = "El corte lo hace el limitador integrado de Samsung con " +
                     "tu porcentaje. Sin el permiso (vía Shizuku), Baterion solo " +
@@ -624,10 +627,14 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
             TutorialSection(
                 heading = "Hz de la pantalla",
                 steps = listOf(
-                    "Activa «Control de Hz» y elige el modo y los rangos normal, " +
-                        "ahorro y batería baja.",
-                    "Toca «Aplicar Hz ahora» y confirma los Hz reales que " +
-                        "reporta tu panel.",
+                    "Toca un modo y se aplica como en Samsung: Estándar " +
+                        "60 Hz fijo, Adaptable 60–120 Hz y Alto 120 Hz " +
+                        "fijo. Los sliders se actualizan solos.",
+                    "Si quieres, baja ahorro o batería baja con los " +
+                        "sliders y toca «Aplicar Hz ahora».",
+                    "Confirma los Hz reales que reporta tu panel; si " +
+                        "Samsung no acepta el cambio, la app lo dice y " +
+                        "no lo marca como aplicado.",
                     "Activa «Hz por app» si quieres un tope distinto por app, " +
                         "por ejemplo 60 Hz en lectura y 120 Hz en juegos.",
                     "Si no te gusta, toca «Restaurar Hz originales»."

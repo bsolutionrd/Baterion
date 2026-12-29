@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.sp
 import com.baterion.app.data.AppActions
 import com.baterion.app.data.DozeControl
 import com.baterion.app.data.Extras250
-import com.baterion.app.data.HzControl
 import com.baterion.app.data.Mods250
 import com.baterion.app.data.WakelockState
 import com.baterion.app.domain.Calc
@@ -325,9 +324,19 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 Hz250.HzMode.entries.map { it.label },
                 Hz250.HzMode.fromCode(prefs.hzModeCode)?.label ?: "Adaptable"
             ) { label ->
+                // 2.7.5: tocar el modo lo aplica de verdad (preset
+                // + sliders + lectura de vuelta), no solo lo guarda.
                 val mode = Hz250.HzMode.entries.first { it.label == label }
-                vm.editMods { it.copy(hzModeCode = mode.code) }
+                vm.applyHzMode(mode)
             }
+            NoteText(
+                "Al tocar un modo se aplica como en Samsung: " +
+                    "Estándar 60 Hz fijo, Adaptable 60–120 Hz y Alto " +
+                    "120 Hz fijo (ajustado a tu panel). Los sliders " +
+                    "se actualizan solos y «Control de Hz» se activa " +
+                    "para mantenerlo. Después puedes bajar ahorro o " +
+                    "batería baja con los sliders."
+            )
             PctSlider(
                 "Normal: mínimo", "Rango en uso normal",
                 prefs.hzNormalMin, 1..120, " Hz"
@@ -350,21 +359,10 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             ) { v -> vm.editMods { it.copy(hzLowBatteryPct = v) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton("Aplicar Hz ahora", fillWidth = false) {
-                    vm.modsAction { ctx ->
-                        val fresh = state.prefs
-                        val target = Hz250.HzTarget(
-                            Hz250.HzMode.fromCode(fresh.hzModeCode)
-                                ?: Hz250.HzMode.ADAPTABLE,
-                            Hz250.snapToSupported(
-                                Hz250.HzRange(fresh.hzNormalMin, fresh.hzNormalMax),
-                                HzControl.monitor(ctx).supportedIntHz
-                            )
-                        )
-                        HzControl.applyTarget(ctx, target).message
-                    }
+                    vm.applyHzNow()
                 }
                 SecondaryButton("Restaurar Hz originales") {
-                    vm.modsAction { HzControl.restoreOriginal(it).message }
+                    vm.restoreHzOriginal()
                 }
             }
             DividerLine()

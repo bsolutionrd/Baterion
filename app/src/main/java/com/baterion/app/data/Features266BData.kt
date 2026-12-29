@@ -441,8 +441,11 @@ object Features266BData {
             val sys = ChargeLimit.read(context)
             limitConfirmed = when {
                 Mods250.limitTempDisabled(context) -> false
-                decisionLimit == null -> true
+                decisionLimit == null || decisionLimit >= 100 -> true
                 sys.protectBattery == null -> null
+                // 2.7.5: Básica puesta en Samsung se respeta; no
+                // es un fallo ni hay que reintentar reaplicar.
+                sys.protectBattery != 0 && sys.protectBattery != 1 -> true
                 else -> sys.protectBattery == 1 &&
                     sys.threshold == decisionLimit
             }

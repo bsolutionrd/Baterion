@@ -1017,7 +1017,10 @@ object Calc {
         if (fullByOn && fullByState != null &&
             fullByState != FullByState.PROTECT
         ) return fullByTargetPct.coerceIn(40, 100)
-        if (!limitOn && !fullByOn) return null
+        // 2.7.5: «carga completa» sin estado calculado no inventa
+        // un límite con «Limitar carga» apagado (antes caía al
+        // límite manual guardado y el monitor ponía Máxima).
+        if (!limitOn && (!fullByOn || fullByState == null)) return null
         if (chargerLimitOn && pluggedIn) {
             chargerLimitPct(
                 maxWattsThisCharge, fastThresholdW, fastLimitPct, slowLimitPct

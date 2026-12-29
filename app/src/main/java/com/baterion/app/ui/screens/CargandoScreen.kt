@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.baterion.app.domain.Calc
 import com.baterion.app.domain.ChargerVerdict
+import com.baterion.app.domain.Protection275
 import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
@@ -385,14 +386,28 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
             Spacer(Modifier.height(8.dp))
             InfoRow(
                 "Protección de Samsung ahora",
-                when (sys.protectBattery) {
-                    null -> "No detectada en este teléfono"
-                    0 -> "Apagada"
-                    1 -> "Máxima" + (sys.threshold?.let { " · $it%" } ?: "")
-                    else -> "Modo ${sys.protectBattery}" +
-                        (sys.threshold?.let { " · $it%" } ?: "")
-                }
+                Protection275.label(sys.protectBattery, sys.threshold)
             )
+            if (Protection275.classify(sys.protectBattery) ==
+                Protection275.SamsungMode.BASICA_O_OTRO
+            ) {
+                NoteText(
+                    "Pusiste Básica en Samsung y Baterion la respeta: " +
+                        "el monitor no volverá a poner Máxima solo, " +
+                        "aunque quede alguna función con límite " +
+                        "activa. Solo cambia si tocas «Aplicar " +
+                        "límite» aquí."
+                )
+            } else if (!prefs.chargeLimitOn &&
+                sys.protectBattery == 1
+            ) {
+                NoteText(
+                    "«Limitar carga» está apagado y Samsung muestra " +
+                        "Máxima. Si la puso Baterion, se retira sola; " +
+                        "si la pusiste tú en Samsung, no se toca. " +
+                        "Con el botón de abajo la desactivas tú."
+                )
+            }
             InfoRow(
                 "Permiso para escribir el límite",
                 if (sys.hasPermission) "Concedido" else "Sin conceder (vía Shizuku)"
@@ -566,7 +581,10 @@ fun CargandoScreen(state: UiState, vm: MainViewModel) {
                             "cargador sea USB-PD PPS de 25 W o más."
                 }
             )
-            if (state.effectiveLimitPct != null && Calc.chargeLimitNeedsReapply(
+            if (state.effectiveLimitPct != null &&
+                Protection275.classify(sys.protectBattery) !=
+                Protection275.SamsungMode.BASICA_O_OTRO &&
+                Calc.chargeLimitNeedsReapply(
                     true, sys.protectBattery, sys.threshold,
                     sys.rechargeLevel, state.effectiveLimitPct ?: prefs.chargeLimitPct,
                     prefs.rechargeLevelPct, prefs.rechargeApplyAfterMax

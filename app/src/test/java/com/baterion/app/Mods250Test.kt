@@ -90,7 +90,8 @@ class Mods250Test {
             Mods250Logic.LimitSource.VIAJE,
             resolve(travel = 100, wifi = 85, cinema = 80, slow = 80).source
         )
-        assertEquals(100, resolve(travel = 100, wifi = 85).limitPct)
+        // 2.7.5: viaje = sin límite, no «Máxima 100».
+        assertNull(resolve(travel = 100, wifi = 85).limitPct)
         assertEquals(
             Mods250Logic.LimitSource.WIFI,
             resolve(wifi = 85, cinema = 80, slow = 80).source

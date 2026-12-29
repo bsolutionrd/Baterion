@@ -37,12 +37,9 @@ import com.baterion.app.domain.Hz250.HzWrite
  * con [restoreOriginal]. La lógica de qué escribir y en qué orden es
  * pura y vive en [Hz250]; aquí solo se toca Android.
  *
- * Integración pendiente fuera de este archivo (otro agente): la lista
- * blanca de `WakelockUserService.runWhitelisted` aún no permite los
- * comandos `settings put/get/delete` de estas claves, así que el
- * respaldo por shell de [writeOne] devolverá "no permitido" hasta
- * añadirlos (y subir la versión del UserService). La vía principal
- * (permiso concedido + escritura directa) no depende de eso.
+ * El respaldo por shell de [writeOne] usa la lista blanca de
+ * `WakelockUserService.runWhitelisted`, que ya permite los
+ * `settings put/get/delete` exactos de estas tres claves.
  */
 object HzControl {
 
@@ -269,20 +266,24 @@ object HzControl {
     }
 
     /**
-     * Cambia solo el modo: escribe únicamente `refresh_rate_mode` y
-     * no toca el rango (si las claves de rango no existen, no se
-     * inventan valores para ellas).
+     * Aplica un modo como en Samsung (2.7.5): modo + rango del
+     * preset ([Hz250.presetTarget]: Estándar 60 fijo, Adaptable
+     * 60–120, Alto 120 fijo, ajustado al panel real), con
+     * verificación por lectura de vuelta. Antes solo escribía
+     * `refresh_rate_mode` y dejaba el rango anterior, así que
+     * tocar Estándar/Alto no cambiaba la pantalla.
      */
     suspend fun applyMode(context: Context, mode: HzMode): HzApplyResult {
-        val now = readSnapshot(context)
-        val writes = if (now.modeCode == mode.code) emptyList() else listOf(
-            HzWrite(HzTable.SECURE, Hz250.KEY_MODE, mode.code.toString())
-        )
-        return applyPartial(
-            context, writes,
-            okMessage = "Modo ${mode.label} aplicado y confirmado por el sistema.",
-            sinCambiosMessage = "Ya estaba en modo ${mode.label}; no se tocó nada."
-        )
+        val target = Hz250.presetTarget(mode, monitor(context).supportedIntHz)
+        val result = applyTarget(context, target)
+        return if (result.applied) {
+            result.copy(
+                message = "Modo ${mode.label} aplicado y confirmado " +
+                    "por el sistema: ${target.range}."
+            )
+        } else {
+            result
+        }
     }
 
     /** Cambia solo el rango mín–máx: no toca el modo actual. */

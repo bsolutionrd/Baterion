@@ -27,6 +27,31 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Hz que sí cambian y Básica respetada (2.7.5)
+
+**Modos Hz:** tocar Estándar, Adaptable o Alto en Mods ahora lo aplica
+de verdad, como en Samsung: **Estándar 60 Hz fijo, Adaptable 60–120 Hz
+y Alto 120 Hz fijo** (ajustado a los Hz reales de tu panel). Los
+sliders se actualizan solos —en Estándar también ahorro y batería
+baja quedan en 60—, «Control de Hz» se activa para que el monitor no
+lo revierta al instante y el cambio solo se marca aplicado si el
+sistema lo confirma al leer de vuelta; si Samsung lo rechaza, la app
+lo dice y queda como estaba. Después puedes bajar ahorro o batería
+baja con los sliders. Un perfil, ultra ahorro, Hz por app, AOD o la
+protección térmica activos pueden mandar encima cuando les toque.
+
+**Protección de batería:** si en Samsung pones **Básica**, Baterion la
+respeta y no vuelve a poner **Máxima** solo. Con «Limitar carga»
+apagado el monitor no reaplica Máxima; las funciones que activaste
+explícitamente y siguen activas (horarios múltiples, límite por
+Wi-Fi, cine, inalámbrico, carga completa a tu hora, perfiles/ultra)
+pueden aplicar su límite mientras estén activas, pero tampoco pisan
+Básica. Solo un toque tuyo en Baterion («Aplicar límite», activar un
+perfil/ultra o la pausa por calor mientras dura) pone Máxima encima,
+y al terminar la pausa por calor o salir del perfil/ultra vuelve la
+protección que había, Básica incluida. Un límite de 100% ya no se
+escribe como «Máxima 100»: es cargar completo.
+
 ## Modo de paso manual y deslizar entre menús (2.7.4)
 
 El umbral del modo de paso es **manual**: Baterion no lo iguala al

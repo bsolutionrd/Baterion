@@ -310,7 +310,7 @@ object SettingsSearch {
         mods(
             "hz_pantalla", "Hz de la pantalla",
             "Modo y rangos de refresco normal, ahorro y batería baja",
-            "hz hercios refresco pantalla 60 90 120 fluidez tasa"
+            "hz hercios refresco pantalla 60 90 120 fluidez tasa estandar adaptable alto modo"
         ),
         mods(
             "hz_por_app", "Hz por app",
@@ -397,7 +397,7 @@ object SettingsSearch {
             "limitar_carga", "Limitar carga a tu gusto",
             "Tope de carga de 40 a 100% en la pestaña Cargando",
             Destination.CARGANDO,
-            "limite limitar tope carga maxima 80 85 proteger bateria samsung",
+            "limite limitar tope carga maxima basica 80 85 proteger proteccion bateria samsung",
             priority = 25
         ),
         tab(

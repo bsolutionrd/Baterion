@@ -111,6 +111,42 @@ object Hz250 {
         override fun toString(): String = "${mode.label} · ${range.sanitized()}"
     }
 
+    // ---- Preset al tocar un modo (2.7.5) ----
+
+    /**
+     * Rangos que pone cada modo al tocarlo, como en Samsung:
+     * Estándar = 60 Hz fijo, Adaptable = 60–120 Hz y Alto = 120 Hz
+     * fijo. Antes tocar el modo solo guardaba el código y dejaba el
+     * rango anterior (p. ej. Adaptable 60–120 seguía igual en
+     * Estándar y en Alto), así que la pantalla no cambiaba. El rango
+     * se ajusta a los Hz reales del panel ([supportedHz]): en un
+     * panel de 90 Hz, Alto es 90 fijo y Adaptable 60–90.
+     */
+    fun presetRange(mode: HzMode, supportedHz: List<Int> = emptyList()): HzRange {
+        val wanted = when (mode) {
+            HzMode.ESTANDAR -> HzRange(60, 60)
+            HzMode.ADAPTABLE -> HzRange(60, 120)
+            HzMode.ALTO -> HzRange(120, 120)
+        }
+        return snapToSupported(wanted, supportedHz)
+    }
+
+    /** Objetivo completo del preset de [mode]. */
+    fun presetTarget(mode: HzMode, supportedHz: List<Int> = emptyList()): HzTarget =
+        HzTarget(mode, presetRange(mode, supportedHz))
+
+    /**
+     * Rangos por contexto tras tocar un modo: normal, ahorro y
+     * batería baja quedan en el preset, para que el monitor no
+     * revierta el modo al instante por el contexto (ahorro/baja
+     * también 60 en Estándar). Después el usuario puede bajar
+     * ahorro/baja con los sliders si quiere.
+     */
+    fun presetRanges(mode: HzMode, supportedHz: List<Int> = emptyList()): HzRanges {
+        val r = presetRange(mode, supportedHz)
+        return HzRanges(normal = r, ahorro = r, bateriaBaja = r)
+    }
+
     // ---- Rangos por contexto: normal / ahorro / batería baja ----
 
     enum class HzContext { NORMAL, AHORRO, BATERIA_BAJA }
