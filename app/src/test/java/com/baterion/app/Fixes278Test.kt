@@ -36,7 +36,7 @@ class Fixes278Test {
     @Test fun optimisticAdaptableAndAlto() {
         val ad = Hz250.optimisticFor(
             Hz250.HzMode.ADAPTABLE,
-            Hz250.presetRanges(Hz250.HzMode.ADAPTABLE, emptyList(), 120)
+            Hz250.presetRanges(Hz250.HzMode.ADAPTABLE, listOf(10, 24, 30, 48, 60, 80, 120), 120)
         )
         val shownAd = Hz250.withOptimistic(alto, ad)
         assertEquals(60, shownAd.hzNormalMin)
@@ -56,7 +56,7 @@ class Fixes278Test {
             alto,
             Hz250.optimisticFor(
                 Hz250.HzMode.ESTANDAR,
-                Hz250.presetRanges(Hz250.HzMode.ESTANDAR, emptyList(), 120)
+                Hz250.presetRanges(Hz250.HzMode.ESTANDAR, listOf(10, 24, 30, 48, 60, 80, 120), 120)
             )
         )
         val restored = Hz250.withOptimistic(estandar, back)
@@ -71,7 +71,7 @@ class Fixes278Test {
             base,
             Hz250.optimisticFor(
                 Hz250.HzMode.ESTANDAR,
-                Hz250.presetRanges(Hz250.HzMode.ESTANDAR, emptyList(), 120)
+                Hz250.presetRanges(Hz250.HzMode.ESTANDAR, listOf(10, 24, 30, 48, 60, 80, 120), 120)
             )
         )
         assertEquals(4900, shown.capacityMah)
