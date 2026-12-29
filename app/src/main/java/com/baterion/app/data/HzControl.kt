@@ -20,6 +20,10 @@ import com.baterion.app.domain.Hz250.HzSnapshot
 import com.baterion.app.domain.Hz250.HzTable
 import com.baterion.app.domain.Hz250.HzTarget
 import com.baterion.app.domain.Hz250.HzWrite
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Control de Hz (2.5.0, bloque A): escribe las claves públicas de
@@ -37,15 +41,31 @@ import com.baterion.app.domain.Hz250.HzWrite
  * con [restoreOriginal]. La lógica de qué escribir y en qué orden es
  * pura y vive en [Hz250]; aquí solo se toca Android.
  *
- * El respaldo por shell de [writeOne] usa la lista blanca de
- * `WakelockUserService.runWhitelisted`, que ya permite los
- * `settings put/get/delete` exactos de estas tres claves.
+ * 2.7.6: en Estándar `supportedModes` viene recortado a 60 Hz, así
+ * que el máximo real del panel se recuerda para siempre (nunca
+ * baja) y los presets se ajustan a ese máximo, no a la lista
+ * recortada. Las escrituras son directas con el permiso concedido,
+ * sin cadena de respaldo por shell (cada shell tardaba hasta 15 s
+ * por escritura y la suma, con la vuelta atrás, dejaba la app
+ * colgada): como mucho un shell para conceder el permiso, tope
+ * total de [Hz250.APPLY_TIMEOUT_MS] por aplicación y ninguna
+ * excepción sale de aquí.
  */
 object HzControl {
 
     private const val PREFS = "baterion_hz250"
     private const val KEY_ORIGINAL = "original_snapshot"
     private const val KEY_LAST_APPLIED = "last_applied"
+    private const val KEY_PANEL_MAX = "panel_max_hz"
+    private const val KEY_MANUAL_UNTIL = "manual_cooldown_until_ms"
+    private const val KEY_REJECTED = "rejected_target"
+    private const val KEY_REJECTED_AT = "rejected_at_ms"
+
+    /** Serializa las aplicaciones de Hz: un toque nuevo espera a que
+     *  el anterior suelte (o se cancele) en vez de escribir a la vez. */
+    private val applyMutex = Mutex()
+
+    @Volatile private var manualCooldownUntilMs: Long = 0L
 
     // ---- Lectura del sistema ----
 
@@ -69,11 +89,22 @@ object HzControl {
         fun system(key: String): String? = try {
             Settings.System.getString(cr, key)
         } catch (e: Exception) { null }
-        return HzSnapshot(
+        val snapshot = HzSnapshot(
             modeCode = secure(Hz250.KEY_MODE)?.toIntOrNull(),
             peakHz = system(Hz250.KEY_PEAK)?.toFloatOrNull(),
             minHz = system(Hz250.KEY_MIN)?.toFloatOrNull()
         )
+        // Semilla del máximo del panel: un peak >60 confirmado por
+        // el sistema en Adaptable/Alto solo existe si el panel lo
+        // da (tope 120: un slider puesto a mano en 240 no inventa
+        // un panel de 240).
+        val peak = snapshot.peakHz?.let { kotlin.math.round(it).toInt() }
+        if (peak != null && peak in 61..120 &&
+            snapshot.mode != HzMode.ESTANDAR
+        ) {
+            rememberPanelHz(context, listOf(peak))
+        }
+        return snapshot
     }
 
     fun readState(context: Context): HzSystemState = HzSystemState(
@@ -96,11 +127,19 @@ object HzControl {
     data class HzMonitor(
         val currentHz: Float?,
         val supportedHz: List<Float>,
-        val displayState: Int?
+        val displayState: Int?,
+        /** Máximo real del panel recordado (nunca baja, 2.7.6). */
+        val panelMaxHz: Int? = null
     ) {
+        /** Lista tal como la declara el Display ahora (en Estándar
+         *  viene recortada a 60: es para mostrar, no para ajustar). */
         val supportedIntHz: List<Int>
             get() = supportedHz.map { kotlin.math.round(it).toInt() }
                 .distinct().sorted()
+        /** Lista para ajustar presets/rangos: la actual más el
+         *  máximo recordado del panel. */
+        val effectiveSupportedIntHz: List<Int>
+            get() = Hz250.effectiveSupportedHz(supportedIntHz, panelMaxHz)
         val isOn: Boolean get() = displayState == Display.STATE_ON
     }
 
@@ -109,18 +148,100 @@ object HzControl {
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
             dm.getDisplay(Display.DEFAULT_DISPLAY)
         } catch (e: Exception) { null }
-            ?: return HzMonitor(null, emptyList(), null)
+            ?: return HzMonitor(null, emptyList(), null, panelMaxHz(context))
         val modes = try {
             display.supportedModes?.map { it.refreshRate } ?: emptyList()
         } catch (e: Exception) { emptyList() }
         val current = try {
             display.mode?.refreshRate?.takeIf { it > 0f }
         } catch (e: Exception) { null }
+        val supported = modes.filter { it > 0f }.distinct().sorted()
+        // Todo Hz que el Display declara o muestra alimenta el
+        // máximo recordado; en Estándar la lista baja a 60 pero el
+        // recuerdo no baja con ella.
+        val observed = (supported + listOfNotNull(current))
+            .map { kotlin.math.round(it).toInt() }
         return HzMonitor(
             currentHz = current,
-            supportedHz = modes.filter { it > 0f }.distinct().sorted(),
-            displayState = try { display.state } catch (e: Exception) { null }
+            supportedHz = supported,
+            displayState = try { display.state } catch (e: Exception) { null },
+            panelMaxHz = rememberPanelHz(context, observed)
         )
+    }
+
+    /**
+     * Máximo Hz real del panel, recordado entre sesiones y modos:
+     * si alguna vez se vieron 120, sigue siendo 120 aunque en
+     * Estándar `supportedModes` tope en 60. Se siembra también de
+     * los originales guardados y del último objetivo confirmado
+     * (tope 120 en ambos) para quien actualiza ya en Estándar.
+     */
+    fun panelMaxHz(context: Context): Int? {
+        val stored = prefs(context).getInt(KEY_PANEL_MAX, 0)
+            .takeIf { it in Hz250.MIN_HZ..Hz250.MAX_HZ }
+        val seeds = listOfNotNull(
+            savedOriginal(context)?.peakHz
+                ?.let { kotlin.math.round(it).toInt() }
+                ?.takeIf { it in 61..120 },
+            lastApplied(context)?.range?.maxHz?.takeIf { it in 61..120 }
+        )
+        return Hz250.mergedPanelMaxHz(stored, seeds)
+    }
+
+    /** Anota Hz vistos del panel; el máximo guardado nunca baja. */
+    fun rememberPanelHz(context: Context, observedHz: Collection<Int>): Int? {
+        val merged = Hz250.mergedPanelMaxHz(panelMaxHz(context), observedHz)
+        if (merged != null &&
+            prefs(context).getInt(KEY_PANEL_MAX, 0) != merged
+        ) {
+            prefs(context).edit().putInt(KEY_PANEL_MAX, merged).apply()
+        }
+        return merged
+    }
+
+    // ---- Toque manual: el monitor no pelea (2.7.6) ----
+
+    /** Marca un toque manual de Hz: el monitor se aparta un rato. */
+    fun noteManualHzApply(context: Context, nowMs: Long = System.currentTimeMillis()) {
+        val until = nowMs + Hz250.MANUAL_COOLDOWN_MS
+        manualCooldownUntilMs = until
+        prefs(context).edit().putLong(KEY_MANUAL_UNTIL, until).apply()
+    }
+
+    fun manualCooldownUntil(context: Context): Long = maxOf(
+        manualCooldownUntilMs,
+        prefs(context).getLong(KEY_MANUAL_UNTIL, 0L)
+    )
+
+    fun isManualCooldown(
+        context: Context,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean = nowMs < manualCooldownUntil(context)
+
+    /** Objetivo que el sistema rechazó hace poco (freno del monitor). */
+    fun recentlyRejected(
+        context: Context,
+        target: HzTarget,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean = Hz250.monitorShouldSkipHz(
+        nowMs = nowMs,
+        manualCooldownUntilMs = 0L,
+        rejectedTargetKey = prefs(context).getString(KEY_REJECTED, null),
+        rejectedAtMs = prefs(context).getLong(KEY_REJECTED_AT, 0L),
+        targetKey = target.toString()
+    )
+
+    private fun noteRejected(context: Context, target: HzTarget?) {
+        if (target == null) return
+        prefs(context).edit()
+            .putString(KEY_REJECTED, target.toString())
+            .putLong(KEY_REJECTED_AT, System.currentTimeMillis())
+            .apply()
+    }
+
+    private fun clearRejected(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_REJECTED).remove(KEY_REJECTED_AT).apply()
     }
 
     /**
@@ -231,12 +352,66 @@ object HzControl {
     }
 
     /**
+     * Envoltorio de toda aplicación de Hz (2.7.6): serializada con
+     * [applyMutex], tope total [Hz250.APPLY_TIMEOUT_MS] y ninguna
+     * excepción sale (salvo cancelación, que es el toque nuevo
+     * reemplazando al anterior). Antes una cadena de shells de 15 s
+     * por escritura, con vuelta atrás, colgaba la app ~12 s o más.
+     */
+    private suspend fun guardedApply(
+        context: Context,
+        target: HzTarget?,
+        block: suspend () -> HzApplyResult
+    ): HzApplyResult {
+        val before = runCatching { readSnapshot(context) }
+            .getOrDefault(HzSnapshot())
+        return try {
+            val result = withTimeoutOrNull(Hz250.APPLY_TIMEOUT_MS) {
+                applyMutex.withLock { block() }
+            } ?: HzApplyResult(
+                HzApplyStatus.RECHAZADO,
+                "El cambio de Hz tardó demasiado y se detuvo para " +
+                    "no colgar la app. No se marcó como aplicado; " +
+                    "revisa el monitor de Hz para ver cómo quedó.",
+                before,
+                runCatching { readSnapshot(context) }.getOrDefault(before),
+                target
+            )
+            if (result.applied) clearRejected(context)
+            else if (result.status == HzApplyStatus.RECHAZADO ||
+                result.status == HzApplyStatus.PARCIAL
+            ) noteRejected(context, target ?: result.target)
+            result
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            noteRejected(context, target)
+            HzApplyResult(
+                HzApplyStatus.RECHAZADO,
+                "No se pudo aplicar el cambio de Hz (${e.message ?: "error"}). " +
+                    "No se marcó como aplicado.",
+                before,
+                runCatching { readSnapshot(context) }.getOrDefault(before),
+                target
+            )
+        }
+    }
+
+    /**
      * Aplica [target] (modo + rango): guarda originales si es la
      * primera vez, escribe en el orden seguro de [Hz250.planWrites] y
      * verifica leyendo de vuelta. Si algo no se confirma, intenta
      * volver a los valores de antes de esta llamada y lo cuenta.
      */
-    suspend fun applyTarget(context: Context, target: HzTarget): HzApplyResult {
+    suspend fun applyTarget(context: Context, target: HzTarget): HzApplyResult =
+        guardedApply(context, target.sanitized()) {
+            applyTargetLocked(context, target)
+        }
+
+    private suspend fun applyTargetLocked(
+        context: Context,
+        target: HzTarget
+    ): HzApplyResult {
         val clean = target.sanitized()
         val before = readSnapshot(context)
         val writes = Hz250.planWrites(before, clean)
@@ -274,7 +449,14 @@ object HzControl {
      * tocar Estándar/Alto no cambiaba la pantalla.
      */
     suspend fun applyMode(context: Context, mode: HzMode): HzApplyResult {
-        val target = Hz250.presetTarget(mode, monitor(context).supportedIntHz)
+        // Con el máximo recordado: en Estándar la lista viene
+        // recortada a 60 y Alto/Adaptable no deben caer a 60.
+        val mon = runCatching { monitor(context) }.getOrNull()
+        val target = Hz250.presetTarget(
+            mode,
+            mon?.supportedIntHz ?: emptyList(),
+            mon?.panelMaxHz ?: panelMaxHz(context)
+        )
         val result = applyTarget(context, target)
         return if (result.applied) {
             result.copy(
@@ -309,6 +491,15 @@ object HzControl {
         writes: List<HzWrite>,
         okMessage: String,
         sinCambiosMessage: String
+    ): HzApplyResult = guardedApply(context, null) {
+        applyPartialLocked(context, writes, okMessage, sinCambiosMessage)
+    }
+
+    private suspend fun applyPartialLocked(
+        context: Context,
+        writes: List<HzWrite>,
+        okMessage: String,
+        sinCambiosMessage: String
     ): HzApplyResult {
         val before = readSnapshot(context)
         if (writes.isEmpty()) {
@@ -337,7 +528,10 @@ object HzControl {
      * que no existían). Solo olvida la foto si la restauración quedó
      * confirmada por lectura; si no, la conserva para reintentar.
      */
-    suspend fun restoreOriginal(context: Context): HzApplyResult {
+    suspend fun restoreOriginal(context: Context): HzApplyResult =
+        guardedApply(context, null) { restoreOriginalLocked(context) }
+
+    private suspend fun restoreOriginalLocked(context: Context): HzApplyResult {
         val before = readSnapshot(context)
         val original = savedOriginal(context)
             ?: return HzApplyResult(
@@ -387,8 +581,16 @@ object HzControl {
         rollbackTo: HzSnapshot?
     ): HzApplyResult {
         for (write in writes) writeOne(context, write)
-        val after = readSnapshot(context)
-        val unverified = Hz250.unverifiedWrites(writes, after)
+        var after = readSnapshot(context)
+        var unverified = Hz250.unverifiedWrites(writes, after)
+        if (unverified.isNotEmpty()) {
+            // Samsung puede tardar un instante en reflejar el modo:
+            // una sola relectura breve antes de declarar rechazo
+            // (sin shells ni esperas largas).
+            kotlinx.coroutines.delay(350L)
+            after = readSnapshot(context)
+            unverified = Hz250.unverifiedWrites(writes, after)
+        }
         if (unverified.isEmpty()) {
             if (target != null) rememberApplied(context, target)
             return HzApplyResult(HzApplyStatus.OK, okMessage, before, after, target)
@@ -431,31 +633,29 @@ object HzControl {
         return HzApplyResult(status, message, before, final, target)
     }
 
+    /**
+     * Permiso directo o un solo shell para concederlo (tope 5 s).
+     * Con permiso directo no hay shell de respaldo: si Samsung
+     * rechaza el valor, el mismo `settings put` por shell da el
+     * mismo resultado y solo sumaba hasta 15 s por escritura.
+     */
     private suspend fun ensurePermission(context: Context): Boolean =
-        ChargeLimit.hasPermission(context) || ChargeLimit.grantViaShizuku(context)
+        ChargeLimit.hasPermission(context) ||
+            ChargeLimit.grantViaShizuku(context, timeoutMs = 5_000L)
 
     /**
-     * Una escritura: directa con el permiso concedido y, si la lectura
-     * no la confirma, respaldo por shell vía Shizuku (ver nota de
-     * integración en la cabecera: hoy la lista blanca lo rechaza).
-     * Borrar = putString null / `settings delete`.
+     * Una escritura directa con el permiso concedido. Borrar =
+     * putString null. La confirmación es la lectura de vuelta de
+     * [executeWrites]; aquí ninguna excepción sale.
      */
-    private suspend fun writeOne(context: Context, write: HzWrite) {
-        val cr = context.contentResolver
+    private fun writeOne(context: Context, write: HzWrite) {
         try {
+            val cr = context.contentResolver
             when (write.table) {
                 HzTable.SECURE -> Settings.Secure.putString(cr, write.key, write.value)
                 HzTable.SYSTEM -> Settings.System.putString(cr, write.key, write.value)
             }
-        } catch (e: Exception) { /* se intenta por shell abajo */ }
-        if (Hz250.unverifiedWrites(listOf(write), readSnapshot(context)).isEmpty()) return
-        val table = if (write.table == HzTable.SECURE) "secure" else "system"
-        val command = if (write.value == null) {
-            "settings delete $table ${write.key}"
-        } else {
-            "settings put $table ${write.key} ${write.value}"
-        }
-        WakelockReader.shell(context, command)
+        } catch (e: Exception) { /* la lectura de vuelta lo dirá */ }
     }
 
     // ---- Último objetivo aplicado (evitar reescribir en cada sondeo) ----

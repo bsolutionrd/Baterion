@@ -55,9 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import com.baterion.app.ui.theme.LocalPalette
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.max
 import kotlin.math.min
 
@@ -90,20 +87,13 @@ fun BCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = LocalPalette.current
-    val cardHaze = LocalCardHazeState.current
-    // En Liquid Glass la tarjeta es cristal con blur real (Haze) del fondo
-    // con resplandores que pasa por detrás, velo blanco translúcido y borde
-    // luminoso; en Android <12 Haze deja la translucidez sin desenfoque.
-    // En los demás temas, superficie sólida.
+    // Liquid Glass: velo translúcido sobre el resplandor del fondo.
+    // 2.7.6: sin blur Haze por tarjeta (eran decenas de efectos de
+    // desenfoque componiéndose al deslizar y la app se sentía
+    // lenta); el velo se ve igual sobre el resplandor y el menú
+    // inferior conserva su blur real. En los demás temas,
+    // superficie sólida.
     val bg = when {
-        p.glass && cardHaze != null -> Modifier.hazeEffect(
-            state = cardHaze,
-            style = HazeStyle(
-                backgroundColor = p.background,
-                tints = listOf(HazeTint(Color.White.copy(alpha = 0.08f))),
-                blurRadius = 18.dp
-            )
-        )
         p.glass -> Modifier.background(
             Brush.verticalGradient(
                 listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.05f))
@@ -379,7 +369,8 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, onChange: (Boole
 @Composable
 fun SliderRow(
     title: String, detail: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    valueLabel: String, onChange: (Float) -> Unit
+    valueLabel: String, onChange: (Float) -> Unit,
+    onChangeFinished: (() -> Unit)? = null
 ) {
     val p = LocalPalette.current
     // Al tocar/arrastrar el slider se bloquea el pager (2.7.4): el
@@ -399,6 +390,7 @@ fun SliderRow(
         Text(detail, color = p.textSecondary, fontSize = 13.sp)
         Slider(
             value = value, onValueChange = onChange, valueRange = range,
+            onValueChangeFinished = onChangeFinished,
             interactionSource = interactionSource,
             colors = SliderDefaults.colors(
                 thumbColor = p.primary, activeTrackColor = p.primary,

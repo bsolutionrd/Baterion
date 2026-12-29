@@ -194,11 +194,21 @@ private fun PctSlider(
     suffix: String = "%",
     onChange: (Int) -> Unit
 ) {
+    // Estado local mientras se arrastra y un solo guardado al
+    // soltar (2.7.6): antes cada evento del arrastre guardaba
+    // preferencias y reprogramaba el reconcile, y los sliders se
+    // sentían inconsistentes/lentos.
+    val shown = value.coerceIn(range.first, range.last)
+    var local by remember(shown) { mutableStateOf(shown.toFloat()) }
     SliderRow(
-        title, detail, value.toFloat(),
+        title, detail, local,
         range.first.toFloat()..range.last.toFloat(),
-        "$value$suffix"
-    ) { onChange(it.roundToInt().coerceIn(range.first, range.last)) }
+        "${local.roundToInt()}$suffix",
+        onChange = { local = it },
+        onChangeFinished = {
+            onChange(local.roundToInt().coerceIn(range.first, range.last))
+        }
+    )
 }
 
 @Composable
@@ -292,7 +302,11 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             )
             InfoRow(
                 "Hz que soporta tu panel",
-                monitor?.supportedIntHz?.joinToString(", ") { "$it" }
+                // Lista efectiva con el máximo recordado: en
+                // Estándar Android recorta la lista a 60 y eso no
+                // es el máximo del panel (2.7.6).
+                monitor?.effectiveSupportedIntHz
+                    ?.joinToString(", ") { "$it" }
                     ?.ifBlank { "Sin dato" } ?: "Sin dato"
             )
             InfoRow(
@@ -337,21 +351,24 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "para mantenerlo. Después puedes bajar ahorro o " +
                     "batería baja con los sliders."
             )
+            // Sliders coherentes con el panel (2.7.6): mismo tope
+            // real en todos, nunca 240 en uno y 120 en otro.
+            val sliderMax = Hz250.sliderMaxHz(monitor?.panelMaxHz)
             PctSlider(
                 "Normal: mínimo", "Rango en uso normal",
-                prefs.hzNormalMin, 1..120, " Hz"
+                prefs.hzNormalMin, 1..sliderMax, " Hz"
             ) { v -> vm.editMods { it.copy(hzNormalMin = v) } }
             PctSlider(
                 "Normal: máximo", "Tope en uso normal",
-                prefs.hzNormalMax, 10..240, " Hz"
+                prefs.hzNormalMax, 10..sliderMax, " Hz"
             ) { v -> vm.editMods { it.copy(hzNormalMax = v) } }
             PctSlider(
                 "Ahorro: máximo", "Tope con ahorro de energía del sistema",
-                prefs.hzSaverMax, 10..240, " Hz"
+                prefs.hzSaverMax, 10..sliderMax, " Hz"
             ) { v -> vm.editMods { it.copy(hzSaverMax = v) } }
             PctSlider(
                 "Batería baja: máximo", "Tope sin cargar bajo el umbral",
-                prefs.hzLowMax, 10..240, " Hz"
+                prefs.hzLowMax, 10..sliderMax, " Hz"
             ) { v -> vm.editMods { it.copy(hzLowMax = v) } }
             PctSlider(
                 "Umbral de batería baja", "Desde este nivel manda el rango bajo",

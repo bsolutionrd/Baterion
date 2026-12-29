@@ -205,10 +205,15 @@ object WakelockReader {
     }
 
     /** Ejecuta un comando de la lista blanca vía Shizuku (2.2.0). */
-    suspend fun shell(context: Context, command: String): String {
+    suspend fun shell(
+        context: Context,
+        command: String,
+        timeoutMs: Long = 15_000L
+    ): String {
         if (state(context) != WakelockState.LISTO) return "ERROR:sin shizuku"
-        return withTimeoutOrNull(15_000L) { bindAndRun(context, command) }
-            ?: "ERROR:tiempo agotado"
+        return withTimeoutOrNull(timeoutMs.coerceAtLeast(1_000L)) {
+            bindAndRun(context, command)
+        } ?: "ERROR:tiempo agotado"
     }
 
     private suspend fun bindAndRun(context: Context, command: String): String =

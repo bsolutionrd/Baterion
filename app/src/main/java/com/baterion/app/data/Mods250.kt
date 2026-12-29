@@ -46,7 +46,12 @@ object Mods250 {
     private val mutex = Mutex()
     private val netMeter = NetworkSpeedMeter()
 
-    enum class Trigger { APERTURA, MONITOR, ARRANQUE, MANUAL }
+    enum class Trigger {
+        APERTURA, MONITOR, ARRANQUE, MANUAL,
+        /** Pantalla/enchufe/desbloqueo: sin freno de 20 s, pero sí
+         *  respeta la pausa tras un toque manual de Hz (2.7.6). */
+        EVENTO
+    }
 
     // ---- Runtime (SharedPreferences propio) ----
 
@@ -286,7 +291,17 @@ object Mods250 {
         }
 
         // Hz efectivo: AOD > térmica > app > contexto/perfil/ultra.
-        applyEffectiveHzLocked(context, prefs, profile, snap.level, snap.pluggedIn, snap.tempC, screenOn, now)
+        // Ningún fallo de Hz tumba el reconcile ni la app (2.7.6).
+        try {
+            applyEffectiveHzLocked(
+                context, prefs, profile, snap.level, snap.pluggedIn,
+                snap.tempC, screenOn, now, trigger
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Se reintenta en el próximo reconcile, con freno.
+        }
 
         // Brillo por temperatura.
         applyBrightnessTempLocked(context, prefs, snap.tempC)
@@ -329,7 +344,7 @@ object Mods250 {
                 }
             }
         }
-        runCatching { reconcile(context, Trigger.MANUAL) }
+        runCatching { reconcile(context, Trigger.EVENTO) }
     }
 
     suspend fun onScreenOn(context: Context) {
@@ -357,7 +372,7 @@ object Mods250 {
                 putS(context, "radio_screenoff_prev", null)
             }
         }
-        runCatching { reconcile(context, Trigger.MANUAL) }
+        runCatching { reconcile(context, Trigger.EVENTO) }
     }
 
     suspend fun onPowerChanged(context: Context, pluggedIn: Boolean) {
@@ -374,7 +389,7 @@ object Mods250 {
             putB(context, "limit_temp_disabled", false)
             runCatching { Repository(context).ensureChargeLimit() }
         }
-        runCatching { reconcile(context, Trigger.MANUAL) }
+        runCatching { reconcile(context, Trigger.EVENTO) }
     }
 
     // ---- Hz efectivo ----
@@ -387,8 +402,15 @@ object Mods250 {
         pluggedIn: Boolean,
         tempC: Double,
         screenOn: Boolean,
-        now: Long
+        now: Long,
+        trigger: Trigger = Trigger.MONITOR
     ) {
+        // Tras tocar un modo a mano, el monitor se aparta un rato
+        // (2.7.6): ni reaplica ni restaura encima del toque. El
+        // reconcile MANUAL de editar sliders sí aplica al instante.
+        if (trigger != Trigger.MANUAL &&
+            HzControl.isManualCooldown(context, now)
+        ) return
         val ultraCfg = Profiles250.decodeUltraConfig(prefs.ultraConfig)
         val hzWanted = prefs.hzControlOn || profile != null || prefs.ultraOn
         if (!hzWanted) {
@@ -400,7 +422,9 @@ object Mods250 {
             return
         }
         val monitor = HzControl.monitor(context)
-        val supported = monitor.supportedIntHz
+        // Lista efectiva con el máximo recordado: en Estándar la
+        // lista viene recortada a 60 y no debe recortar el objetivo.
+        val supported = monitor.effectiveSupportedIntHz
         // Base: ultra > perfil > rangos por contexto.
         val baseMode: Hz250.HzMode
         val ranges: Hz250.HzRanges
@@ -467,8 +491,10 @@ object Mods250 {
             putB(context, "hz_thermal_limited", thermal.limited)
             return
         }
-        // Freno si el sistema lo rechazó hace poco con el mismo objetivo.
+        // Freno si el sistema lo rechazó hace poco con el mismo
+        // objetivo: no reaplicar en bucle lo rechazado (2.7.6).
         val failKey = target.toString()
+        if (HzControl.recentlyRejected(context, target, now)) return
         if (getS(context, "hz_fail_key") == failKey &&
             now - getL(context, "hz_fail_at") < 15 * 60_000L
         ) return
@@ -889,7 +915,7 @@ object Mods250 {
         prefs: Prefs,
         profile: Profiles250.FullProfile
     ): String {
-        val supported = HzControl.monitor(context).supportedIntHz
+        val supported = HzControl.monitor(context).effectiveSupportedIntHz
         val messages = mutableListOf<String>()
         for (action in Profiles250.planApply(profile, supported)) {
             when (action.type) {
@@ -978,7 +1004,7 @@ object Mods250 {
         PrefsStore(context).update { it.copy(ultraOn = true) }
         val cfg = Profiles250.decodeUltraConfig(prefs.ultraConfig)
         val plan = Profiles250.planUltra(
-            snapshot, cfg, HzControl.monitor(context).supportedIntHz
+            snapshot, cfg, HzControl.monitor(context).effectiveSupportedIntHz
         )
         val messages = mutableListOf<String>()
         for (action in plan.apply) {
@@ -1729,7 +1755,7 @@ object Mods250 {
         val health = Calc.median(dao.readingsOnce().take(7).map { it.mah })
             ?.let { Calc.healthPercent(it, prefs.capacityMah) }
         val maxHz = if (prefs.hzControlOn) prefs.hzNormalMax
-        else HzControl.monitor(context).supportedIntHz.maxOrNull()
+        else HzControl.monitor(context).panelMaxHz
         return Stats250.StatsPayload(
             model = Build.MODEL ?: "Android",
             nightDrainPerHour = night.perHour,

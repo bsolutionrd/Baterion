@@ -27,6 +27,22 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Hz sin quedarse pegados y deslizar más ligero (2.7.6)
+
+En **Estándar**, Android recorta la lista de Hz del panel a 60
+(10, 24, 30, 48, 60) aunque la pantalla sea de 120; Baterion
+ajustaba **Alto** y **Adaptable** a esa lista recortada y caían a
+60, con los sliders incoherentes y sin confirmación del sistema.
+Ahora recuerda el **máximo real del panel** (nunca baja): Alto es
+120 fijo y Adaptable 60–120, los sliders comparten el mismo tope
+real y se guardan una vez al soltar. Aplicar un modo es directo,
+sin cadena de shells de Shizuku de 15 s por escritura, con tope
+total de 8 s y lectura de vuelta honesta; tocar otro modo
+cancela/reemplaza el anterior, el monitor se aparta unos segundos
+tras el toque y no reintenta en bucle lo rechazado. Al deslizar
+entre menús ya no se precarga la pantalla vecina ni se desenfoca
+cada tarjeta; el menú inferior queda igual.
+
 ## Hz que sí cambian y Básica respetada (2.7.5)
 
 **Modos Hz:** tocar Estándar, Adaptable o Alto en Mods ahora lo aplica

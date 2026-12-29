@@ -74,11 +74,15 @@ object ChargeLimit {
             PackageManager.PERMISSION_GRANTED
 
     /** Concede el permiso vía Shizuku (una vez). Devuelve true si quedó. */
-    suspend fun grantViaShizuku(context: Context): Boolean {
+    suspend fun grantViaShizuku(
+        context: Context,
+        timeoutMs: Long = 15_000L
+    ): Boolean {
         if (hasPermission(context)) return true
         val out = WakelockReader.shell(
             context,
-            "pm grant com.baterion.app android.permission.WRITE_SECURE_SETTINGS"
+            "pm grant com.baterion.app android.permission.WRITE_SECURE_SETTINGS",
+            timeoutMs = timeoutMs
         )
         return !out.startsWith("ERROR") && hasPermission(context)
     }

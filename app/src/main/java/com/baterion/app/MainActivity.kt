@@ -64,7 +64,6 @@ import com.baterion.app.data.AlertNotifier
 import com.baterion.app.data.AppActions
 import com.baterion.app.service.MonitorService
 import com.baterion.app.work.UpdateWorker
-import com.baterion.app.ui.components.LocalCardHazeState
 import com.baterion.app.ui.components.LocalPagerScrollLock
 import com.baterion.app.ui.components.LogoMark
 import com.baterion.app.ui.components.ProgressBar
@@ -303,12 +302,11 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
             pagerScope.launch { pagerState.animateScrollToPage(index) }
         }
         val hazeState = remember { HazeState() }
-        val cardHazeState = remember { HazeState() }
         Box(Modifier.fillMaxSize().background(p.background)) {
             // Resplandor Liquid Glass: naranja profundo suave en las esquinas,
             // sobre base neutra casi negra. Sin morado y sin amarillo.
             if (p.glass) {
-              Box(Modifier.fillMaxSize().hazeSource(state = cardHazeState)) {
+              Box(Modifier.fillMaxSize()) {
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
@@ -401,7 +399,6 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                     }
                 ) {
                   androidx.compose.runtime.CompositionLocalProvider(
-                    LocalCardHazeState provides if (p.glass) cardHazeState else null,
                     LocalPagerScrollLock provides { locked: Boolean ->
                         pagerLockedBySlider = locked
                     }
@@ -411,9 +408,10 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                         modifier = Modifier.fillMaxSize(),
                         userScrollEnabled = !showMods && !showTutorial &&
                             !pagerLockedBySlider,
-                        // Solo la página visible y la vecina al
-                        // deslizar: no se componen las 5 a la vez.
-                        beyondViewportPageCount = 1
+                        // Solo la página visible (2.7.6): precargar
+                        // la vecina componía pantallas pesadas con
+                        // blur y el deslizar se sentía lento.
+                        beyondViewportPageCount = 0
                     ) { page ->
                         when (page) {
                             0 -> SaludScreen(
@@ -595,7 +593,7 @@ fun BaterionRoot(openUpdateSignal: Int = 0, vm: MainViewModel = viewModel()) {
                                     navTint.copy(alpha = 0.62f)
                                 )
                             ),
-                            blurRadius = 22.dp
+                            blurRadius = 16.dp
                         )
                     )
                     .border(1.dp, p.navBorder, RoundedCornerShape(26.dp))

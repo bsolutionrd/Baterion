@@ -39,6 +39,15 @@ object Hz250 {
     /** Nivel (%) desde el que se considera batería baja. */
     const val DEFAULT_LOW_BATTERY_PCT = 20
 
+    /** Tope total de una aplicación manual de Hz (2.7.6). */
+    const val APPLY_TIMEOUT_MS = 8_000L
+
+    /** Pausa del monitor tras tocar un modo a mano (2.7.6). */
+    const val MANUAL_COOLDOWN_MS = 20_000L
+
+    /** Freno antes de reintentar un objetivo rechazado (2.7.6). */
+    const val REJECTED_RETRY_MS = 15 * 60_000L
+
     // ---- Modo de refresco ----
 
     enum class HzMode(val code: Int, val label: String) {
@@ -111,6 +120,61 @@ object Hz250 {
         override fun toString(): String = "${mode.label} · ${range.sanitized()}"
     }
 
+    // ---- Máximo real del panel, recordado (2.7.6) ----
+
+    /**
+     * En Estándar, Samsung recorta `Display.supportedModes` a 60 Hz
+     * (p. ej. 10, 24, 30, 48, 60 en un panel de 120): esa lista es
+     * «lo que el modo actual permite», no lo que el panel puede.
+     * Ajustar Alto/Adaptable a esa lista los dejaba en 60 y la
+     * lectura de vuelta nunca confirmaba el modo pedido. Por eso el
+     * máximo visto alguna vez se guarda y nunca baja: si alguna vez
+     * se vieron 120 Hz, Alto es 120 y Adaptable 60–120 aunque la
+     * lista actual tope en 60.
+     */
+    fun mergedPanelMaxHz(cachedMaxHz: Int?, observedHz: Collection<Int>): Int? {
+        val valid = (listOfNotNull(cachedMaxHz) + observedHz)
+            .filter { it in MIN_HZ..MAX_HZ }
+        return valid.maxOrNull()
+    }
+
+    /**
+     * Lista soportada efectiva: la actual más el máximo recordado
+     * del panel, para que el ajuste a soportados no recorte un
+     * preset por el recorte temporal del modo Estándar.
+     */
+    fun effectiveSupportedHz(
+        supportedHz: List<Int>,
+        cachedMaxHz: Int? = null
+    ): List<Int> {
+        val base = supportedHz.filter { it in MIN_HZ..MAX_HZ }
+        val cached = cachedMaxHz?.takeIf { it in MIN_HZ..MAX_HZ }
+        return (base + listOfNotNull(cached)).distinct().sorted()
+    }
+
+    /** Tope de los sliders de Hz: el máximo del panel (120 si aún
+     *  no se conoce, que es el preset de Samsung), nunca 240. */
+    fun sliderMaxHz(panelMaxHz: Int?): Int =
+        (panelMaxHz ?: 120).coerceIn(60, MAX_HZ)
+
+    /**
+     * ¿Debe el monitor saltarse los Hz ahora? Tras un toque manual
+     * manda el toque durante [MANUAL_COOLDOWN_MS] (el monitor no
+     * pelea ni revierte), y un objetivo que el sistema ya rechazó
+     * no se reintenta en bucle hasta pasar [REJECTED_RETRY_MS].
+     */
+    fun monitorShouldSkipHz(
+        nowMs: Long,
+        manualCooldownUntilMs: Long,
+        rejectedTargetKey: String?,
+        rejectedAtMs: Long,
+        targetKey: String
+    ): Boolean {
+        if (nowMs < manualCooldownUntilMs) return true
+        return rejectedTargetKey == targetKey && rejectedAtMs > 0L &&
+            nowMs - rejectedAtMs < REJECTED_RETRY_MS
+    }
+
     // ---- Preset al tocar un modo (2.7.5) ----
 
     /**
@@ -119,21 +183,34 @@ object Hz250 {
      * fijo. Antes tocar el modo solo guardaba el código y dejaba el
      * rango anterior (p. ej. Adaptable 60–120 seguía igual en
      * Estándar y en Alto), así que la pantalla no cambiaba. El rango
-     * se ajusta a los Hz reales del panel ([supportedHz]): en un
-     * panel de 90 Hz, Alto es 90 fijo y Adaptable 60–90.
+     * se ajusta a los Hz reales del panel ([supportedHz] más el
+     * máximo recordado [cachedMaxHz], ver [effectiveSupportedHz]):
+     * en un panel de 90 Hz, Alto es 90 fijo y Adaptable 60–90; en
+     * uno de 120 estando en Estándar (lista recortada a 60), Alto
+     * sigue siendo 120 y Adaptable 60–120.
      */
-    fun presetRange(mode: HzMode, supportedHz: List<Int> = emptyList()): HzRange {
+    fun presetRange(
+        mode: HzMode,
+        supportedHz: List<Int> = emptyList(),
+        cachedMaxHz: Int? = null
+    ): HzRange {
         val wanted = when (mode) {
             HzMode.ESTANDAR -> HzRange(60, 60)
             HzMode.ADAPTABLE -> HzRange(60, 120)
             HzMode.ALTO -> HzRange(120, 120)
         }
-        return snapToSupported(wanted, supportedHz)
+        return snapToSupported(
+            wanted, effectiveSupportedHz(supportedHz, cachedMaxHz)
+        )
     }
 
     /** Objetivo completo del preset de [mode]. */
-    fun presetTarget(mode: HzMode, supportedHz: List<Int> = emptyList()): HzTarget =
-        HzTarget(mode, presetRange(mode, supportedHz))
+    fun presetTarget(
+        mode: HzMode,
+        supportedHz: List<Int> = emptyList(),
+        cachedMaxHz: Int? = null
+    ): HzTarget =
+        HzTarget(mode, presetRange(mode, supportedHz, cachedMaxHz))
 
     /**
      * Rangos por contexto tras tocar un modo: normal, ahorro y
@@ -142,8 +219,12 @@ object Hz250 {
      * también 60 en Estándar). Después el usuario puede bajar
      * ahorro/baja con los sliders si quiere.
      */
-    fun presetRanges(mode: HzMode, supportedHz: List<Int> = emptyList()): HzRanges {
-        val r = presetRange(mode, supportedHz)
+    fun presetRanges(
+        mode: HzMode,
+        supportedHz: List<Int> = emptyList(),
+        cachedMaxHz: Int? = null
+    ): HzRanges {
+        val r = presetRange(mode, supportedHz, cachedMaxHz)
         return HzRanges(normal = r, ahorro = r, bateriaBaja = r)
     }
 
