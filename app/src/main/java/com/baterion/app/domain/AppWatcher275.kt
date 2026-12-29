@@ -163,13 +163,64 @@ object AppWatcher275 {
     private fun clean(text: String): String =
         text.replace("|", " ").replace("\n", " ").trim()
 
-    /** ¿Ya se avisó/restringió esta app en las últimas 24 h? */
+    /**
+     * ¿Ya se trató esta app en las últimas 24 h? Incluye las
+     * reactivadas: tras reactivarla (a mano o sola) hay un día de
+     * gracia para no volver a restringirla al instante por el
+     * consumo viejo de la ventana de 24 h.
+     */
     fun recentlyHandled(entries: List<Entry>, packageName: String, now: Long): Boolean =
         entries.any {
             it.packageName == packageName &&
-                it.state != EntryState.REACTIVADA &&
                 now - it.atMs in 0 until 24L * 3600_000L
         }
+
+    enum class ReactivateDecision {
+        /** El usuario la abrió: reactivar ya. */
+        REACTIVAR_ABIERTA,
+
+        /** Pasó el tiempo de calma y ya no consume: reactivar. */
+        REACTIVAR_CALMA,
+
+        /** Sigue restringida por ahora. */
+        MANTENER
+    }
+
+    /**
+     * Cuándo despertar una app restringida (2.7.5): si el usuario
+     * la abre, se reactiva al momento; si pasa el tiempo de calma
+     * configurable y su consumo reciente ya bajó, también. Nunca
+     * queda dormida para siempre: cada revisión lo vuelve a mirar
+     * y en cuanto deje de consumir se reactiva sola.
+     * [recentBgMinutes]/[recentFgMinutes] son el uso desde que se
+     * restringió (estimación por tiempo de uso).
+     */
+    fun reactivateDecision(
+        entry: Entry,
+        now: Long,
+        calmHours: Int,
+        foregroundPackage: String?,
+        lastUsedMs: Long,
+        recentBgMinutes: Long,
+        recentFgMinutes: Long
+    ): ReactivateDecision {
+        if (entry.state != EntryState.RESTRINGIDA) {
+            return ReactivateDecision.MANTENER
+        }
+        if (foregroundPackage == entry.packageName ||
+            lastUsedMs > entry.atMs
+        ) {
+            return ReactivateDecision.REACTIVAR_ABIERTA
+        }
+        val calmMs = calmHours.coerceIn(1, 72) * 3600_000L
+        val calmElapsed = now - entry.atMs >= calmMs
+        val quiet = recentBgMinutes < 30L && recentFgMinutes < 30L
+        return if (calmElapsed && quiet) {
+            ReactivateDecision.REACTIVAR_CALMA
+        } else {
+            ReactivateDecision.MANTENER
+        }
+    }
 
     /** Lista blanca guardada como paquetes separados por comas. */
     fun decodeWhitelist(text: String?): Set<String> =

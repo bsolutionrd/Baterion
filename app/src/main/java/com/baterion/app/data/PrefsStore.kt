@@ -283,6 +283,7 @@ class PrefsStore(private val context: Context) {
             appWatcherBgMinutes = (p[K_APP_WATCHER_BG] ?: 120).coerceIn(15, 1440),
             appWatcherScreenMinutes = (p[K_APP_WATCHER_SCREEN] ?: 240)
                 .coerceIn(30, 1440),
+            appWatcherCalmHours = (p[K_APP_WATCHER_CALM] ?: 12).coerceIn(1, 72),
             appWatcherWhitelist = p[K_APP_WATCHER_WHITE] ?: "",
             appWatcherLog = p[K_APP_WATCHER_LOG] ?: ""
         )
@@ -463,6 +464,7 @@ class PrefsStore(private val context: Context) {
             p[K_APP_WATCHER_ON] = n.appWatcherOn
             p[K_APP_WATCHER_BG] = n.appWatcherBgMinutes.coerceIn(15, 1440)
             p[K_APP_WATCHER_SCREEN] = n.appWatcherScreenMinutes.coerceIn(30, 1440)
+            p[K_APP_WATCHER_CALM] = n.appWatcherCalmHours.coerceIn(1, 72)
             p[K_APP_WATCHER_WHITE] = n.appWatcherWhitelist
             p[K_APP_WATCHER_LOG] = n.appWatcherLog
         }
@@ -777,6 +779,7 @@ class PrefsStore(private val context: Context) {
         val K_APP_WATCHER_ON = booleanPreferencesKey("app_watcher_on")
         val K_APP_WATCHER_BG = intPreferencesKey("app_watcher_bg_minutes")
         val K_APP_WATCHER_SCREEN = intPreferencesKey("app_watcher_screen_minutes")
+        val K_APP_WATCHER_CALM = intPreferencesKey("app_watcher_calm_hours")
         val K_APP_WATCHER_WHITE = stringPreferencesKey("app_watcher_whitelist")
         val K_APP_WATCHER_LOG = stringPreferencesKey("app_watcher_log")
 

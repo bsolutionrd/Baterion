@@ -71,24 +71,28 @@ object AppWatcher {
         rp.edit().putLong(KEY_LAST_CHECK, now).commit()
         if (!UsageReader.hasAccess(context)) return emptyList()
 
-        val log = AppWatcher275.decodeLog(prefs.appWatcherLog)
+        // Primero despertar las que ya no consumen o que el
+        // usuario abrió: ninguna queda dormida para siempre.
+        val wakeAlerts = autoReactivate(context, prefs, now)
+        val freshPrefs = PrefsStore(context).prefs.first()
+        val log = AppWatcher275.decodeLog(freshPrefs.appWatcherLog)
         val apps = UsageReader.readApps(context, now - 24L * 3600_000L)
         val candidates = AppWatcher275.candidates(
             apps = apps,
             bgThresholdMinutes = prefs.appWatcherBgMinutes,
             screenThresholdMinutes = prefs.appWatcherScreenMinutes,
             whitelist = AppWatcher275.decodeWhitelist(
-                prefs.appWatcherWhitelist
+                freshPrefs.appWatcherWhitelist
             ),
             critical = criticalPackages(context),
             foregroundPackage = HzControl.foregroundPackage(context),
             now = now
         ).filter { !AppWatcher275.recentlyHandled(log, it.packageName, now) }
-        if (candidates.isEmpty()) return emptyList()
+        if (candidates.isEmpty()) return wakeAlerts
 
         val shizukuReady = WakelockReader.state(context) == WakelockState.LISTO
         val newEntries = mutableListOf<AppWatcher275.Entry>()
-        val alerts = mutableListOf<AlertEvent>()
+        val alerts = wakeAlerts.toMutableList()
         for (candidate in candidates) {
             val entry = if (shizukuReady && !pluggedIn) {
                 restrict(context, candidate, now)
@@ -151,6 +155,68 @@ object AppWatcher {
         return alerts
     }
 
+    /**
+     * Reactiva sola las apps restringidas que el usuario abrió o
+     * que, pasado el tiempo de calma configurable, ya no consumen
+     * (uso reciente desde la restricción). Restaura el estado
+     * anterior y lo deja en el registro con su aviso.
+     */
+    private suspend fun autoReactivate(
+        context: Context,
+        prefs: Prefs,
+        now: Long
+    ): List<AlertEvent> {
+        val log = AppWatcher275.decodeLog(prefs.appWatcherLog)
+        val restricted = log.filter {
+            it.state == AppWatcher275.EntryState.RESTRINGIDA
+        }
+        if (restricted.isEmpty()) return emptyList()
+        if (WakelockReader.state(context) != WakelockState.LISTO) {
+            return emptyList()
+        }
+        val foreground = HzControl.foregroundPackage(context)
+        val alerts = mutableListOf<AlertEvent>()
+        for (entry in restricted) {
+            // INTERVAL_BEST: cubos más finos que el diario, para
+            // que el consumo de antes de restringir no tape el
+            // de después al decidir si ya está en calma.
+            val recent = UsageReader.readApps(
+                context, maxOf(entry.atMs, now - 24L * 3600_000L),
+                android.app.usage.UsageStatsManager.INTERVAL_BEST
+            ).firstOrNull { it.packageName == entry.packageName }
+            val decision = AppWatcher275.reactivateDecision(
+                entry = entry,
+                now = now,
+                calmHours = prefs.appWatcherCalmHours,
+                foregroundPackage = foreground,
+                lastUsedMs = recent?.lastUsed ?: 0L,
+                recentBgMinutes = recent?.bgMinutes ?: 0L,
+                recentFgMinutes = recent?.fgMinutes ?: 0L
+            )
+            if (decision == AppWatcher275.ReactivateDecision.MANTENER) {
+                continue
+            }
+            val detail = when (decision) {
+                AppWatcher275.ReactivateDecision.REACTIVAR_ABIERTA ->
+                    "Reactivada sola: la abriste."
+                else ->
+                    "Reactivada sola: pasó el tiempo de calma " +
+                        "(${prefs.appWatcherCalmHours} h) y ya no " +
+                        "consume en fondo (estimación)."
+            }
+            val msg = reactivate(context, entry.packageName, detail, now)
+            if (msg.contains("reactivada:")) {
+                alerts += AlertEvent(
+                    ALERT_ID,
+                    "App reactivada: ${entry.label}",
+                    "$detail Quedó como estaba antes de restringirla.",
+                    urgent = false
+                )
+            }
+        }
+        return alerts
+    }
+
     /** Restringe el fondo y verifica por lectura de vuelta. */
     private suspend fun restrict(
         context: Context,
@@ -195,7 +261,12 @@ object AppWatcher {
      * appops allow, verificado. Marca el registro y devuelve el
      * texto honesto para la UI.
      */
-    suspend fun reactivate(context: Context, packageName: String): String {
+    suspend fun reactivate(
+        context: Context,
+        packageName: String,
+        detail: String = "Reactivada por ti.",
+        now: Long = System.currentTimeMillis()
+    ): String {
         val store = PrefsStore(context)
         val prefs = store.prefs.first()
         val log = AppWatcher275.decodeLog(prefs.appWatcherLog)
@@ -221,8 +292,9 @@ object AppWatcher {
             val updated = log.map {
                 if (it == entry) {
                     it.copy(
+                        atMs = now,
                         state = AppWatcher275.EntryState.REACTIVADA,
-                        detail = "Reactivada por ti."
+                        detail = detail
                     )
                 } else it
             }

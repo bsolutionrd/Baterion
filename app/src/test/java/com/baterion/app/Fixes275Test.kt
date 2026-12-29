@@ -86,8 +86,9 @@ class Fixes275Test {
         val toEstandar = Hz250.planWrites(
             adaptable, Hz250.presetTarget(Hz250.HzMode.ESTANDAR)
         )
+        // El mínimo ya era 60: solo cambian máximo y modo.
         assertEquals(
-            setOf("peak_refresh_rate", "min_refresh_rate", "refresh_rate_mode"),
+            setOf("peak_refresh_rate", "refresh_rate_mode"),
             toEstandar.map { it.key }.toSet()
         )
         val toAlto = Hz250.planWrites(
@@ -336,6 +337,53 @@ class Fixes275Test {
         assertEquals(
             setOf("a.b", "c.d"),
             AppWatcher275.decodeWhitelist("a.b, c.d")
+        )
+    }
+
+    @Test
+    fun watcherAutoReactivatesWhenOpenedOrCalm() {
+        val entry = AppWatcher275.Entry(
+            packageName = "com.fondo.gaston", label = "Gastona",
+            atMs = 1_000_000L, reason = AppWatcher275.Reason.FONDO,
+            fgMinutes = 10, bgMinutes = 300, bucketBefore = "active",
+            state = AppWatcher275.EntryState.RESTRINGIDA
+        )
+        // La abre: reactivar ya, sin esperar la calma.
+        assertEquals(
+            AppWatcher275.ReactivateDecision.REACTIVAR_ABIERTA,
+            AppWatcher275.reactivateDecision(
+                entry, entry.atMs + 60_000L, calmHours = 12,
+                foregroundPackage = "com.fondo.gaston",
+                lastUsedMs = entry.atMs + 60_000L,
+                recentBgMinutes = 0, recentFgMinutes = 1
+            )
+        )
+        // Calma cumplida y ya no consume: reactivar sola.
+        assertEquals(
+            AppWatcher275.ReactivateDecision.REACTIVAR_CALMA,
+            AppWatcher275.reactivateDecision(
+                entry, entry.atMs + 13L * 3600_000L, calmHours = 12,
+                foregroundPackage = null, lastUsedMs = 0L,
+                recentBgMinutes = 5, recentFgMinutes = 0
+            )
+        )
+        // Calma cumplida pero sigue consumiendo: mantener por ahora.
+        assertEquals(
+            AppWatcher275.ReactivateDecision.MANTENER,
+            AppWatcher275.reactivateDecision(
+                entry, entry.atMs + 13L * 3600_000L, calmHours = 12,
+                foregroundPackage = null, lastUsedMs = 0L,
+                recentBgMinutes = 180, recentFgMinutes = 0
+            )
+        )
+        // Sin calma todavía y sin abrirla: mantener.
+        assertEquals(
+            AppWatcher275.ReactivateDecision.MANTENER,
+            AppWatcher275.reactivateDecision(
+                entry, entry.atMs + 3600_000L, calmHours = 12,
+                foregroundPackage = null, lastUsedMs = 0L,
+                recentBgMinutes = 0, recentFgMinutes = 0
+            )
         )
     }
 

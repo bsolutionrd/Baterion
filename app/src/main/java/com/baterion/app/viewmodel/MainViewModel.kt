@@ -866,14 +866,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     // ---- 2.7.5 vigilante de apps gastonas ----
-    fun setAppWatcher(on: Boolean, bgMinutes: Int, screenMinutes: Int) =
-        editPrefs {
-            it.copy(
-                appWatcherOn = on,
-                appWatcherBgMinutes = bgMinutes.coerceIn(15, 1440),
-                appWatcherScreenMinutes = screenMinutes.coerceIn(30, 1440)
-            )
-        }
+    fun setAppWatcher(
+        on: Boolean, bgMinutes: Int, screenMinutes: Int, calmHours: Int
+    ) = editPrefs {
+        it.copy(
+            appWatcherOn = on,
+            appWatcherBgMinutes = bgMinutes.coerceIn(15, 1440),
+            appWatcherScreenMinutes = screenMinutes.coerceIn(30, 1440),
+            appWatcherCalmHours = calmHours.coerceIn(1, 72)
+        )
+    }
 
     fun reactivateWatchedApp(packageName: String) {
         viewModelScope.launch(Dispatchers.IO) {

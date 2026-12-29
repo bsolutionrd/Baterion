@@ -563,7 +563,11 @@ private val tutorialTopics: List<TutorialTopic> = listOf(
                     "Nunca toca apps del sistema, mensajería, llamadas, " +
                         "alarma, tu lista blanca ni la app que estás usando.",
                     "En el registro puedes reactivar cada app o tocar " +
-                        "«Permitir siempre» para que no la toque más."
+                        "«Permitir siempre» para que no la toque más.",
+                    "No queda dormida para siempre: si la abres se " +
+                        "reactiva al momento, y si pasa tu tiempo de " +
+                        "calma y ya no consume, se reactiva sola como " +
+                        "estaba antes."
                 ),
                 note = "Restringir el fondo puede retrasar las " +
                     "notificaciones de esa app hasta que la abras."

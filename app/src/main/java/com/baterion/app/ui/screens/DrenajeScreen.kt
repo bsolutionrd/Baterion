@@ -314,7 +314,8 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                 onChange = { on ->
                     vm.setAppWatcher(
                         on, prefs.appWatcherBgMinutes,
-                        prefs.appWatcherScreenMinutes
+                        prefs.appWatcherScreenMinutes,
+                        prefs.appWatcherCalmHours
                     )
                 }
             )
@@ -327,7 +328,8 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                 onChange = {
                     vm.setAppWatcher(
                         prefs.appWatcherOn, it.toInt(),
-                        prefs.appWatcherScreenMinutes
+                        prefs.appWatcherScreenMinutes,
+                        prefs.appWatcherCalmHours
                     )
                 }
             )
@@ -343,7 +345,23 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
                 onChange = {
                     vm.setAppWatcher(
                         prefs.appWatcherOn, prefs.appWatcherBgMinutes,
-                        it.toInt()
+                        it.toInt(), prefs.appWatcherCalmHours
+                    )
+                }
+            )
+            SliderRow(
+                title = "Tiempo de calma para reactivar",
+                detail = "Si la app restringida ya no consume, se " +
+                    "reactiva sola tras este tiempo. Si la abres, se " +
+                    "reactiva al momento. Nunca queda dormida para " +
+                    "siempre.",
+                value = prefs.appWatcherCalmHours.toFloat(),
+                range = 1f..72f,
+                valueLabel = "${prefs.appWatcherCalmHours} h",
+                onChange = {
+                    vm.setAppWatcher(
+                        prefs.appWatcherOn, prefs.appWatcherBgMinutes,
+                        prefs.appWatcherScreenMinutes, it.toInt()
                     )
                 }
             )

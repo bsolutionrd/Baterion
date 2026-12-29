@@ -235,6 +235,9 @@ data class Prefs(
     val appWatcherOn: Boolean = false,
     val appWatcherBgMinutes: Int = 120,
     val appWatcherScreenMinutes: Int = 240,
+    /** Horas de calma tras restringir antes de reactivar sola si
+     *  ya no consume (o antes si el usuario abre la app). */
+    val appWatcherCalmHours: Int = 12,
     /** Paquetes que nunca se tocan, separados por comas. */
     val appWatcherWhitelist: String = "",
     /** Registro codificado (AppWatcher275.encodeLog). */

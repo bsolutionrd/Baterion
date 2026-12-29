@@ -62,7 +62,10 @@ Shizuku solo avisa y te guía a los ajustes de Samsung. Nunca toca
 apps del sistema, mensajería/llamadas/alarma/teclado/inicio, tu
 lista blanca ni la app que estás usando, y enchufado solo avisa.
 Todo queda en un registro con botón para reactivar cada app y para
-permitirla siempre.
+permitirla siempre. Y no queda dormida para siempre: si la abres se
+reactiva al momento, y si pasa tu tiempo de calma configurable
+(12 h por defecto) y ya no consume, se reactiva sola restaurando
+su estado anterior, con aviso y registro.
 
 ## Modo de paso manual y deslizar entre menús (2.7.4)
 

@@ -257,12 +257,15 @@ object UsageReader {
     }
 
     /** Tiempos por app desde [since]. El consumo se estima después (Calc.estimateApps). */
-    fun readApps(context: Context, since: Long): List<AppUsage> {
+    fun readApps(
+        context: Context, since: Long,
+        interval: Int = UsageStatsManager.INTERVAL_DAILY
+    ): List<AppUsage> {
         if (!hasAccess(context)) return emptyList()
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
         val stats = try {
-            usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, since, now)
+            usm.queryUsageStats(interval, since, now)
         } catch (e: Exception) {
             emptyList()
         } ?: emptyList()
