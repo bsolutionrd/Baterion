@@ -27,6 +27,29 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Hz simple: un modo, un resumen, rangos aparte (2.8.0)
+
+La pantalla de Hz se simplificó tras el video en 2.7.9 (chips y
+sliders mezclados, parpadeo y etiquetas duplicadas): la causa de
+fondo era la presentación, no solo el estado — 6 sliders sueltos
+(mínimo y máximo de cada contexto) cuya pista se encogía a 60 Hz
+en Estándar y volvía a 120 en Adaptable/Alto, reescalándose todos
+de golpe en cada toque, con etiquetas repetidas. Ahora hay un
+**segmented Estándar/Adaptable/Alto con un solo activo siempre**,
+un **resumen de 3 líneas** (Normal, Ahorro y Batería baja, p. ej.
+60–120 Hz) y los rangos en una **tarjeta separada con un
+RangeSlider doble por contexto**, de pista fija al máximo del
+panel. Presets: Estándar 60 fijo, Adaptable 60–panel y Alto panel
+fijo. Tocar el modo ya activo no reescribe nada; manda el último
+toque, el monitor no pelea y con «Control de Hz» apagado la
+pantalla refleja el sistema sin aplicar nada (los rangos guardados
+no se borran). El mecanismo sigue siendo el Samsung documentado
+por la comunidad (`secure refresh_rate_mode` 0/1/2 y `system
+peak_refresh_rate`/`min_refresh_rate` vía Shizuku, modo primero,
+pausa y rango después, con lectura de vuelta honesta),
+implementación propia sin código, diseño ni textos de terceros.
+El menú de abajo y todas las funciones quedan igual.
+
 ## Hz coherentes al abrir Mods (2.7.9)
 
 Corregido lo del video en 2.7.8: al abrir Mods se veía el chip

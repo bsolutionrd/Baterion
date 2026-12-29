@@ -22,8 +22,8 @@ android {
         applicationId = "com.baterion.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 909
-        versionName = "2.7.9"
+        versionCode = 910
+        versionName = "2.8.0"
     }
 
     signingConfigs {

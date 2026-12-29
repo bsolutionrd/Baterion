@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,11 +24,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +58,7 @@ import com.baterion.app.ui.components.BCard
 import com.baterion.app.ui.components.CardShape
 import com.baterion.app.ui.components.DividerLine
 import com.baterion.app.ui.components.InfoRow
+import com.baterion.app.ui.components.LocalPagerScrollLock
 import com.baterion.app.ui.components.NoteText
 import com.baterion.app.ui.components.PrimaryButton
 import com.baterion.app.ui.components.ProgressBar
@@ -240,12 +245,142 @@ private fun PctSlider(
     )
 }
 
+/**
+ * Segmented de modo Hz (2.8.0): un solo contenedor, tres
+ * segmentos y UN solo activo naranja siempre. Sin ripple: el
+ * segmento tocado no se tiñe junto al activo. Tocar el activo
+ * no hace nada (lo decide el ViewModel).
+ */
+@Composable
+private fun HzModeSegmented(
+    selected: Hz250.HzMode,
+    onSelect: (Hz250.HzMode) -> Unit
+) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .clip(CardShape)
+            .background(p.surfaceAlt)
+            .border(1.dp, p.border, CardShape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Hz250.HzMode.entries.forEach { mode ->
+            val active = mode == selected
+            Box(
+                Modifier.weight(1f).clip(CardShape)
+                    .background(if (active) p.primary else p.surfaceAlt)
+                    .clickable(
+                        interactionSource = remember {
+                            MutableInteractionSource()
+                        },
+                        indication = null
+                    ) { onSelect(mode) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    mode.label,
+                    color = if (active) p.onPrimary else p.textSecondary,
+                    fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+/**
+ * RangeSlider doble de un contexto (2.8.0): mínimo y máximo en
+ * UNA sola pista cuya escala es siempre el máximo del panel
+ * (nunca se encoge a 60 en Estándar: eso reescalaba los 6
+ * sliders de golpe y se veía como parpadeo/mezcla). Etiqueta y
+ * valor una sola vez. Solo el arrastre en curso es local; al
+ * soltar se guarda una vez. Con el control apagado va
+ * deshabilitado: refleja el sistema sin aplicar nada.
+ */
+@Composable
+private fun HzRangeSlider(
+    context: Hz250.HzContext,
+    range: Hz250.HzRange,
+    trackMaxHz: Int,
+    enabled: Boolean,
+    onCommit: (Int, Int) -> Unit
+) {
+    val p = LocalPalette.current
+    var drag by remember(context) {
+        mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
+    }
+    // Valor siempre dentro de la pista, aunque lo guardado
+    // heredado pase del máximo del panel conocido.
+    val safeMin = range.minHz.coerceIn(1, trackMaxHz)
+    val safeMax = range.maxHz.coerceIn(safeMin, trackMaxHz)
+    val shown = drag ?: (safeMin.toFloat()..safeMax.toFloat())
+    val interactionSource = remember { MutableInteractionSource() }
+    val dragged by interactionSource.collectIsDraggedAsState()
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pagerLock = LocalPagerScrollLock.current
+    LaunchedEffect(dragged, pressed) {
+        pagerLock?.invoke(dragged || pressed)
+    }
+    DisposableEffect(Unit) { onDispose { pagerLock?.invoke(false) } }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                Hz250.contextLabel(context), color = p.text,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                Hz250.HzRange(
+                    shown.start.roundToInt(), shown.endInclusive.roundToInt()
+                ).toString(),
+                color = p.primary, fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        RangeSlider(
+            value = shown,
+            onValueChange = { drag = it },
+            onValueChangeFinished = {
+                val v = drag ?: shown
+                drag = null
+                onCommit(
+                    v.start.roundToInt(), v.endInclusive.roundToInt()
+                )
+            },
+            valueRange = 1f..trackMaxHz.toFloat(),
+            enabled = enabled,
+            interactionSource = interactionSource,
+            colors = SliderDefaults.colors(
+                thumbColor = p.primary, activeTrackColor = p.primary,
+                inactiveTrackColor = p.surfaceAlt,
+                disabledThumbColor = p.textSecondary,
+                disabledActiveTrackColor = p.textSecondary,
+                disabledInactiveTrackColor = p.surfaceAlt
+            )
+        )
+    }
+}
+
 @Composable
 fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = state.prefs
     LaunchedEffect(Unit) { vm.loadModsInfo(refreshHzPhoto = true) }
+    // Foto única Hz (2.7.9) calculada una vez para la tarjeta de
+    // Hz y la tarjeta separada de rangos (2.8.0): segmented,
+    // resumen y RangeSliders salen todos de aquí, sin capas.
+    val hzState = state.modsHzState
+    val hzMonitor = state.modsHzMonitor
+    val hzPhoto = state.hzPhoto ?: Hz250.normalizedPhoto(
+        prefs, hzState?.mode,
+        hzMonitor?.supportedIntHz ?: emptyList(),
+        hzMonitor?.panelMaxHz
+    )
+    var hzRangesOpen by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -325,51 +460,34 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
         }
 
         // ---------- Hz ----------
+        // UI simple (2.8.0): segmented de modo con un solo activo,
+        // resumen Normal/Ahorro/Batería baja en 3 líneas y los
+        // rangos en tarjeta separada con un RangeSlider doble por
+        // contexto. Fuera los 6 sliders sueltos mezclados, las
+        // etiquetas duplicadas (mínimo/máximo por contexto y
+        // modo/rango del sistema repetidos) y la pista que se
+        // encogía a 60 en Estándar y parpadeaba al cambiar.
         ModsCard("Hz de la pantalla") {
-            // Foto única (2.7.9): chip y 6 sliders salen solo de
-            // hzPhoto (un enum + rangos). Antes prefs guardadas,
-            // optimista y estado local se pisaban y se veía
-            // Estándar con sliders a 120.
-            val hzState = state.modsHzState
-            val monitor = state.modsHzMonitor
-            val hzPhoto = state.hzPhoto ?: Hz250.normalizedPhoto(
-                prefs, hzState?.mode,
-                monitor?.supportedIntHz ?: emptyList(),
-                monitor?.panelMaxHz
-            )
             InfoRow(
                 "Hz reales ahora",
-                monitor?.currentHz?.let { "${it.roundToInt()} Hz" }
+                hzMonitor?.currentHz?.let { "${it.roundToInt()} Hz" }
                     ?: "Android no lo expone ahora"
             )
             InfoRow(
-                "Hz que soporta tu panel",
-                // Lista efectiva con el máximo recordado: en
-                // Estándar Android recorta la lista a 60 y eso no
-                // es el máximo del panel (2.7.6).
-                monitor?.effectiveSupportedIntHz
-                    ?.joinToString(", ") { "$it" }
-                    ?.ifBlank { "Sin dato" } ?: "Sin dato"
-            )
-            InfoRow(
-                "Modo del sistema",
-                hzState?.mode?.label ?: "No expuesto por este modelo"
-            )
-            InfoRow(
-                "Rango del sistema",
-                hzState?.snapshot?.let { snap ->
-                    val peak = snap.peakHz?.roundToInt()
-                    val min = snap.minHz?.roundToInt()
-                    if (peak == null && min == null) "Sin claves de rango"
-                    else "${min ?: "—"}–${peak ?: "—"} Hz"
-                } ?: "Sin leer"
+                "Sistema ahora",
+                // Lectura honesta del sistema, una sola línea.
+                (hzState?.mode?.label ?: "Modo no expuesto") +
+                    (hzState?.snapshot?.let {
+                        " · " + Hz250.actualRangeText(it)
+                    } ?: "")
             )
             ToggleRow(
                 "Control de Hz",
-                "Aplica el modo y los rangos de abajo según el contexto " +
-                    "(normal, ahorro de energía, batería baja), la app, " +
-                    "el AOD y la protección térmica, en ese orden de " +
-                    "prioridad inversa: AOD > térmica > app > contexto/perfil.",
+                "Apagado, esta pantalla refleja el modo del sistema " +
+                    "sin aplicar nada. Encendido, Baterion mantiene " +
+                    "el modo y los rangos según el contexto (normal, " +
+                    "ahorro, batería baja), la app, el AOD y la " +
+                    "protección térmica.",
                 hzPhoto.controlOn
             ) { on -> vm.setHzControl(on) }
             Text(
@@ -377,56 +495,26 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 fontWeight = FontWeight.SemiBold
             )
             key("hz-modo") {
-            ChipRow(
-                Hz250.HzMode.entries.map { it.label },
-                hzPhoto.mode.label
-            ) { label ->
-                // Tocar el modo lo aplica de verdad (preset +
-                // sliders + lectura de vuelta), no solo lo guarda.
-                val mode = Hz250.HzMode.entries.first { it.label == label }
-                vm.applyHzMode(mode)
-            }
+                HzModeSegmented(hzPhoto.mode) { mode ->
+                    vm.applyHzMode(mode)
+                }
             }
             NoteText(
-                "Al tocar un modo se aplica como en Samsung: " +
-                    "Estándar 60 Hz fijo, Adaptable 60–120 Hz y Alto " +
-                    "120 Hz fijo (ajustado a tu panel). Los sliders " +
-                    "se actualizan solos y «Control de Hz» se activa " +
-                    "para mantenerlo. Después puedes bajar ahorro o " +
-                    "batería baja con los sliders."
+                "Estándar 60 Hz fijo · Adaptable 60–" +
+                    "${Hz250.rangeTrackMaxHz(hzMonitor?.panelMaxHz)} Hz · " +
+                    "Alto ${Hz250.rangeTrackMaxHz(hzMonitor?.panelMaxHz)} " +
+                    "Hz fijo, según tu panel. Tocar un modo lo aplica " +
+                    "y activa «Control de Hz» para mantenerlo."
             )
-            // Tope de sliders: el máximo real del panel, y en
-            // Estándar 60 (nunca Estándar con sliders a 120).
-            val sliderMax = if (hzPhoto.mode == Hz250.HzMode.ESTANDAR) 60
-                else Hz250.sliderMaxHz(monitor?.panelMaxHz)
-            key("hz-normal-min") { PctSlider(
-                "Normal: mínimo", "Rango en uso normal",
-                hzPhoto.ranges.normal.minHz, 1..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.NORMAL, true, v) } }
-            key("hz-normal-max") { PctSlider(
-                "Normal: máximo", "Tope en uso normal",
-                hzPhoto.ranges.normal.maxHz, 10..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.NORMAL, false, v) } }
-            key("hz-ahorro-min") { PctSlider(
-                "Ahorro: mínimo", "Rango con ahorro de energía del sistema",
-                hzPhoto.ranges.ahorro.minHz, 1..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.AHORRO, true, v) } }
-            key("hz-ahorro-max") { PctSlider(
-                "Ahorro: máximo", "Tope con ahorro de energía del sistema",
-                hzPhoto.ranges.ahorro.maxHz, 10..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.AHORRO, false, v) } }
-            key("hz-baja-min") { PctSlider(
-                "Batería baja: mínimo", "Rango sin cargar bajo el umbral",
-                hzPhoto.ranges.bateriaBaja.minHz, 1..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.BATERIA_BAJA, true, v) } }
-            key("hz-baja-max") { PctSlider(
-                "Batería baja: máximo", "Tope sin cargar bajo el umbral",
-                hzPhoto.ranges.bateriaBaja.maxHz, 10..sliderMax, " Hz"
-            ) { v -> vm.editHzRange(Hz250.HzContext.BATERIA_BAJA, false, v) } }
-            PctSlider(
-                "Umbral de batería baja", "Desde este nivel manda el rango bajo",
-                prefs.hzLowBatteryPct, 5..50
-            ) { v -> vm.editMods { it.copy(hzLowBatteryPct = v) } }
+            // Resumen: una línea por contexto, sin duplicar.
+            Hz250.summaryLines(hzPhoto).forEach { (label, value) ->
+                InfoRow(label, value)
+            }
+            Spacer(Modifier.height(6.dp))
+            SecondaryButton(
+                if (hzRangesOpen) "Ocultar rangos" else "Ajustar rangos"
+            ) { hzRangesOpen = !hzRangesOpen }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton("Aplicar Hz ahora", fillWidth = false) {
                     vm.applyHzNow()
@@ -481,6 +569,42 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "Historial de Hz aún sin datos: actívalo y deja que " +
                         "el monitor muestree el panel."
                 )
+            }
+        }
+
+        // ---------- Rangos de Hz (tarjeta separada) ----------
+        if (hzRangesOpen) {
+            ModsCard("Rangos de Hz") {
+                NoteText(
+                    if (hzPhoto.controlOn) {
+                        "Un rango doble por contexto: el extremo " +
+                            "izquierdo es el mínimo y el derecho el " +
+                            "máximo. Se guarda al soltar."
+                    } else {
+                        "«Control de Hz» está apagado: se muestra lo " +
+                            "del sistema y no se aplica nada. " +
+                            "Enciéndelo o toca un modo para ajustar."
+                    }
+                )
+                val trackMax =
+                    Hz250.rangeTrackMaxHz(hzMonitor?.panelMaxHz)
+                Hz250.HzContext.entries.forEach { hzContext ->
+                    key("hz-rango-${hzContext.name}") {
+                        HzRangeSlider(
+                            context = hzContext,
+                            range = hzPhoto.ranges.forContext(hzContext),
+                            trackMaxHz = trackMax,
+                            enabled = hzPhoto.controlOn
+                        ) { minHz, maxHz ->
+                            vm.editHzRangePair(hzContext, minHz, maxHz)
+                        }
+                    }
+                }
+                PctSlider(
+                    "Umbral de batería baja",
+                    "Desde este nivel manda el rango de batería baja",
+                    prefs.hzLowBatteryPct, 5..50
+                ) { v -> vm.editMods { it.copy(hzLowBatteryPct = v) } }
             }
         }
 

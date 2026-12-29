@@ -1209,10 +1209,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (reconcile) scheduleModsReconcile()
     }
 
-    /** Interruptor «Control de Hz» sobre la foto única. */
+    /**
+     * Interruptor «Control de Hz» (2.8.0). Apagarlo NO borra los
+     * rangos guardados: en prefs solo cambia el interruptor y la
+     * foto de pantalla pasa a reflejar el modo real del sistema
+     * con su preset, sin aplicar nada. Encenderlo vuelve a la
+     * foto guardada (rangos personalizados incluidos) y el
+     * reconcile la aplica.
+     */
     fun setHzControl(on: Boolean) {
-        val photo = currentHzPhoto().copy(controlOn = on)
-        publishHzPhoto(photo, reconcile = true)
+        val mon = _state.value.modsHzMonitor
+        if (on) {
+            val photo = Hz250.normalizedPhoto(
+                prefsCache.copy(hzControlOn = true),
+                _state.value.modsHzState?.mode,
+                mon?.supportedIntHz ?: emptyList(), mon?.panelMaxHz
+            )
+            publishHzPhoto(photo, reconcile = true)
+            return
+        }
+        prefsCache = prefsCache.copy(hzControlOn = false)
+        val display = Hz250.normalizedPhoto(
+            prefsCache, _state.value.modsHzState?.mode,
+            mon?.supportedIntHz ?: emptyList(), mon?.panelMaxHz
+        )
+        _state.update { it.copy(prefs = prefsCache, hzPhoto = display) }
+        val priorWrite = hzWriteJob
+        hzWriteJob = viewModelScope.launch {
+            priorWrite?.join()
+            runCatching {
+                repo.prefsStore.update { it.copy(hzControlOn = false) }
+            }
+        }
+        scheduleModsReconcile()
     }
 
     /** Slider Hz al soltar: cambia la foto y guarda una vez. */
@@ -1222,6 +1251,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _state.value.modsHzMonitor?.panelMaxHz
         )
         publishHzPhoto(photo, reconcile = true)
+    }
+
+    /**
+     * RangeSlider doble al soltar (2.8.0): los dos extremos del
+     * contexto a la vez, una sola escritura. Con el control
+     * apagado no se guarda ni se aplica nada.
+     */
+    fun editHzRangePair(
+        context: Hz250.HzContext, minHz: Int, maxHz: Int
+    ) {
+        val current = currentHzPhoto()
+        if (!current.controlOn) return
+        val photo = Hz250.photoWithRange(
+            current, context, minHz, maxHz,
+            _state.value.modsHzMonitor?.panelMaxHz
+        )
+        if (photo != current) publishHzPhoto(photo, reconcile = true)
     }
 
     /**
@@ -1252,7 +1298,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     modsRadioState = radio, modsApplied = applied
                 )
             }
-            if (refreshHzPhoto && hzModeJob?.isActive != true) {
+            // Con el control encendido y foto ya en pantalla no se
+            // repinta desde prefs al reabrir/refrescar: eso era
+            // parte del parpadeo. Solo se refresca la foto con el
+            // control apagado (reflejar el sistema) o sin foto.
+            val keepPhoto = _state.value.hzPhoto?.controlOn == true
+            if (refreshHzPhoto && hzModeJob?.isActive != true &&
+                !keepPhoto
+            ) {
                 val photo = Hz250.normalizedPhoto(
                     prefsCache, hzState?.mode,
                     hzMonitor?.supportedIntHz ?: emptyList(),
@@ -1329,6 +1382,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var hzWriteJob: Job? = null
 
     fun applyHzMode(mode: Hz250.HzMode) {
+        // Tocar el modo ya activo (control encendido y sistema en
+        // ese modo) no reescribe ni parpadea (2.8.0).
+        if (hzModeJob?.isActive != true &&
+            !Hz250.shouldApplyModeTap(
+                currentHzPhoto(), _state.value.modsHzState?.mode, mode
+            )
+        ) return
         if (hzModeJob?.isActive != true) hzPreviousPhoto = currentHzPhoto()
         // El reconcile pendiente no pelea con el toque.
         modsReconcileJob?.cancel()
@@ -1381,8 +1441,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             _state.update {
                                 it.copy(modsMessage = result.message +
                                     " «Control de Hz» quedó activado para " +
-                                    "mantenerlo y los sliders muestran el " +
-                                    "rango del modo.")
+                                    "mantenerlo.")
                             }
                         result?.after?.mode == next ->
                             // El modo sí cambió: sin rollback que

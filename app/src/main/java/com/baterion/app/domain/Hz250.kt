@@ -368,6 +368,84 @@ object Hz250 {
         return photo.copy(ranges = ranges)
     }
 
+    // ---- UI simple 2.8.0: resumen + rango doble por contexto ----
+    // La pantalla ya no muestra 6 sliders sueltos mezclados: un
+    // segmented de modo (un solo activo), un resumen de 3 líneas
+    // (Normal/Ahorro/Batería baja) y, en tarjeta separada, un
+    // RangeSlider doble por contexto. Estas funciones puras son
+    // lo que esa UI pinta, para probarlas sin Android.
+
+    /** Etiqueta corta de cada contexto, una sola vez por fila. */
+    fun contextLabel(context: HzContext): String = when (context) {
+        HzContext.NORMAL -> "Normal"
+        HzContext.AHORRO -> "Ahorro"
+        HzContext.BATERIA_BAJA -> "Batería baja"
+    }
+
+    /** Resumen de la foto: 3 líneas, sin etiquetas duplicadas. */
+    fun summaryLines(photo: HzPhoto): List<Pair<String, String>> =
+        HzContext.entries.map { context ->
+            contextLabel(context) to
+                photo.ranges.forContext(context).toString()
+        }
+
+    /**
+     * Tope de la pista de los RangeSlider: SIEMPRE el máximo del
+     * panel, también en Estándar. Antes la pista se encogía a 60
+     * al tocar Estándar y volvía a 120 en Adaptable/Alto: los 6
+     * sliders se reescalaban de golpe y eso se veía como
+     * parpadeo/mezcla en el video. El tope del MODO se aplica al
+     * valor guardado (photoWithRange), no a la pista.
+     */
+    fun rangeTrackMaxHz(panelMaxHz: Int?): Int = sliderMaxHz(panelMaxHz)
+
+    /** Tope de valor que el modo permite guardar (Estándar: 60). */
+    fun modeValueCapHz(mode: HzMode, panelMaxHz: Int?): Int =
+        if (mode == HzMode.ESTANDAR) 60 else sliderMaxHz(panelMaxHz)
+
+    /**
+     * Foto tras soltar el RangeSlider de un contexto: cambian los
+     * dos extremos a la vez, solo de ese contexto, sin pasar del
+     * tope del modo ni cruzar mín>máx. Con el control apagado no
+     * cambia nada: la pantalla refleja el sistema y no se aplica
+     * ni se guarda un rango desde ahí.
+     */
+    fun photoWithRange(
+        photo: HzPhoto,
+        context: HzContext,
+        minHz: Int,
+        maxHz: Int,
+        panelMaxHz: Int? = null
+    ): HzPhoto {
+        if (!photo.controlOn) return photo
+        val cap = modeValueCapHz(photo.mode, panelMaxHz)
+        val hi = maxHz.coerceIn(MIN_HZ, cap)
+        val lo = minHz.coerceIn(MIN_HZ, cap).coerceAtMost(hi)
+        val next = HzRange(lo, hi)
+        val ranges = when (context) {
+            HzContext.NORMAL -> photo.ranges.copy(normal = next)
+            HzContext.AHORRO -> photo.ranges.copy(ahorro = next)
+            HzContext.BATERIA_BAJA ->
+                photo.ranges.copy(bateriaBaja = next)
+        }
+        return photo.copy(ranges = ranges)
+    }
+
+    /**
+     * ¿Tocar [tapped] debe aplicar algo? Tocar el modo ya activo
+     * con el control encendido y el sistema en ese modo no hace
+     * nada (sin reescritura ni parpadeo); si el control está
+     * apagado o el sistema está en otro modo, el toque sí aplica
+     * y manda el último toque.
+     */
+    fun shouldApplyModeTap(
+        photo: HzPhoto,
+        systemMode: HzMode?,
+        tapped: HzMode
+    ): Boolean =
+        tapped != photo.mode || !photo.controlOn ||
+            (systemMode != null && systemMode != tapped)
+
     // ---- Rangos por contexto: normal / ahorro / batería baja ----
 
     enum class HzContext { NORMAL, AHORRO, BATERIA_BAJA }
