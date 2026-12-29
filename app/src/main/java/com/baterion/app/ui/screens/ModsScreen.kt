@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
@@ -298,6 +299,7 @@ private fun HzModeSegmented(
  * soltar se guarda una vez. Con el control apagado va
  * deshabilitado: refleja el sistema sin aplicar nada.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HzRangeSlider(
     context: Hz250.HzContext,
