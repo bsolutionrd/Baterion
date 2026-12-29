@@ -61,14 +61,20 @@ object AppWatcher {
         context: Context,
         prefs: Prefs,
         pluggedIn: Boolean,
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        force: Boolean = false
     ): List<AlertEvent> {
         if (!prefs.appWatcherOn) return emptyList()
         val rp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (now - rp.getLong(KEY_LAST_CHECK, 0L) < CHECK_EVERY_MS) {
+        if (!force &&
+            now - rp.getLong(KEY_LAST_CHECK, 0L) < CHECK_EVERY_MS
+        ) {
             return emptyList()
         }
         rp.edit().putLong(KEY_LAST_CHECK, now).commit()
+        PrefsStore(context).update {
+            it.copy(appWatcherLastCheckAt = now)
+        }
         if (!UsageReader.hasAccess(context)) return emptyList()
 
         // Primero despertar las que ya no consumen o que el
@@ -127,7 +133,7 @@ object AppWatcher {
                     AppWatcher275.EntryState.RESTRINGIDA ->
                         "Baterion restringió su segundo plano " +
                             "(reposo profundo) y lo verificó. " +
-                            "Reactívala en Drenaje → Vigilante si " +
+                            "Reactívala en Drenaje → Apps gastonas si " +
                             "necesitas sus avisos."
                     AppWatcher275.EntryState.FALLO ->
                         "Se intentó restringir su fondo pero el " +

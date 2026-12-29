@@ -46,7 +46,10 @@ ajustar» que baja a su tarjeta completa), tarjeta visible en
 buscador de Ajustes. El mecanismo no cambia: revisión cada 30 min,
 umbrales tuyos, restricción de fondo verificada con Shizuku (sin
 Shizuku solo avisa), lista blanca, registro y reactivación
-automática tras el tiempo de calma.
+automática tras el tiempo de calma. La tarjeta muestra texto corto,
+estado actual (última revisión, próxima revisión y restringidas
+ahora con nombres), botón «Revisar ahora» y la lista con las
+restringidas primero, con «Reactivar»/«Permitir siempre» visibles.
 
 ## Hz simple: un modo, un resumen, rangos aparte (2.8.0)
 

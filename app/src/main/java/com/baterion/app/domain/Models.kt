@@ -241,7 +241,9 @@ data class Prefs(
     /** Paquetes que nunca se tocan, separados por comas. */
     val appWatcherWhitelist: String = "",
     /** Registro codificado (AppWatcher275.encodeLog). */
-    val appWatcherLog: String = ""
+    val appWatcherLog: String = "",
+    /** Última revisión del vigilante (2.8.1), 0 = nunca. */
+    val appWatcherLastCheckAt: Long = 0L
 )
 
 /** Uso estimado por app. Android no expone el consumo exacto por app:

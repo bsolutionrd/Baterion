@@ -883,6 +883,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** «Revisar ahora» (2.8.1): revisión inmediata, sin esperar
+     *  los 30 min. Honesto si está apagado o sin Acceso de uso. */
+    fun checkAppWatcherNow() {
+        val prefs = _state.value.prefs
+        if (!prefs.appWatcherOn) {
+            _state.update {
+                it.copy(
+                    appWatcherMessage = "Está apagado: enciende " +
+                        "«Desactivar apps gastonas automáticamente» " +
+                        "y vuelve a tocar Revisar ahora."
+                )
+            }
+            return
+        }
+        _state.update {
+            it.copy(appWatcherMessage = "Revisando ahora…")
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val msg = runCatching {
+                val app = getApplication<android.app.Application>()
+                if (!com.baterion.app.data.UsageReader.hasAccess(app)) {
+                    "Falta el Acceso de uso: sin él no se puede " +
+                        "saber qué app gasta en segundo plano."
+                } else {
+                    val alerts = com.baterion.app.data.AppWatcher.check(
+                        app, prefs, _state.value.battery.pluggedIn,
+                        force = true
+                    )
+                    if (alerts.isEmpty()) {
+                        "Revisión hecha: ninguna app pasó tu " +
+                            "umbral ahora."
+                    } else {
+                        alerts.joinToString("\n") { it.title }
+                    }
+                }
+            }.getOrElse { "No se pudo revisar: ${it.message}" }
+            _state.update { it.copy(appWatcherMessage = msg) }
+        }
+    }
+
     fun reactivateWatchedApp(packageName: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val msg = runCatching {

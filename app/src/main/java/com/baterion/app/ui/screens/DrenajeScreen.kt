@@ -359,16 +359,48 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             }
             Spacer(Modifier.height(6.dp))
             NoteText(
-                "Hay apps que gastan mucho en segundo plano sin que " +
-                    "te des cuenta. Esto revisa cada 30 min " +
-                    "el tiempo en fondo y en pantalla de 24 h " +
-                    "(estimación por tiempo de uso, no mAh exactos) " +
-                    "y, con Shizuku, restringe el fondo de las que " +
-                    "pasen tu umbral, verificándolo. Sin Shizuku " +
-                    "solo avisa y te guía. Nunca toca apps del " +
-                    "sistema, mensajería/llamadas/alarma, tu lista " +
-                    "blanca ni la app que estás usando."
+                "Revisa cada 30 min. Si una app gasta mucho en " +
+                    "segundo plano, la desactiva ahí hasta que se " +
+                    "calme y la reactiva sola. Estimación por " +
+                    "tiempo de uso; con Shizuku lo hace de verdad, " +
+                    "sin Shizuku solo avisa. Nunca toca sistema, " +
+                    "mensajería/llamadas/alarma, tu lista blanca ni " +
+                    "la app en uso."
             )
+            val watcherLogNow =
+                AppWatcher275.decodeLog(prefs.appWatcherLog)
+            val restrictedNow = watcherLogNow.filter {
+                it.state == AppWatcher275.EntryState.RESTRINGIDA
+            }
+            InfoRow(
+                "Última revisión",
+                if (prefs.appWatcherLastCheckAt > 0L) {
+                    Calc.fmtDateTime(prefs.appWatcherLastCheckAt)
+                } else {
+                    "Todavía ninguna"
+                }
+            )
+            InfoRow(
+                "Próxima revisión",
+                when {
+                    !prefs.appWatcherOn -> "Al activarlo"
+                    prefs.appWatcherLastCheckAt <= 0L -> "En breve"
+                    else -> Calc.fmtDateTime(
+                        prefs.appWatcherLastCheckAt + 30L * 60_000L
+                    )
+                }
+            )
+            InfoRow(
+                "Restringidas ahora",
+                if (restrictedNow.isEmpty()) {
+                    "Ninguna"
+                } else {
+                    restrictedNow.size.toString() + ": " +
+                        restrictedNow.joinToString(", ") { it.label }
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+            PrimaryButton("Revisar ahora") { vm.checkAppWatcherNow() }
             ToggleRow(
                 title = "Desactivar apps gastonas automáticamente",
                 detail = "Restringe su segundo plano (reposo " +
@@ -445,11 +477,13 @@ fun DrenajeScreen(state: UiState, vm: MainViewModel) {
             } else {
                 DividerLine()
                 Text(
-                    "Registro de apps gastonas",
+                    "Apps restringidas y registro",
                     color = p.text, fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold
                 )
-                watcherLog.take(10).forEach { entry ->
+                watcherLog.sortedByDescending {
+                    it.state == AppWatcher275.EntryState.RESTRINGIDA
+                }.take(10).forEach { entry ->
                     Spacer(Modifier.height(8.dp))
                     Text(
                         entry.label + " · " + when (entry.state) {

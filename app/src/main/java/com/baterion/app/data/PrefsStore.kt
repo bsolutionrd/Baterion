@@ -285,7 +285,8 @@ class PrefsStore(private val context: Context) {
                 .coerceIn(30, 1440),
             appWatcherCalmHours = (p[K_APP_WATCHER_CALM] ?: 12).coerceIn(1, 72),
             appWatcherWhitelist = p[K_APP_WATCHER_WHITE] ?: "",
-            appWatcherLog = p[K_APP_WATCHER_LOG] ?: ""
+            appWatcherLog = p[K_APP_WATCHER_LOG] ?: "",
+            appWatcherLastCheckAt = p[K_APP_WATCHER_LAST] ?: 0L
         )
     }
 
@@ -467,6 +468,7 @@ class PrefsStore(private val context: Context) {
             p[K_APP_WATCHER_CALM] = n.appWatcherCalmHours.coerceIn(1, 72)
             p[K_APP_WATCHER_WHITE] = n.appWatcherWhitelist
             p[K_APP_WATCHER_LOG] = n.appWatcherLog
+            p[K_APP_WATCHER_LAST] = n.appWatcherLastCheckAt
         }
     }
 
@@ -782,6 +784,7 @@ class PrefsStore(private val context: Context) {
         val K_APP_WATCHER_CALM = intPreferencesKey("app_watcher_calm_hours")
         val K_APP_WATCHER_WHITE = stringPreferencesKey("app_watcher_whitelist")
         val K_APP_WATCHER_LOG = stringPreferencesKey("app_watcher_log")
+        val K_APP_WATCHER_LAST = longPreferencesKey("app_watcher_last_check_at")
 
         val S_UNPLUG_TIME = longPreferencesKey("s_unplug_time")
         val S_UNPLUG_LEVEL = intPreferencesKey("s_unplug_level")
