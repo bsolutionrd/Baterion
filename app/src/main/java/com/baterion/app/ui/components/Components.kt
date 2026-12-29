@@ -369,8 +369,9 @@ fun ToggleRow(title: String, detail: String?, checked: Boolean, onChange: (Boole
 @Composable
 fun SliderRow(
     title: String, detail: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    valueLabel: String, onChange: (Float) -> Unit,
-    onChangeFinished: (() -> Unit)? = null
+    valueLabel: String,
+    onChangeFinished: (() -> Unit)? = null,
+    onChange: (Float) -> Unit
 ) {
     val p = LocalPalette.current
     // Al tocar/arrastrar el slider se bloquea el pager (2.7.4): el
