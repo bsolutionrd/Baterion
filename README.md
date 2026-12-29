@@ -27,6 +27,10 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Chip y sliders Hz al instante (2.7.8)
+
+Al tocar Estándar/Adaptable/Alto, el chip y todos los sliders (normal, ahorro y batería baja, mínimo y máximo) cambian en el mismo frame al preset. El estado optimista manda hasta que DataStore confirma esos valores, así ninguna lectura vieja lo revierte unos segundos (en 2.7.7 Estándar dejaba los sliders en 120 unos 2 s). Cada slider tiene identidad propia: ya no se mezclan etiquetas al desplazar. Un solo estado estable sin parpadeo: manda el último toque, las escrituras viejas no pisan al nuevo y Estándar no salta solo a Alto.
+
 ## Hz como en Samsung, sin salirse (2.7.7)
 
 Samsung reescribe `peak/min_refresh_rate` al cambiar `refresh_rate_mode`, así que el modo se escribe primero y el rango del preset después (Estándar 60 fijo, Adaptable 60–120, Alto 120 fijo). Confirmación por lectura de vuelta de modo y tope, mostrando el rango real. Tocar otro modo encola el último sin cancelar la escritura en curso y la UI muestra el preset al instante.

@@ -228,6 +228,54 @@ object Hz250 {
         return HzRanges(normal = r, ahorro = r, bateriaBaja = r)
     }
 
+    // ---- UI inmediata al tocar un modo (2.7.8) ----
+    // En el video de 2.7.7 el chip cambiaba a Estándar al instante
+    // pero los sliders seguían en 120 unos 2 s: el estado optimista
+    // vivía solo en prefsCache/state.prefs y cualquier emisión
+    // vieja de DataStore (prefs+session) lo pisaba hasta que la
+    // escritura llegaba. El optimista manda hasta que DataStore
+    // confirma exactamente esos valores.
+    data class HzOptimistic(
+        val modeCode: Int,
+        val ranges: HzRanges,
+        val controlOn: Boolean = true
+    )
+
+    fun optimisticFor(mode: HzMode, ranges: HzRanges) =
+        HzOptimistic(mode.code, ranges, controlOn = true)
+
+    fun optimisticFrom(prefs: Prefs) = HzOptimistic(
+        modeCode = prefs.hzModeCode,
+        ranges = HzRanges(
+            normal = HzRange(prefs.hzNormalMin, prefs.hzNormalMax),
+            ahorro = HzRange(prefs.hzSaverMin, prefs.hzSaverMax),
+            bateriaBaja = HzRange(prefs.hzLowMin, prefs.hzLowMax)
+        ),
+        controlOn = prefs.hzControlOn
+    )
+
+    /** Prefs con los campos Hz del optimista; el resto intacto. */
+    fun withOptimistic(prefs: Prefs, o: HzOptimistic): Prefs = prefs.copy(
+        hzControlOn = o.controlOn, hzModeCode = o.modeCode,
+        hzNormalMin = o.ranges.normal.minHz,
+        hzNormalMax = o.ranges.normal.maxHz,
+        hzSaverMin = o.ranges.ahorro.minHz,
+        hzSaverMax = o.ranges.ahorro.maxHz,
+        hzLowMin = o.ranges.bateriaBaja.minHz,
+        hzLowMax = o.ranges.bateriaBaja.maxHz
+    )
+
+    /** DataStore ya guardó exactamente el optimista: se puede soltar. */
+    fun matchesOptimistic(prefs: Prefs, o: HzOptimistic): Boolean =
+        prefs.hzControlOn == o.controlOn &&
+            prefs.hzModeCode == o.modeCode &&
+            prefs.hzNormalMin == o.ranges.normal.minHz &&
+            prefs.hzNormalMax == o.ranges.normal.maxHz &&
+            prefs.hzSaverMin == o.ranges.ahorro.minHz &&
+            prefs.hzSaverMax == o.ranges.ahorro.maxHz &&
+            prefs.hzLowMin == o.ranges.bateriaBaja.minHz &&
+            prefs.hzLowMax == o.ranges.bateriaBaja.maxHz
+
     // ---- Rangos por contexto: normal / ahorro / batería baja ----
 
     enum class HzContext { NORMAL, AHORRO, BATERIA_BAJA }

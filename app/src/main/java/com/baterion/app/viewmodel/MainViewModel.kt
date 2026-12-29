@@ -156,6 +156,8 @@ data class UiState(
     val modsBusy: Boolean = false,
     val modsHzState: HzControl.HzSystemState? = null,
     val modsHzMonitor: HzControl.HzMonitor? = null,
+    /** Preset Hz tocado, manda en UI hasta que DataStore lo confirma (2.7.8). */
+    val hzOptimistic: Hz250.HzOptimistic? = null,
     val modsDozeWhitelist: WhitelistResult? = null,
     val modsDozeRecords: DozeRecordsResult? = null,
     val modsBatteryInfo: BatterySystemInfo? = null,
@@ -191,8 +193,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             combine(repo.prefsStore.prefs, repo.prefsStore.session) { p, s -> p to s }
                 .collect { (p, s) ->
-                    prefsCache = p; sessionCache = s
-                    _state.update { it.copy(prefsLoaded = true) }
+                    // 2.7.8: una emisión vieja no pisa el preset
+                    // recién tocado; el optimista manda hasta que
+                    // DataStore guarda exactamente esos valores.
+                    val opt = _state.value.hzOptimistic
+                    prefsCache = if (opt != null &&
+                        !Hz250.matchesOptimistic(p, opt)
+                    ) Hz250.withOptimistic(p, opt) else p
+                    sessionCache = s
+                    _state.update {
+                        it.copy(
+                            prefsLoaded = true,
+                            hzOptimistic = if (opt != null &&
+                                hzModeJob?.isActive != true &&
+                                Hz250.matchesOptimistic(p, opt)
+                            ) null else it.hzOptimistic
+                        )
+                    }
                     migrateTutorialFlag(p)
                     recompute()
                 }
@@ -1248,54 +1265,74 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // otro modo mientras se aplica, manda el último al terminar.
     private var hzPendingMode: Hz250.HzMode? = null
     private var hzModeJob: Job? = null
+    private var hzPreviousPrefs: Prefs? = null
+    // 2.7.8: un solo estado estable. Cada toque sube la
+    // generación; escrituras/resultados de toques viejos no
+    // tocan UI ni DataStore (eso hacía parpadear/saltar el chip,
+    // p. ej. Estándar -> Alto solo).
+    private var hzTapGeneration: Int = 0
+    private var hzWriteJob: Job? = null
 
     fun applyHzMode(mode: Hz250.HzMode) {
-        // UI inmediata y coherente: chip y sliders muestran el
-        // preset al instante, sin esperar al sistema.
+        // UI inmediata de verdad (2.7.8): chip y todos los sliders
+        // cambian en el mismo frame al preset. El optimista queda
+        // en el estado y ninguna lectura vieja lo revierte (ver
+        // collect de prefs); DataStore se escribe ya, sin esperar
+        // a monitor()/escritura del sistema en la cola IO.
+        if (hzModeJob?.isActive != true) hzPreviousPrefs = prefsCache
         val mon = _state.value.modsHzMonitor
         val ranges = Hz250.presetRanges(
             mode, mon?.supportedIntHz ?: emptyList(), mon?.panelMaxHz
         )
-        prefsCache = prefsCache.copy(
-            hzControlOn = true, hzModeCode = mode.code,
-            hzNormalMin = ranges.normal.minHz,
-            hzNormalMax = ranges.normal.maxHz,
-            hzSaverMin = ranges.ahorro.minHz,
-            hzSaverMax = ranges.ahorro.maxHz,
-            hzLowMin = ranges.bateriaBaja.minHz,
-            hzLowMax = ranges.bateriaBaja.maxHz
-        )
+        val generation = ++hzTapGeneration
+        val optimistic = Hz250.optimisticFor(mode, ranges)
+        prefsCache = Hz250.withOptimistic(prefsCache, optimistic)
         _state.update {
-            it.copy(prefs = prefsCache, modsBusy = true, modsMessage = null)
+            it.copy(
+                prefs = prefsCache, hzOptimistic = optimistic,
+                modsBusy = true, modsMessage = null
+            )
+        }
+        // Escritura serializada y solo del último toque: una
+        // escritura vieja que aterrice después no salta el modo.
+        val priorWrite = hzWriteJob
+        hzWriteJob = viewModelScope.launch {
+            priorWrite?.join()
+            if (generation == hzTapGeneration) {
+                runCatching {
+                    repo.prefsStore.update {
+                        Hz250.withOptimistic(it, optimistic)
+                    }
+                }
+            }
         }
         hzPendingMode = mode
         if (hzModeJob?.isActive == true) return
         hzModeJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val ctx = getApplication<Application>()
-                var previous: Prefs? = null
+                // Foto anterior al primer toque: DataStore ya se
+                // escribió al tocar, leerlo aquí daría lo nuevo.
+                val previous = hzPreviousPrefs
                 while (true) {
                     val next = hzPendingMode ?: break
                     hzPendingMode = null
-                    if (previous == null) {
-                        previous = repo.prefsStore.prefs.first()
-                    }
                     HzControl.noteManualHzApply(ctx)
                     val m = runCatching { HzControl.monitor(ctx) }.getOrNull()
                     val r = Hz250.presetRanges(
                         next, m?.supportedIntHz ?: emptyList(),
                         m?.panelMaxHz ?: HzControl.panelMaxHz(ctx)
                     )
+                    val refined = Hz250.optimisticFor(next, r)
+                    if (hzPendingMode == null &&
+                        _state.value.hzOptimistic != refined) {
+                        prefsCache = Hz250.withOptimistic(prefsCache, refined)
+                        _state.update {
+                            it.copy(prefs = prefsCache, hzOptimistic = refined)
+                        }
+                    }
                     repo.prefsStore.update {
-                        it.copy(
-                            hzControlOn = true, hzModeCode = next.code,
-                            hzNormalMin = r.normal.minHz,
-                            hzNormalMax = r.normal.maxHz,
-                            hzSaverMin = r.ahorro.minHz,
-                            hzSaverMax = r.ahorro.maxHz,
-                            hzLowMin = r.bateriaBaja.minHz,
-                            hzLowMax = r.bateriaBaja.maxHz
-                        )
+                        Hz250.withOptimistic(it, refined)
                     }
                     val result = runCatching {
                         HzControl.applyMode(ctx, next)
@@ -1309,6 +1346,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 " «Control de Hz» quedó activado para " +
                                 "mantenerlo y los sliders muestran el " +
                                 "rango del modo.")
+                        }
+                    } else if (result?.after?.mode == next) {
+                        // El modo sí cambió en el sistema aunque el
+                        // rango no se confirmó del todo: el chip se
+                        // queda estable en lo tocado (sin saltar de
+                        // vuelta a Alto) y se dice honesto.
+                        _state.update {
+                            it.copy(modsMessage =
+                                "Modo ${next.label} quedó puesto, pero " +
+                                    "el rango no se confirmó del todo: " +
+                                    "rango real " +
+                                    Hz250.actualRangeText(result.after) +
+                                    ".")
                         }
                     } else {
                         val prev = previous
@@ -1325,17 +1375,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     hzLowMax = prev.hzLowMax
                                 )
                             }
-                            prefsCache = prefsCache.copy(
-                                hzControlOn = prev.hzControlOn,
-                                hzModeCode = prev.hzModeCode,
-                                hzNormalMin = prev.hzNormalMin,
-                                hzNormalMax = prev.hzNormalMax,
-                                hzSaverMin = prev.hzSaverMin,
-                                hzSaverMax = prev.hzSaverMax,
-                                hzLowMin = prev.hzLowMin,
-                                hzLowMax = prev.hzLowMax
-                            )
-                            _state.update { it.copy(prefs = prefsCache) }
+                            val back = Hz250.optimisticFrom(prev)
+                            prefsCache = Hz250.withOptimistic(prefsCache, back)
+                            _state.update {
+                                it.copy(prefs = prefsCache, hzOptimistic = back)
+                            }
                         }
                         _state.update {
                             it.copy(modsMessage =
@@ -1354,7 +1398,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "${e.message ?: "error"}. No se marcó como aplicado.")
                 }
             } finally {
-                _state.update { it.copy(modsBusy = false) }
+                _state.update {
+                    val opt = it.hzOptimistic
+                    it.copy(
+                        modsBusy = false,
+                        hzOptimistic = if (opt != null &&
+                            Hz250.matchesOptimistic(prefsCache, opt)
+                        ) null else opt
+                    )
+                }
                 loadModsInfo()
             }
         }

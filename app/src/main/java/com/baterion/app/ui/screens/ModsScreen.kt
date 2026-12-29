@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +26,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -199,7 +202,11 @@ private fun PctSlider(
     // preferencias y reprogramaba el reconcile, y los sliders se
     // sentían inconsistentes/lentos.
     val shown = value.coerceIn(range.first, range.last)
-    var local by remember(shown) { mutableStateOf(shown.toFloat()) }
+    // Identidad por título + valor (2.7.8): sin esto, al aparecer
+    // «Aplicando…» los slots de remember se desplazaban y un
+    // slider mostraba etiqueta/valor de otro al desplazar.
+    var local by remember(title, shown) { mutableStateOf(shown.toFloat()) }
+    LaunchedEffect(title, shown) { local = shown.toFloat() }
     SliderRow(
         title, detail, local,
         range.first.toFloat()..range.last.toFloat(),
@@ -229,13 +236,16 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                 "confirma leyendo el sistema y se puede restaurar."
         )
         SecondaryButton("← Volver a Ajustes") { onBack() }
-        if (state.modsBusy) {
-            Spacer(Modifier.height(10.dp))
-            NoteText("Aplicando… esperando confirmación del sistema.")
-        }
-        state.modsMessage?.let {
-            Spacer(Modifier.height(10.dp))
-            BCard { NoteText(it) }
+        // Altura fija (2.7.8): «Aplicando…»/mensaje no empujan la
+        // pantalla ni hacen saltar chips/sliders al aparecer.
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            when {
+                state.modsMessage != null ->
+                    BCard { NoteText(state.modsMessage) }
+                state.modsBusy ->
+                    NoteText("Aplicando… esperando confirmación del sistema.")
+            }
         }
 
         // ---------- Interruptor maestro ----------
@@ -293,6 +303,10 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
 
         // ---------- Hz ----------
         ModsCard("Hz de la pantalla") {
+            // Optimista manda en chip/sliders hasta confirmación (2.7.8).
+            val hzPrefs = state.hzOptimistic?.let {
+                Hz250.withOptimistic(prefs, it)
+            } ?: prefs
             val hzState = state.modsHzState
             val monitor = state.modsHzMonitor
             InfoRow(
@@ -328,20 +342,22 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "(normal, ahorro de energía, batería baja), la app, " +
                     "el AOD y la protección térmica, en ese orden de " +
                     "prioridad inversa: AOD > térmica > app > contexto/perfil.",
-                prefs.hzControlOn
+                hzPrefs.hzControlOn
             ) { on -> vm.editMods { it.copy(hzControlOn = on) } }
             Text(
                 "Modo de refresco", color = p.text, fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
             )
+            key("hz-modo") {
             ChipRow(
                 Hz250.HzMode.entries.map { it.label },
-                Hz250.HzMode.fromCode(prefs.hzModeCode)?.label ?: "Adaptable"
+                Hz250.HzMode.fromCode(hzPrefs.hzModeCode)?.label ?: "Adaptable"
             ) { label ->
                 // 2.7.5: tocar el modo lo aplica de verdad (preset
                 // + sliders + lectura de vuelta), no solo lo guarda.
                 val mode = Hz250.HzMode.entries.first { it.label == label }
                 vm.applyHzMode(mode)
+            }
             }
             NoteText(
                 "Al tocar un modo se aplica como en Samsung: " +
@@ -354,22 +370,30 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             // Sliders coherentes con el panel (2.7.6): mismo tope
             // real en todos, nunca 240 en uno y 120 en otro.
             val sliderMax = Hz250.sliderMaxHz(monitor?.panelMaxHz)
-            PctSlider(
+            key("hz-normal-min") { PctSlider(
                 "Normal: mínimo", "Rango en uso normal",
-                prefs.hzNormalMin, 1..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzNormalMin = v) } }
-            PctSlider(
+                hzPrefs.hzNormalMin, 1..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzNormalMin = v) } } }
+            key("hz-normal-max") { PctSlider(
                 "Normal: máximo", "Tope en uso normal",
-                prefs.hzNormalMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzNormalMax = v) } }
-            PctSlider(
+                hzPrefs.hzNormalMax, 10..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzNormalMax = v) } } }
+            key("hz-ahorro-min") { PctSlider(
+                "Ahorro: mínimo", "Rango con ahorro de energía del sistema",
+                hzPrefs.hzSaverMin, 1..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzSaverMin = v) } } }
+            key("hz-ahorro-max") { PctSlider(
                 "Ahorro: máximo", "Tope con ahorro de energía del sistema",
-                prefs.hzSaverMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzSaverMax = v) } }
-            PctSlider(
+                hzPrefs.hzSaverMax, 10..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzSaverMax = v) } } }
+            key("hz-baja-min") { PctSlider(
+                "Batería baja: mínimo", "Rango sin cargar bajo el umbral",
+                hzPrefs.hzLowMin, 1..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzLowMin = v) } } }
+            key("hz-baja-max") { PctSlider(
                 "Batería baja: máximo", "Tope sin cargar bajo el umbral",
-                prefs.hzLowMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzLowMax = v) } }
+                hzPrefs.hzLowMax, 10..sliderMax, " Hz"
+            ) { v -> vm.editMods { it.copy(hzLowMax = v) } } }
             PctSlider(
                 "Umbral de batería baja", "Desde este nivel manda el rango bajo",
                 prefs.hzLowBatteryPct, 5..50
