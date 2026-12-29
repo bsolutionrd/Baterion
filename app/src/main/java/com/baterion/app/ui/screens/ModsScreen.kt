@@ -240,9 +240,10 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
         // pantalla ni hacen saltar chips/sliders al aparecer.
         Spacer(Modifier.height(10.dp))
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+            val modsMsg = state.modsMessage
             when {
-                state.modsMessage != null ->
-                    BCard { NoteText(state.modsMessage) }
+                modsMsg != null ->
+                    BCard { NoteText(modsMsg) }
                 state.modsBusy ->
                     NoteText("Aplicando… esperando confirmación del sistema.")
             }
