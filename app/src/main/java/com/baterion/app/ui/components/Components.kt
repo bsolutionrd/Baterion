@@ -390,7 +390,8 @@ fun SliderRow(
         }
         Text(detail, color = p.textSecondary, fontSize = 13.sp)
         Slider(
-            value = value, onValueChange = onChange, valueRange = range,
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onChange, valueRange = range,
             onValueChangeFinished = onChangeFinished,
             interactionSource = interactionSource,
             colors = SliderDefaults.colors(

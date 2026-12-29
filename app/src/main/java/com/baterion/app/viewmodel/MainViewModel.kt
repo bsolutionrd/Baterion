@@ -1240,97 +1240,122 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * monitor para que no pelee, y confirmación por lectura. Si
      * Samsung no lo confirma, se vuelve a la configuración
      * anterior y no se marca el modo como aplicado. Tocar otro
-     * modo cancela/reemplaza la aplicación en curso (2.7.6).
+     * modo encola el último sin cancelar la escritura (2.7.7).
      */
+    // 2.7.7: cola de un solo toque pendiente. Nunca se cancela una
+    // escritura a mitad (cancelar dejaba el sistema a medias, la
+    // vuelta atrás peleaba y la app se salía en el video); si tocas
+    // otro modo mientras se aplica, manda el último al terminar.
+    private var hzPendingMode: Hz250.HzMode? = null
+    private var hzModeJob: Job? = null
+
     fun applyHzMode(mode: Hz250.HzMode) {
-        val replacing = modsJob?.isActive == true
-        modsJob?.cancel()
-        modsReconcileJob?.cancel()
-        val generation = ++modsGeneration
-        _state.update { it.copy(modsBusy = true, modsMessage = null) }
-        modsJob = viewModelScope.launch(Dispatchers.IO) {
+        // UI inmediata y coherente: chip y sliders muestran el
+        // preset al instante, sin esperar al sistema.
+        val mon = _state.value.modsHzMonitor
+        val ranges = Hz250.presetRanges(
+            mode, mon?.supportedIntHz ?: emptyList(), mon?.panelMaxHz
+        )
+        prefsCache = prefsCache.copy(
+            hzControlOn = true, hzModeCode = mode.code,
+            hzNormalMin = ranges.normal.minHz,
+            hzNormalMax = ranges.normal.maxHz,
+            hzSaverMin = ranges.ahorro.minHz,
+            hzSaverMax = ranges.ahorro.maxHz,
+            hzLowMin = ranges.bateriaBaja.minHz,
+            hzLowMax = ranges.bateriaBaja.maxHz
+        )
+        _state.update {
+            it.copy(prefs = prefsCache, modsBusy = true, modsMessage = null)
+        }
+        hzPendingMode = mode
+        if (hzModeJob?.isActive == true) return
+        hzModeJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 val ctx = getApplication<Application>()
-                HzControl.noteManualHzApply(ctx)
-                // Al reemplazar, la foto «anterior» es la de antes
-                // del primer toque, no la del modo a medio aplicar.
-                val previous = if (replacing) {
-                    hzModePrevious ?: repo.prefsStore.prefs.first()
-                } else {
-                    repo.prefsStore.prefs.first()
-                }
-                hzModePrevious = previous
-                val mon = runCatching { HzControl.monitor(ctx) }.getOrNull()
-                val ranges = Hz250.presetRanges(
-                    mode,
-                    mon?.supportedIntHz ?: emptyList(),
-                    mon?.panelMaxHz ?: HzControl.panelMaxHz(ctx)
-                )
-                repo.prefsStore.update {
-                    it.copy(
-                        hzControlOn = true,
-                        hzModeCode = mode.code,
-                        hzNormalMin = ranges.normal.minHz,
-                        hzNormalMax = ranges.normal.maxHz,
-                        hzSaverMin = ranges.ahorro.minHz,
-                        hzSaverMax = ranges.ahorro.maxHz,
-                        hzLowMin = ranges.bateriaBaja.minHz,
-                        hzLowMax = ranges.bateriaBaja.maxHz
+                var previous: Prefs? = null
+                while (true) {
+                    val next = hzPendingMode ?: break
+                    hzPendingMode = null
+                    if (previous == null) {
+                        previous = repo.prefsStore.prefs.first()
+                    }
+                    HzControl.noteManualHzApply(ctx)
+                    val m = runCatching { HzControl.monitor(ctx) }.getOrNull()
+                    val r = Hz250.presetRanges(
+                        next, m?.supportedIntHz ?: emptyList(),
+                        m?.panelMaxHz ?: HzControl.panelMaxHz(ctx)
                     )
-                }
-                val result = try {
-                    HzControl.applyMode(ctx, mode)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    null
-                }
-                if (generation != modsGeneration) return@launch
-                val msg = if (result?.applied == true) {
-                    result.message + " «Control de Hz» quedó activado " +
-                        "para mantenerlo; los sliders ya muestran el " +
-                        "rango del modo. Un perfil, ultra ahorro, Hz por " +
-                        "app, AOD o la protección térmica activos pueden " +
-                        "mandar encima cuando les toque."
-                } else {
-                    // No confirmado: volver a como estaba, sin éxito.
                     repo.prefsStore.update {
                         it.copy(
-                            hzControlOn = previous.hzControlOn,
-                            hzModeCode = previous.hzModeCode,
-                            hzNormalMin = previous.hzNormalMin,
-                            hzNormalMax = previous.hzNormalMax,
-                            hzSaverMin = previous.hzSaverMin,
-                            hzSaverMax = previous.hzSaverMax,
-                            hzLowMin = previous.hzLowMin,
-                            hzLowMax = previous.hzLowMax
+                            hzControlOn = true, hzModeCode = next.code,
+                            hzNormalMin = r.normal.minHz,
+                            hzNormalMax = r.normal.maxHz,
+                            hzSaverMin = r.ahorro.minHz,
+                            hzSaverMax = r.ahorro.maxHz,
+                            hzLowMin = r.bateriaBaja.minHz,
+                            hzLowMax = r.bateriaBaja.maxHz
                         )
                     }
-                    (result?.message
-                        ?: "No se pudo aplicar el modo ${mode.label}.") +
-                        " No se marcó como aplicado: quedó como estaba."
-                }
-                if (generation == modsGeneration) {
-                    _state.update { it.copy(modsMessage = msg) }
+                    val result = runCatching {
+                        HzControl.applyMode(ctx, next)
+                    }.getOrNull()
+                    // Si ya tocó otro modo, no revertir ni anunciar
+                    // este: el siguiente manda.
+                    if (hzPendingMode != null) continue
+                    if (result?.applied == true) {
+                        _state.update {
+                            it.copy(modsMessage = result.message +
+                                " «Control de Hz» quedó activado para " +
+                                "mantenerlo y los sliders muestran el " +
+                                "rango del modo.")
+                        }
+                    } else {
+                        val prev = previous
+                        if (prev != null) {
+                            repo.prefsStore.update {
+                                it.copy(
+                                    hzControlOn = prev.hzControlOn,
+                                    hzModeCode = prev.hzModeCode,
+                                    hzNormalMin = prev.hzNormalMin,
+                                    hzNormalMax = prev.hzNormalMax,
+                                    hzSaverMin = prev.hzSaverMin,
+                                    hzSaverMax = prev.hzSaverMax,
+                                    hzLowMin = prev.hzLowMin,
+                                    hzLowMax = prev.hzLowMax
+                                )
+                            }
+                            prefsCache = prefsCache.copy(
+                                hzControlOn = prev.hzControlOn,
+                                hzModeCode = prev.hzModeCode,
+                                hzNormalMin = prev.hzNormalMin,
+                                hzNormalMax = prev.hzNormalMax,
+                                hzSaverMin = prev.hzSaverMin,
+                                hzSaverMax = prev.hzSaverMax,
+                                hzLowMin = prev.hzLowMin,
+                                hzLowMax = prev.hzLowMax
+                            )
+                            _state.update { it.copy(prefs = prefsCache) }
+                        }
+                        _state.update {
+                            it.copy(modsMessage =
+                                (result?.message ?: "No se pudo aplicar " +
+                                    "el modo ${next.label}.") +
+                                    " No se marcó como aplicado: quedó " +
+                                    "como estaba.")
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                if (generation == modsGeneration) {
-                    _state.update {
-                        it.copy(
-                            modsMessage = "No se pudo aplicar el modo " +
-                                "${mode.label}: ${e.message ?: "error"}. " +
-                                "No se marcó como aplicado."
-                        )
-                    }
+            } catch (e: Throwable) {
+                _state.update {
+                    it.copy(modsMessage = "No se pudo aplicar el modo: " +
+                        "${e.message ?: "error"}. No se marcó como aplicado.")
                 }
             } finally {
-                if (generation == modsGeneration) {
-                    hzModePrevious = null
-                    _state.update { it.copy(modsBusy = false) }
-                    loadModsInfo()
-                }
+                _state.update { it.copy(modsBusy = false) }
+                loadModsInfo()
             }
         }
     }

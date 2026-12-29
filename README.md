@@ -27,6 +27,10 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Hz como en Samsung, sin salirse (2.7.7)
+
+Samsung reescribe `peak/min_refresh_rate` al cambiar `refresh_rate_mode`, así que el modo se escribe primero y el rango del preset después (Estándar 60 fijo, Adaptable 60–120, Alto 120 fijo). Confirmación por lectura de vuelta de modo y tope, mostrando el rango real. Tocar otro modo encola el último sin cancelar la escritura en curso y la UI muestra el preset al instante.
+
 ## Hz sin quedarse pegados y deslizar más ligero (2.7.6)
 
 En **Estándar**, Android recorta la lista de Hz del panel a 60

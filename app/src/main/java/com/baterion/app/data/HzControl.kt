@@ -384,7 +384,7 @@ object HzControl {
             result
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             noteRejected(context, target)
             HzApplyResult(
                 HzApplyStatus.RECHAZADO,
@@ -461,7 +461,8 @@ object HzControl {
         return if (result.applied) {
             result.copy(
                 message = "Modo ${mode.label} aplicado y confirmado " +
-                    "por el sistema: ${target.range}."
+                    "por el sistema: rango real " +
+                    Hz250.actualRangeText(result.after) + "."
             )
         } else {
             result
@@ -580,18 +581,40 @@ object HzControl {
         okMessage: String,
         rollbackTo: HzSnapshot?
     ): HzApplyResult {
-        for (write in writes) writeOne(context, write)
+        // 2.7.7: modo primero, pausa breve para que Samsung
+        // reescriba peak/min a sus valores del modo nuevo, y solo
+        // entonces el rango pedido. Al revés el sistema pisaba el
+        // rango y nada se confirmaba.
+        val modeWrites = writes.filter { it.key == Hz250.KEY_MODE }
+        val rangeWrites = writes.filter { it.key != Hz250.KEY_MODE }
+        for (write in modeWrites) writeOne(context, write)
+        if (modeWrites.isNotEmpty() && rangeWrites.isNotEmpty()) {
+            kotlinx.coroutines.delay(450L)
+        }
+        for (write in rangeWrites) writeOne(context, write)
         var after = readSnapshot(context)
         var unverified = Hz250.unverifiedWrites(writes, after)
         if (unverified.isNotEmpty()) {
-            // Samsung puede tardar un instante en reflejar el modo:
-            // una sola relectura breve antes de declarar rechazo
-            // (sin shells ni esperas largas).
+            // Una relectura breve y, si el rango quedó pisado por
+            // la normalización de Samsung, una sola reescritura
+            // del rango (ya con el modo asentado) antes de
+            // declarar rechazo. Sin shells ni esperas largas.
             kotlinx.coroutines.delay(350L)
             after = readSnapshot(context)
             unverified = Hz250.unverifiedWrites(writes, after)
+            val rangeRetry = unverified.filter { it.key != Hz250.KEY_MODE }
+            if (rangeRetry.isNotEmpty()) {
+                for (write in rangeRetry) writeOne(context, write)
+                kotlinx.coroutines.delay(250L)
+                after = readSnapshot(context)
+                unverified = Hz250.unverifiedWrites(writes, after)
+            }
         }
-        if (unverified.isEmpty()) {
+        // Confirmado = modo + tope (el mínimo lo normaliza
+        // Samsung); sin objetivo, todas las escrituras.
+        val confirmedAll = unverified.isEmpty() ||
+            (target != null && Hz250.targetConfirmed(target, after))
+        if (confirmedAll) {
             if (target != null) rememberApplied(context, target)
             return HzApplyResult(HzApplyStatus.OK, okMessage, before, after, target)
         }
@@ -601,7 +624,15 @@ object HzControl {
         if (rollbackTo != null) {
             val undo = Hz250.planRestore(after, rollbackTo)
             if (undo.isNotEmpty()) {
-                for (write in undo) writeOne(context, write)
+                for (write in undo.filter { it.key == Hz250.KEY_MODE }) {
+                    writeOne(context, write)
+                }
+                if (undo.any { it.key == Hz250.KEY_MODE }) {
+                    kotlinx.coroutines.delay(450L)
+                }
+                for (write in undo.filter { it.key != Hz250.KEY_MODE }) {
+                    writeOne(context, write)
+                }
                 final = readSnapshot(context)
                 rolledBack = Hz250.unverifiedWrites(undo, final).isEmpty()
             } else {
@@ -655,7 +686,7 @@ object HzControl {
                 HzTable.SECURE -> Settings.Secure.putString(cr, write.key, write.value)
                 HzTable.SYSTEM -> Settings.System.putString(cr, write.key, write.value)
             }
-        } catch (e: Exception) { /* la lectura de vuelta lo dirá */ }
+        } catch (e: Throwable) { /* la lectura de vuelta lo dirá */ }
     }
 
     // ---- Último objetivo aplicado (evitar reescribir en cada sondeo) ----

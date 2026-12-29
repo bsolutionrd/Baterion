@@ -491,12 +491,16 @@ object Hz250 {
     const val KEY_MIN = "min_refresh_rate"
 
     /**
-     * Escrituras para llegar de [current] a [target], en orden seguro:
-     * si el nuevo máximo queda por debajo del mínimo actual se baja
-     * primero el mínimo (y al revés al subir), para no dejar un rango
-     * imposible a mitad de camino que el sistema pueda rechazar o
-     * corregir por su cuenta. El modo va al final. Solo incluye lo que
-     * de verdad cambia.
+     * Escrituras para llegar de [current] a [target] (2.7.7): el
+     * MODO va primero y el rango después. Samsung reescribe
+     * peak/min a sus valores por defecto al cambiar
+     * `refresh_rate_mode`; escribir el rango antes y el modo al
+     * final (como hasta 2.7.6) hacía que el sistema pisara el
+     * rango recién escrito, la lectura de vuelta no confirmaba,
+     * la vuelta atrás peleaba con el sistema y los sliders
+     * revertían (video del usuario: Adaptable con todo a 120,
+     * Estándar sin bajar). Dentro del rango se mantiene el orden
+     * seguro mín/máx. Solo incluye lo que de verdad cambia.
      */
     fun planWrites(current: HzSnapshot, target: HzTarget): List<HzWrite> {
         val r = target.range.sanitized()
@@ -510,15 +514,15 @@ object Hz250 {
             currentPeak != null && r.minHz > currentPeak -> listOf(peakWrite, minWrite)
             else -> listOf(peakWrite, minWrite)
         }
+        if (current.modeCode != target.mode.code) {
+            writes += HzWrite(HzTable.SECURE, KEY_MODE, target.mode.code.toString())
+        }
         for (w in rangeWrites) {
             val already = when (w.key) {
                 KEY_PEAK -> currentPeak == r.maxHz
                 else -> currentMin == r.minHz
             }
             if (!already) writes += w
-        }
-        if (current.modeCode != target.mode.code) {
-            writes += HzWrite(HzTable.SECURE, KEY_MODE, target.mode.code.toString())
         }
         return writes
     }
@@ -546,17 +550,17 @@ object Hz250 {
                 listOf(peakWrite, minWrite)
             else -> listOf(peakWrite, minWrite)
         }
+        if (current.modeCode != original.modeCode) {
+            writes += HzWrite(
+                HzTable.SECURE, KEY_MODE, original.modeCode?.toString()
+            )
+        }
         for (w in rangeWrites) {
             val already = when (w.key) {
                 KEY_PEAK -> sameHz(current.peakHz, original.peakHz)
                 else -> sameHz(current.minHz, original.minHz)
             }
             if (!already) writes += w
-        }
-        if (current.modeCode != original.modeCode) {
-            writes += HzWrite(
-                HzTable.SECURE, KEY_MODE, original.modeCode?.toString()
-            )
         }
         return writes
     }
@@ -584,4 +588,30 @@ object Hz250 {
                 else -> true
             }
         }
+
+    /**
+     * Confirmación real de un objetivo (2.7.7): el modo y el tope
+     * (peak) mandan. El mínimo lo normaliza Samsung según el modo
+     * (en Adaptable el panel baja a 10/24 Hz aunque se pida 60),
+     * así que exigir el mínimo exacto declaraba «rechazado» un
+     * cambio que sí se aplicó y disparaba la vuelta atrás que
+     * peleaba con el sistema. El rango real se lee de la foto y
+     * se muestra tal cual, sin fingir el mínimo pedido.
+     */
+    fun targetConfirmed(target: HzTarget, readBack: HzSnapshot): Boolean =
+        readBack.modeCode == target.mode.code &&
+            readBack.peakHz?.roundToInt() == target.range.sanitized().maxHz
+
+    /** Rango real según la foto del sistema, para mostrarlo honesto. */
+    fun actualRangeText(snapshot: HzSnapshot): String {
+        val peak = snapshot.peakHz?.roundToInt()
+        val min = snapshot.minHz?.roundToInt()
+        return when {
+            peak == null && min == null -> "sin claves de rango"
+            min == null -> "hasta $peak Hz"
+            peak == null -> "desde $min Hz"
+            min == peak -> "$peak Hz"
+            else -> "$min–$peak Hz"
+        }
+    }
 }
