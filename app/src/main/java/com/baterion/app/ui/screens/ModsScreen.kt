@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
@@ -98,7 +99,15 @@ private fun ChipRow(
                 Modifier.weight(1f).clip(CardShape)
                     .background(if (active) p.primary else p.surfaceAlt)
                     .border(1.dp, if (active) p.primary else p.border, CardShape)
-                    .clickable { onSelect(opt) }
+                    // Sin ripple (2.7.9): el chip tocado se veía
+                    // naranja junto al activo, como dos activos.
+                    // Solo el seleccionado lleva el color.
+                    .clickable(
+                        interactionSource = remember {
+                            MutableInteractionSource()
+                        },
+                        indication = null
+                    ) { onSelect(opt) }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -135,7 +144,12 @@ private fun DayChips(daysMask: Int, onChange: (Int) -> Unit) {
                         .border(
                             1.dp, if (active) p.primary else p.border, CardShape
                         )
-                        .clickable {
+                        .clickable(
+                            interactionSource = remember {
+                                MutableInteractionSource()
+                            },
+                            indication = null
+                        ) {
                             val current = if (daysMask == 0) 0x7F else daysMask
                             val next = current xor bit
                             onChange(if (next == 0x7F) 0 else next)
@@ -166,19 +180,26 @@ private fun MinuteSlider(
     onChange: (Int) -> Unit
 ) {
     val p = LocalPalette.current
-    var local by remember(minute) { mutableStateOf(minute.toFloat()) }
+    // Solo el arrastre en curso es local; en reposo manda el valor
+    // de fuera (2.7.9, igual que PctSlider).
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = drag ?: minute.toFloat()
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                Profiles250.formatMinute(local.roundToInt()),
+                Profiles250.formatMinute(shown.roundToInt()),
                 color = p.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold
             )
         }
         Slider(
-            value = local,
-            onValueChange = { local = it },
-            onValueChangeFinished = { onChange(local.roundToInt().coerceIn(0, 1439)) },
+            value = shown,
+            onValueChange = { drag = it },
+            onValueChangeFinished = {
+                val v = (drag ?: shown).roundToInt().coerceIn(0, 1439)
+                drag = null
+                onChange(v)
+            },
             valueRange = 0f..1439f,
             colors = SliderDefaults.colors(
                 thumbColor = p.primary, activeTrackColor = p.primary,
@@ -197,23 +218,24 @@ private fun PctSlider(
     suffix: String = "%",
     onChange: (Int) -> Unit
 ) {
-    // Estado local mientras se arrastra y un solo guardado al
-    // soltar (2.7.6): antes cada evento del arrastre guardaba
-    // preferencias y reprogramaba el reconcile, y los sliders se
-    // sentían inconsistentes/lentos.
-    val shown = value.coerceIn(range.first, range.last)
-    // Identidad por título + valor (2.7.8): sin esto, al aparecer
-    // «Aplicando…» los slots de remember se desplazaban y un
-    // slider mostraba etiqueta/valor de otro al desplazar.
-    var local by remember(title, shown) { mutableStateOf(shown.toFloat()) }
-    LaunchedEffect(title, shown) { local = shown.toFloat() }
+    // Controlado por el valor de fuera (2.7.9): sin
+    // remember(title, shown) ni LaunchedEffect que mezclaran
+    // etiqueta/valor entre sliders. Lo único local es el arrastre
+    // en curso; al soltar se guarda una vez y el valor nuevo ya
+    // viene de la foto/estado, sin que lecturas viejas reviertan.
+    // La identidad estable la da la key fija de cada llamada.
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val shown = drag ?: value.coerceIn(range.first, range.last).toFloat()
     SliderRow(
-        title, detail, local,
+        title, detail, shown,
         range.first.toFloat()..range.last.toFloat(),
-        "${local.roundToInt()}$suffix",
-        onChange = { local = it },
+        "${shown.roundToInt()}$suffix",
+        onChange = { drag = it },
         onChangeFinished = {
-            onChange(local.roundToInt().coerceIn(range.first, range.last))
+            val v = (drag ?: shown).roundToInt()
+                .coerceIn(range.first, range.last)
+            drag = null
+            onChange(v)
         }
     )
 }
@@ -223,7 +245,7 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val prefs = state.prefs
-    LaunchedEffect(Unit) { vm.loadModsInfo() }
+    LaunchedEffect(Unit) { vm.loadModsInfo(refreshHzPhoto = true) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -304,12 +326,17 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
 
         // ---------- Hz ----------
         ModsCard("Hz de la pantalla") {
-            // Optimista manda en chip/sliders hasta confirmación (2.7.8).
-            val hzPrefs = state.hzOptimistic?.let {
-                Hz250.withOptimistic(prefs, it)
-            } ?: prefs
+            // Foto única (2.7.9): chip y 6 sliders salen solo de
+            // hzPhoto (un enum + rangos). Antes prefs guardadas,
+            // optimista y estado local se pisaban y se veía
+            // Estándar con sliders a 120.
             val hzState = state.modsHzState
             val monitor = state.modsHzMonitor
+            val hzPhoto = state.hzPhoto ?: Hz250.normalizedPhoto(
+                prefs, hzState?.mode,
+                monitor?.supportedIntHz ?: emptyList(),
+                monitor?.panelMaxHz
+            )
             InfoRow(
                 "Hz reales ahora",
                 monitor?.currentHz?.let { "${it.roundToInt()} Hz" }
@@ -343,8 +370,8 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "(normal, ahorro de energía, batería baja), la app, " +
                     "el AOD y la protección térmica, en ese orden de " +
                     "prioridad inversa: AOD > térmica > app > contexto/perfil.",
-                hzPrefs.hzControlOn
-            ) { on -> vm.editMods { it.copy(hzControlOn = on) } }
+                hzPhoto.controlOn
+            ) { on -> vm.setHzControl(on) }
             Text(
                 "Modo de refresco", color = p.text, fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold
@@ -352,10 +379,10 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
             key("hz-modo") {
             ChipRow(
                 Hz250.HzMode.entries.map { it.label },
-                Hz250.HzMode.fromCode(hzPrefs.hzModeCode)?.label ?: "Adaptable"
+                hzPhoto.mode.label
             ) { label ->
-                // 2.7.5: tocar el modo lo aplica de verdad (preset
-                // + sliders + lectura de vuelta), no solo lo guarda.
+                // Tocar el modo lo aplica de verdad (preset +
+                // sliders + lectura de vuelta), no solo lo guarda.
                 val mode = Hz250.HzMode.entries.first { it.label == label }
                 vm.applyHzMode(mode)
             }
@@ -368,33 +395,34 @@ fun ModsScreen(state: UiState, vm: MainViewModel, onBack: () -> Unit) {
                     "para mantenerlo. Después puedes bajar ahorro o " +
                     "batería baja con los sliders."
             )
-            // Sliders coherentes con el panel (2.7.6): mismo tope
-            // real en todos, nunca 240 en uno y 120 en otro.
-            val sliderMax = Hz250.sliderMaxHz(monitor?.panelMaxHz)
+            // Tope de sliders: el máximo real del panel, y en
+            // Estándar 60 (nunca Estándar con sliders a 120).
+            val sliderMax = if (hzPhoto.mode == Hz250.HzMode.ESTANDAR) 60
+                else Hz250.sliderMaxHz(monitor?.panelMaxHz)
             key("hz-normal-min") { PctSlider(
                 "Normal: mínimo", "Rango en uso normal",
-                hzPrefs.hzNormalMin, 1..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzNormalMin = v) } } }
+                hzPhoto.ranges.normal.minHz, 1..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.NORMAL, true, v) } }
             key("hz-normal-max") { PctSlider(
                 "Normal: máximo", "Tope en uso normal",
-                hzPrefs.hzNormalMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzNormalMax = v) } } }
+                hzPhoto.ranges.normal.maxHz, 10..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.NORMAL, false, v) } }
             key("hz-ahorro-min") { PctSlider(
                 "Ahorro: mínimo", "Rango con ahorro de energía del sistema",
-                hzPrefs.hzSaverMin, 1..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzSaverMin = v) } } }
+                hzPhoto.ranges.ahorro.minHz, 1..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.AHORRO, true, v) } }
             key("hz-ahorro-max") { PctSlider(
                 "Ahorro: máximo", "Tope con ahorro de energía del sistema",
-                hzPrefs.hzSaverMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzSaverMax = v) } } }
+                hzPhoto.ranges.ahorro.maxHz, 10..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.AHORRO, false, v) } }
             key("hz-baja-min") { PctSlider(
                 "Batería baja: mínimo", "Rango sin cargar bajo el umbral",
-                hzPrefs.hzLowMin, 1..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzLowMin = v) } } }
+                hzPhoto.ranges.bateriaBaja.minHz, 1..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.BATERIA_BAJA, true, v) } }
             key("hz-baja-max") { PctSlider(
                 "Batería baja: máximo", "Tope sin cargar bajo el umbral",
-                hzPrefs.hzLowMax, 10..sliderMax, " Hz"
-            ) { v -> vm.editMods { it.copy(hzLowMax = v) } } }
+                hzPhoto.ranges.bateriaBaja.maxHz, 10..sliderMax, " Hz"
+            ) { v -> vm.editHzRange(Hz250.HzContext.BATERIA_BAJA, false, v) } }
             PctSlider(
                 "Umbral de batería baja", "Desde este nivel manda el rango bajo",
                 prefs.hzLowBatteryPct, 5..50

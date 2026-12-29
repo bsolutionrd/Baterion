@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 2.7.8: chip y sliders Hz cambian en el mismo frame al tocar. */
+/** 2.7.8/2.7.9: chip y sliders Hz cambian en el mismo frame al tocar (foto única). */
 class Fixes278Test {
     private val alto = Prefs(
         hzControlOn = true, hzModeCode = 2,
@@ -16,12 +16,12 @@ class Fixes278Test {
         hzLowMin = 120, hzLowMax = 120
     )
 
-    @Test fun optimisticEstandarAll60OverOldPrefs() {
+    @Test fun photoEstandarAll60OverOldPrefs() {
         val ranges = Hz250.presetRanges(
             Hz250.HzMode.ESTANDAR, listOf(10, 24, 30, 48, 60, 80, 120), 120
         )
-        val opt = Hz250.optimisticFor(Hz250.HzMode.ESTANDAR, ranges)
-        val shown = Hz250.withOptimistic(alto, opt)
+        val opt = Hz250.photoFor(Hz250.HzMode.ESTANDAR, ranges)
+        val shown = Hz250.withPhoto(alto, opt)
         // Chip + normal/ahorro/baja mín/máx: todo 60 al instante.
         assertEquals(0, shown.hzModeCode)
         assertEquals(60, shown.hzNormalMin); assertEquals(60, shown.hzNormalMax)
@@ -29,47 +29,47 @@ class Fixes278Test {
         assertEquals(60, shown.hzLowMin); assertEquals(60, shown.hzLowMax)
         assertTrue(shown.hzControlOn)
         // La emisión vieja no confirma el optimista: sigue mandando.
-        assertFalse(Hz250.matchesOptimistic(alto, opt))
-        assertTrue(Hz250.matchesOptimistic(shown, opt))
+        assertFalse(Hz250.matchesPhoto(alto, opt))
+        assertTrue(Hz250.matchesPhoto(shown, opt))
     }
 
-    @Test fun optimisticAdaptableAndAlto() {
-        val ad = Hz250.optimisticFor(
+    @Test fun photoAdaptableAndAlto() {
+        val ad = Hz250.photoFor(
             Hz250.HzMode.ADAPTABLE,
             Hz250.presetRanges(Hz250.HzMode.ADAPTABLE, listOf(10, 24, 30, 48, 60, 80, 120), 120)
         )
-        val shownAd = Hz250.withOptimistic(alto, ad)
+        val shownAd = Hz250.withPhoto(alto, ad)
         assertEquals(60, shownAd.hzNormalMin)
         assertEquals(120, shownAd.hzNormalMax)
         assertEquals(60, shownAd.hzSaverMin)
         assertEquals(60, shownAd.hzLowMin)
-        val al = Hz250.optimisticFor(
+        val al = Hz250.photoFor(
             Hz250.HzMode.ALTO,
             Hz250.presetRanges(Hz250.HzMode.ALTO, emptyList(), 120)
         )
-        assertEquals(120, Hz250.withOptimistic(shownAd, al).hzNormalMin)
+        assertEquals(120, Hz250.withPhoto(shownAd, al).hzNormalMin)
     }
 
-    @Test fun rollbackOptimisticRestoresPrevious() {
-        val back = Hz250.optimisticFrom(alto)
-        val estandar = Hz250.withOptimistic(
+    @Test fun rollbackPhotoRestoresPrevious() {
+        val back = Hz250.photoFromPrefs(alto)
+        val estandar = Hz250.withPhoto(
             alto,
-            Hz250.optimisticFor(
+            Hz250.photoFor(
                 Hz250.HzMode.ESTANDAR,
                 Hz250.presetRanges(Hz250.HzMode.ESTANDAR, listOf(10, 24, 30, 48, 60, 80, 120), 120)
             )
         )
-        val restored = Hz250.withOptimistic(estandar, back)
+        val restored = Hz250.withPhoto(estandar, back)
         assertEquals(2, restored.hzModeCode)
         assertEquals(120, restored.hzNormalMin)
-        assertTrue(Hz250.matchesOptimistic(restored, back))
+        assertTrue(Hz250.matchesPhoto(restored, back))
     }
 
-    @Test fun optimisticKeepsOtherPrefs() {
+    @Test fun photoKeepsOtherPrefs() {
         val base = alto.copy(capacityMah = 4900, hzLowBatteryPct = 25)
-        val shown = Hz250.withOptimistic(
+        val shown = Hz250.withPhoto(
             base,
-            Hz250.optimisticFor(
+            Hz250.photoFor(
                 Hz250.HzMode.ESTANDAR,
                 Hz250.presetRanges(Hz250.HzMode.ESTANDAR, listOf(10, 24, 30, 48, 60, 80, 120), 120)
             )

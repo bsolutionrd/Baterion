@@ -228,24 +228,25 @@ object Hz250 {
         return HzRanges(normal = r, ahorro = r, bateriaBaja = r)
     }
 
-    // ---- UI inmediata al tocar un modo (2.7.8) ----
-    // En el video de 2.7.7 el chip cambiaba a Estándar al instante
-    // pero los sliders seguían en 120 unos 2 s: el estado optimista
-    // vivía solo en prefsCache/state.prefs y cualquier emisión
-    // vieja de DataStore (prefs+session) lo pisaba hasta que la
-    // escritura llegaba. El optimista manda hasta que DataStore
-    // confirma exactamente esos valores.
-    data class HzOptimistic(
-        val modeCode: Int,
+    // ---- Foto única de pantalla Hz (2.7.9) ----
+    // Chip + 6 sliders derivan SOLO de esta foto (modo + rangos +
+    // control). Antes había tres capas que se pisaban: prefs
+    // guardadas, un estado optimista y estado local en cada slider;
+    // con prefs incoherentes heredadas (Estándar guardado, sistema
+    // Adaptable 0-120, control apagado, Normal mínimo 120) la
+    // pantalla mostraba Estándar naranja con sliders a 120, dos
+    // chips naranjas por el ripple y etiquetas mezcladas.
+    data class HzPhoto(
+        val mode: HzMode,
         val ranges: HzRanges,
         val controlOn: Boolean = true
     )
 
-    fun optimisticFor(mode: HzMode, ranges: HzRanges) =
-        HzOptimistic(mode.code, ranges, controlOn = true)
+    fun photoFor(mode: HzMode, ranges: HzRanges) =
+        HzPhoto(mode, ranges, controlOn = true)
 
-    fun optimisticFrom(prefs: Prefs) = HzOptimistic(
-        modeCode = prefs.hzModeCode,
+    fun photoFromPrefs(prefs: Prefs) = HzPhoto(
+        mode = HzMode.fromCode(prefs.hzModeCode) ?: HzMode.ADAPTABLE,
         ranges = HzRanges(
             normal = HzRange(prefs.hzNormalMin, prefs.hzNormalMax),
             ahorro = HzRange(prefs.hzSaverMin, prefs.hzSaverMax),
@@ -254,27 +255,118 @@ object Hz250 {
         controlOn = prefs.hzControlOn
     )
 
-    /** Prefs con los campos Hz del optimista; el resto intacto. */
-    fun withOptimistic(prefs: Prefs, o: HzOptimistic): Prefs = prefs.copy(
-        hzControlOn = o.controlOn, hzModeCode = o.modeCode,
-        hzNormalMin = o.ranges.normal.minHz,
-        hzNormalMax = o.ranges.normal.maxHz,
-        hzSaverMin = o.ranges.ahorro.minHz,
-        hzSaverMax = o.ranges.ahorro.maxHz,
-        hzLowMin = o.ranges.bateriaBaja.minHz,
-        hzLowMax = o.ranges.bateriaBaja.maxHz
+    /** Prefs con los campos Hz de la foto; el resto intacto. */
+    fun withPhoto(prefs: Prefs, photo: HzPhoto): Prefs = prefs.copy(
+        hzControlOn = photo.controlOn, hzModeCode = photo.mode.code,
+        hzNormalMin = photo.ranges.normal.minHz,
+        hzNormalMax = photo.ranges.normal.maxHz,
+        hzSaverMin = photo.ranges.ahorro.minHz,
+        hzSaverMax = photo.ranges.ahorro.maxHz,
+        hzLowMin = photo.ranges.bateriaBaja.minHz,
+        hzLowMax = photo.ranges.bateriaBaja.maxHz
     )
 
-    /** DataStore ya guardó exactamente el optimista: se puede soltar. */
-    fun matchesOptimistic(prefs: Prefs, o: HzOptimistic): Boolean =
-        prefs.hzControlOn == o.controlOn &&
-            prefs.hzModeCode == o.modeCode &&
-            prefs.hzNormalMin == o.ranges.normal.minHz &&
-            prefs.hzNormalMax == o.ranges.normal.maxHz &&
-            prefs.hzSaverMin == o.ranges.ahorro.minHz &&
-            prefs.hzSaverMax == o.ranges.ahorro.maxHz &&
-            prefs.hzLowMin == o.ranges.bateriaBaja.minHz &&
-            prefs.hzLowMax == o.ranges.bateriaBaja.maxHz
+    /** ¿Las prefs guardadas ya son exactamente esta foto? */
+    fun matchesPhoto(prefs: Prefs, photo: HzPhoto): Boolean =
+        prefs.hzControlOn == photo.controlOn &&
+            prefs.hzModeCode == photo.mode.code &&
+            prefs.hzNormalMin == photo.ranges.normal.minHz &&
+            prefs.hzNormalMax == photo.ranges.normal.maxHz &&
+            prefs.hzSaverMin == photo.ranges.ahorro.minHz &&
+            prefs.hzSaverMax == photo.ranges.ahorro.maxHz &&
+            prefs.hzLowMin == photo.ranges.bateriaBaja.minHz &&
+            prefs.hzLowMax == photo.ranges.bateriaBaja.maxHz
+
+    /**
+     * Foto coherente al abrir Mods (2.7.9), normalizando lo
+     * heredado sin aplicar nada al sistema:
+     *  - Control apagado: manda el modo real del sistema
+     *    ([systemMode]) con su preset (Estándar 60/60, Adaptable
+     *    60-panel, Alto panel/panel). Lo guardado no se muestra si
+     *    contradice al sistema.
+     *  - Control encendido: manda lo guardado, pero si es
+     *    incoherente con el modo (Estándar con algún slider sobre
+     *    60, p. ej. 120) los rangos vuelven al preset del modo.
+     *    Rangos personalizados coherentes se respetan (ahorro o
+     *    batería baja más bajos que el preset siguen igual).
+     * Nunca devuelve Estándar con sliders sobre 60.
+     */
+    fun normalizedPhoto(
+        prefs: Prefs,
+        systemMode: HzMode?,
+        supportedHz: List<Int> = emptyList(),
+        panelMaxHz: Int? = null
+    ): HzPhoto {
+        if (!prefs.hzControlOn) {
+            val mode = systemMode
+                ?: HzMode.fromCode(prefs.hzModeCode)
+                ?: HzMode.ADAPTABLE
+            return HzPhoto(
+                mode,
+                presetRanges(mode, supportedHz, panelMaxHz),
+                controlOn = false
+            )
+        }
+        val stored = photoFromPrefs(prefs)
+        val cap = sliderMaxHz(panelMaxHz)
+        val ranges = HzRanges(
+            normal = clampRange(stored.ranges.normal, cap),
+            ahorro = clampRange(stored.ranges.ahorro, cap),
+            bateriaBaja = clampRange(stored.ranges.bateriaBaja, cap)
+        )
+        val incoherent = stored.mode == HzMode.ESTANDAR &&
+            listOf(ranges.normal, ranges.ahorro, ranges.bateriaBaja)
+                .any { it.minHz > 60 || it.maxHz > 60 }
+        return if (incoherent) {
+            HzPhoto(
+                stored.mode,
+                presetRanges(stored.mode, supportedHz, panelMaxHz),
+                controlOn = true
+            )
+        } else {
+            stored.copy(ranges = ranges)
+        }
+    }
+
+    private fun clampRange(range: HzRange, capHz: Int): HzRange {
+        val s = range.sanitized()
+        val hi = s.maxHz.coerceAtMost(capHz)
+        return HzRange(s.minHz.coerceAtMost(hi), hi)
+    }
+
+    /**
+     * Foto tras mover un slider (al soltar): un solo valor cambia,
+     * sin pasar del tope del modo (Estándar nunca sobre 60) ni
+     * cruzar el otro extremo del mismo rango.
+     */
+    fun photoWithSlider(
+        photo: HzPhoto,
+        context: HzContext,
+        isMin: Boolean,
+        valueHz: Int,
+        panelMaxHz: Int? = null
+    ): HzPhoto {
+        val cap = if (photo.mode == HzMode.ESTANDAR) 60
+            else sliderMaxHz(panelMaxHz)
+        val current = photo.ranges.forContext(context)
+        val next = if (isMin) {
+            HzRange(
+                valueHz.coerceIn(MIN_HZ, cap).coerceAtMost(current.maxHz),
+                current.maxHz
+            )
+        } else {
+            HzRange(
+                current.minHz,
+                valueHz.coerceIn(MIN_HZ, cap).coerceAtLeast(current.minHz)
+            )
+        }
+        val ranges = when (context) {
+            HzContext.NORMAL -> photo.ranges.copy(normal = next)
+            HzContext.AHORRO -> photo.ranges.copy(ahorro = next)
+            HzContext.BATERIA_BAJA -> photo.ranges.copy(bateriaBaja = next)
+        }
+        return photo.copy(ranges = ranges)
+    }
 
     // ---- Rangos por contexto: normal / ahorro / batería baja ----
 

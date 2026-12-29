@@ -27,6 +27,31 @@ dentro de la propia app y, solo si activas la comunidad/estadísticas
 anónimas (apagadas por defecto), enviar modelo + drenaje nocturno +
 salud + banda de Hz + límite de carga sin identificadores.
 
+## Hz coherentes al abrir Mods (2.7.9)
+
+Corregido lo del video en 2.7.8: al abrir Mods se veía el chip
+**Estándar** naranja con el sistema en Adaptable 0–120, «Control de
+Hz» apagado y Normal mínimo en 120, y al tocar modos había parpadeo,
+dos chips naranjas a la vez y sliders/etiquetas mezclados. La causa
+eran tres capas de estado que se pisaban (preferencias guardadas,
+estado optimista y estado local de cada slider) sobre preferencias
+incoherentes heredadas. Ahora hay **una sola foto** (modo + rangos):
+chip y los 6 sliders salen solo de ahí, el chip no lleva ripple
+(solo uno se ve activo) y cada slider se controla desde la foto,
+guardando una vez al soltar. Al abrir Mods, si el control está
+apagado la foto refleja el modo real del sistema con su preset sin
+aplicar nada; si está encendido y lo guardado es incoherente
+(Estándar con sliders a 120), los rangos se corrigen al preset.
+Nunca se muestra Estándar con sliders a 120.
+
+Sobre GalaxyMaxHzPub: ese repositorio **no publica código fuente ni
+licencia** (solo README, recursos y licencias de terceros), así que
+no se copió código, diseño ni textos. Baterion usa el mecanismo
+Samsung documentado por la comunidad —`secure refresh_rate_mode`
+0/1/2 y `system peak_refresh_rate`/`min_refresh_rate` con
+`WRITE_SECURE_SETTINGS` vía Shizuku— con rangos por contexto
+(normal, ahorro y batería baja), implementación propia.
+
 ## Chip y sliders Hz al instante (2.7.8)
 
 Al tocar Estándar/Adaptable/Alto, el chip y todos los sliders (normal, ahorro y batería baja, mínimo y máximo) cambian en el mismo frame al preset. El estado optimista manda hasta que DataStore confirma esos valores, así ninguna lectura vieja lo revierte unos segundos (en 2.7.7 Estándar dejaba los sliders en 120 unos 2 s). Cada slider tiene identidad propia: ya no se mezclan etiquetas al desplazar. Un solo estado estable sin parpadeo: manda el último toque, las escrituras viejas no pisan al nuevo y Estándar no salta solo a Alto.
