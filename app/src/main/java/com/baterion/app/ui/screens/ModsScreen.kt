@@ -317,12 +317,18 @@ private fun HzRangeSlider(
     val safeMin = range.minHz.coerceIn(1, trackMaxHz)
     val safeMax = range.maxHz.coerceIn(safeMin, trackMaxHz)
     val shown = drag ?: (safeMin.toFloat()..safeMax.toFloat())
-    val interactionSource = remember { MutableInteractionSource() }
-    val dragged by interactionSource.collectIsDraggedAsState()
-    val pressed by interactionSource.collectIsPressedAsState()
+    // RangeSlider tiene una fuente por extremo (mínimo/máximo).
+    val startSource = remember { MutableInteractionSource() }
+    val endSource = remember { MutableInteractionSource() }
+    val startDragged by startSource.collectIsDraggedAsState()
+    val startPressed by startSource.collectIsPressedAsState()
+    val endDragged by endSource.collectIsDraggedAsState()
+    val endPressed by endSource.collectIsPressedAsState()
     val pagerLock = LocalPagerScrollLock.current
-    LaunchedEffect(dragged, pressed) {
-        pagerLock?.invoke(dragged || pressed)
+    LaunchedEffect(startDragged, startPressed, endDragged, endPressed) {
+        pagerLock?.invoke(
+            startDragged || startPressed || endDragged || endPressed
+        )
     }
     DisposableEffect(Unit) { onDispose { pagerLock?.invoke(false) } }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
@@ -354,7 +360,8 @@ private fun HzRangeSlider(
             },
             valueRange = 1f..trackMaxHz.toFloat(),
             enabled = enabled,
-            interactionSource = interactionSource,
+            startInteractionSource = startSource,
+            endInteractionSource = endSource,
             colors = SliderDefaults.colors(
                 thumbColor = p.primary, activeTrackColor = p.primary,
                 inactiveTrackColor = p.surfaceAlt,
